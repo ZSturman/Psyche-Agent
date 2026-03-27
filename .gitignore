@@ -68,3 +68,6 @@ temp/
 *.sqlite
 *.sqlite3
 uploads/
+.next
+
+.next/
