@@ -1,21 +1,10 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Navigation from "@/components/ui/Navigation";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
-  title: "PsycheAgent — Psychometric AI Personality Generator",
-  description: "Transform personality test results and moral psychology profiles into a custom AI agent persona that shapes how your LLM communicates.",
+  title: "PsycheAgent — Modular LLM Persona Builder",
+  description: "Build an AI persona from modular psychometric inputs such as 16 Personalities, Moral Foundations, Big Five, HEXACO, VIA, RIASEC, Attachment, PERMA, and Basic Needs.",
 };
 
 export default function RootLayout({
@@ -24,10 +13,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
+    <html lang="en" className="h-full antialiased">
       <body className="min-h-full flex flex-col">
         <Navigation />
         <main className="flex-1 flex flex-col">{children}</main>

@@ -1,51 +1,103 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  PersonalityProfile,
-  MoralProfile,
-  UnifiedProfile,
-  PERSONALITY_DIMENSIONS,
-  MORAL_FOUNDATIONS,
-  deriveTypeCode,
-  PersonalityDimension,
-  MoralFoundation,
+  ASSESSMENT_DEFINITIONS_ARRAY,
+  AssessmentFieldRecord,
+  UserProfile,
 } from '@/types/profile';
-import { loadProfile, saveProfile, downloadJSON } from '@/lib/storage';
-import ProfileRadarChart from '@/components/profile/RadarChart';
+import {
+  deriveTypeCode,
+  describeAssessmentSummary,
+  getAssessmentStatusLabel,
+  getDimensionDisplay,
+  getEffectiveWorldviewValue,
+  getProfileCompletionSummary,
+} from '@/lib/profile';
+import { downloadJSON, exportProfileJSON, loadProfile } from '@/lib/storage';
+
+function statusBadgeClass(status: AssessmentFieldRecord['provenance']['status']) {
+  if (status === 'measured') return 'bg-emerald-500/10 text-emerald-700';
+  if (status === 'placeholder') return 'bg-amber-500/10 text-amber-700';
+  return 'bg-muted text-muted-foreground';
+}
+
+function NumericField({ field, left, right }: { field: AssessmentFieldRecord; left?: string; right?: string }) {
+  if (typeof field.value !== 'number') {
+    return (
+      <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="font-medium">{field.label}</div>
+            <p className="text-xs text-muted-foreground mt-1">{field.description}</p>
+          </div>
+          <span className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${statusBadgeClass(field.provenance.status)}`}>
+            {field.provenance.status}
+          </span>
+        </div>
+        <p className="text-sm text-muted-foreground mt-4">Not provided.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="font-medium">{field.label}</div>
+          <p className="text-xs text-muted-foreground mt-1">{field.description}</p>
+        </div>
+        <span className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${statusBadgeClass(field.provenance.status)}`}>
+          {field.provenance.status}
+        </span>
+      </div>
+      <div className="mt-4">
+        <div className="flex items-center justify-between text-xs text-muted-foreground mb-2">
+          <span>{left || 'Low'}</span>
+          <span className="font-semibold text-foreground">{field.value}</span>
+          <span>{right || 'High'}</span>
+        </div>
+        <div className="h-2 rounded-full bg-muted overflow-hidden">
+          <div
+            className="h-full rounded-full bg-primary transition-all duration-300"
+            style={{ width: `${field.value}%` }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function ProfilePage() {
   const router = useRouter();
-  const [profile, setProfile] = useState<UnifiedProfile | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [profile] = useState<UserProfile | null>(() => loadProfile());
 
-  useEffect(() => {
-    const p = loadProfile();
-    setProfile(p);
-  }, []);
+  const summary = useMemo(() => (
+    profile ? getProfileCompletionSummary(profile) : { measured: 0, placeholder: 0, missing: 0 }
+  ), [profile]);
 
   if (!profile) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center px-4 py-12">
-        <div className="text-center">
+        <div className="text-center max-w-lg">
           <div className="text-5xl mb-4">📊</div>
-          <h1 className="mb-2 text-2xl font-bold">No Profile Yet</h1>
+          <h1 className="mb-2 text-2xl font-bold">No modular profile yet</h1>
           <p className="mb-6 text-muted-foreground">
-            Take an assessment or import your results to see your profile here.
+            Take a native assessment or import the modules you already have. The app works with partial data, so you do not need to fill everything before generating an agent.
           </p>
           <div className="flex gap-4 justify-center">
             <button
               onClick={() => router.push('/assess')}
               className="rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
             >
-              Take Assessment
+              Open assessments
             </button>
             <button
               onClick={() => router.push('/import')}
               className="rounded-xl border border-border px-6 py-3 font-semibold hover:bg-muted transition-colors"
             >
-              Import Results
+              Import profile modules
             </button>
           </div>
         </div>
@@ -53,157 +105,161 @@ export default function ProfilePage() {
     );
   }
 
-  const typeCode = deriveTypeCode(profile.personality);
-
-  const handlePersonalityChange = (dim: PersonalityDimension, value: number) => {
-    const updated = {
-      ...profile,
-      personality: { ...profile.personality, [dim]: value },
-      metadata: { ...profile.metadata, updatedAt: new Date().toISOString() },
-    };
-    setProfile(updated);
-    saveProfile(updated);
-  };
-
-  const handleMoralChange = (f: MoralFoundation, value: number) => {
-    const updated = {
-      ...profile,
-      moral: { ...profile.moral, [f]: value },
-      metadata: { ...profile.metadata, updatedAt: new Date().toISOString() },
-    };
-    setProfile(updated);
-    saveProfile(updated);
-  };
-
-  const handleExport = () => {
-    downloadJSON(profile, `psyche-agent-profile-${typeCode.toLowerCase()}.json`);
-  };
-
-  // Prepare chart data
-  const personalityChartData = PERSONALITY_DIMENSIONS.map(d => ({
-    dimension: d.label,
-    value: profile.personality[d.key],
-  }));
-
-  const moralChartData = MORAL_FOUNDATIONS.map(f => ({
-    dimension: f.label.split(' / ')[0],
-    value: profile.moral[f.key],
-  }));
+  const typeCode = deriveTypeCode(profile);
+  const political = getEffectiveWorldviewValue(profile.worldview.political);
+  const religious = getEffectiveWorldviewValue(profile.worldview.religious);
 
   return (
-    <div className="flex flex-1 flex-col px-4 py-8">
-      <div className="mx-auto max-w-5xl w-full">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="text-3xl font-bold">Your Profile</h1>
-            <p className="text-muted-foreground">
-              Type: <span className="font-mono font-semibold text-primary">{typeCode}</span>
-              {' · '}
-              <span className="text-xs">Updated {new Date(profile.metadata.updatedAt).toLocaleDateString()}</span>
+    <div className="flex flex-1 flex-col px-4 py-10">
+      <div className="mx-auto max-w-6xl w-full">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-3xl">
+            <p className="text-sm uppercase tracking-[0.25em] text-primary mb-3">Profile Dashboard</p>
+            <h1 className="text-3xl font-bold sm:text-4xl">Measured, placeholder, and missing stay distinct</h1>
+            <p className="text-muted-foreground mt-3 text-base sm:text-lg">
+              Type code: <span className="font-mono font-semibold text-foreground">{typeCode}</span>. This dashboard shows every supported module without fabricating the ones you have not taken.
             </p>
           </div>
-          <div className="flex gap-3">
+
+          <div className="flex flex-wrap gap-3">
             <button
-              onClick={() => setEditing(!editing)}
-              className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted transition-colors"
-            >
-              {editing ? 'Done Editing' : 'Edit Scores'}
-            </button>
-            <button
-              onClick={handleExport}
-              className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted transition-colors"
+              onClick={() => downloadJSON(exportProfileJSON(profile), `psyche-agent-profile-v2-${profile.metadata.id}.json`)}
+              className="rounded-2xl border border-border px-5 py-3 font-medium hover:bg-muted transition-colors"
             >
               Export JSON
             </button>
             <button
-              onClick={() => router.push('/agent')}
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
+              onClick={() => router.push('/import')}
+              className="rounded-2xl border border-border px-5 py-3 font-medium hover:bg-muted transition-colors"
             >
-              Generate Agent →
+              Edit imports
+            </button>
+            <button
+              onClick={() => router.push('/agent')}
+              className="rounded-2xl bg-primary px-6 py-3 font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
+            >
+              Build agent
             </button>
           </div>
         </div>
 
-        {/* Charts */}
-        <div className="grid gap-6 lg:grid-cols-2 mb-8">
-          <div className="rounded-xl border border-border bg-card p-6">
-            <h2 className="mb-4 text-lg font-semibold">Personality Dimensions</h2>
-            <ProfileRadarChart data={personalityChartData} color="#8b5cf6" />
+        <div className="grid gap-4 sm:grid-cols-3 mt-8">
+          <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
+            <div className="text-sm text-muted-foreground mb-1">Measured modules</div>
+            <div className="text-3xl font-bold">{summary.measured}</div>
+            <p className="text-sm text-muted-foreground mt-2">Directly measured or imported results with real user data.</p>
           </div>
-          <div className="rounded-xl border border-border bg-card p-6">
-            <h2 className="mb-4 text-lg font-semibold">Moral Foundations</h2>
-            <ProfileRadarChart data={moralChartData} color="#f59e0b" />
+          <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
+            <div className="text-sm text-muted-foreground mb-1">Default-only modules</div>
+            <div className="text-3xl font-bold">{summary.placeholder}</div>
+            <p className="text-sm text-muted-foreground mt-2">Useful scaffolds, but not claimed as measured outcomes.</p>
+          </div>
+          <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
+            <div className="text-sm text-muted-foreground mb-1">Not yet taken</div>
+            <div className="text-3xl font-bold">{summary.missing}</div>
+            <p className="text-sm text-muted-foreground mt-2">Still available to import later without blocking persona generation.</p>
           </div>
         </div>
 
-        {/* Score Details */}
-        <div className="grid gap-6 lg:grid-cols-2">
-          {/* Personality Scores */}
-          <div className="rounded-xl border border-border bg-card p-6">
-            <h2 className="mb-4 text-lg font-semibold">Personality Scores</h2>
-            <div className="space-y-4">
-              {PERSONALITY_DIMENSIONS.map(dim => (
-                <div key={dim.key}>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs text-muted-foreground">{dim.left}</span>
-                    <span className="text-sm font-medium">{profile.personality[dim.key]}</span>
-                    <span className="text-xs text-muted-foreground">{dim.right}</span>
-                  </div>
-                  {editing ? (
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={profile.personality[dim.key]}
-                      onChange={e => handlePersonalityChange(dim.key, Number(e.target.value))}
-                      className="w-full"
-                    />
-                  ) : (
-                    <div className="h-2 rounded-full bg-muted overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-primary/70 transition-all duration-300"
-                        style={{ width: `${profile.personality[dim.key]}%` }}
-                      />
-                    </div>
-                  )}
+        <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
+          <h2 className="text-xl font-semibold mb-2">Worldview layer</h2>
+          <p className="text-sm text-muted-foreground mb-5">
+            Political and religious difference are handled separately from assessment results so inference never masquerades as measured test output.
+          </p>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {([
+              ['Political worldview', political],
+              ['Religious worldview', religious],
+            ] as const).map(([label, signal]) => (
+              <div key={label} className="rounded-2xl border border-border/70 bg-background/60 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="font-medium">{label}</div>
+                  <span className={`rounded-full px-3 py-1 text-xs font-medium ${
+                    signal.source === 'manual'
+                      ? 'bg-emerald-500/10 text-emerald-700'
+                      : signal.source === 'inferred'
+                      ? 'bg-sky-500/10 text-sky-700'
+                      : 'bg-muted text-muted-foreground'
+                  }`}>
+                    {signal.source}
+                  </span>
                 </div>
-              ))}
-            </div>
+                <p className="text-sm text-muted-foreground mt-3">
+                  {signal.value ?? 'Unknown'}
+                </p>
+                {signal.reason ? (
+                  <p className="text-xs text-muted-foreground mt-2">{signal.reason}</p>
+                ) : null}
+              </div>
+            ))}
           </div>
+        </section>
 
-          {/* Moral Scores */}
-          <div className="rounded-xl border border-border bg-card p-6">
-            <h2 className="mb-4 text-lg font-semibold">Moral Foundation Scores</h2>
-            <div className="space-y-4">
-              {MORAL_FOUNDATIONS.map(f => (
-                <div key={f.key}>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-sm font-medium">{f.label}</span>
-                    <span className="text-sm font-medium">{profile.moral[f.key]}</span>
-                  </div>
-                  {editing ? (
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={profile.moral[f.key]}
-                      onChange={e => handleMoralChange(f.key, Number(e.target.value))}
-                      className="w-full"
-                    />
-                  ) : (
-                    <div className="h-2 rounded-full bg-muted overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-accent/70 transition-all duration-300"
-                        style={{ width: `${profile.moral[f.key]}%` }}
-                      />
+        <div className="grid gap-6 mt-8">
+          {ASSESSMENT_DEFINITIONS_ARRAY.map((definition) => {
+            const assessmentModule = profile.assessments[definition.id];
+
+            return (
+              <section key={definition.id} className="rounded-3xl border border-border bg-card p-6 shadow-sm">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                  <div className="max-w-3xl">
+                    <div className="flex items-center gap-3 mb-3">
+                      <span className="text-3xl">{definition.icon}</span>
+                      <div>
+                        <h2 className="text-xl font-semibold">{definition.title}</h2>
+                        <p className="text-sm text-muted-foreground">{definition.description}</p>
+                      </div>
                     </div>
-                  )}
-                  <p className="text-xs text-muted-foreground mt-0.5">{f.description}</p>
+                    <div className="rounded-2xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">
+                      <div className="font-medium text-foreground mb-1">{getAssessmentStatusLabel(assessmentModule.status)}</div>
+                      <p>{describeAssessmentSummary(assessmentModule)}</p>
+                    </div>
+                  </div>
+                  <span className={`rounded-full px-3 py-1 text-xs font-medium ${statusBadgeClass(assessmentModule.status)}`}>
+                    {getAssessmentStatusLabel(assessmentModule.status)}
+                  </span>
                 </div>
-              ))}
-            </div>
-          </div>
+
+                <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {definition.fieldDefinitions.map((fieldDefinition) => {
+                    const field = assessmentModule.fields[fieldDefinition.key];
+                    if (fieldDefinition.kind === 'number') {
+                      const direction = getDimensionDisplay(assessmentModule, fieldDefinition.key);
+                      return (
+                        <NumericField
+                          key={fieldDefinition.key}
+                          field={field}
+                          left={direction.left}
+                          right={direction.right}
+                        />
+                      );
+                    }
+
+                    return (
+                      <div key={fieldDefinition.key} className="rounded-2xl border border-border/70 bg-background/60 p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <div className="font-medium">{field.label}</div>
+                            <p className="text-xs text-muted-foreground mt-1">{field.description}</p>
+                          </div>
+                          <span className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${statusBadgeClass(field.provenance.status)}`}>
+                            {field.provenance.status}
+                          </span>
+                        </div>
+                        <div className="mt-4 text-sm text-muted-foreground">
+                          {Array.isArray(field.value)
+                            ? field.value.length ? field.value.join(', ') : 'Not provided.'
+                            : typeof field.value === 'string'
+                            ? field.value || 'Not provided.'
+                            : 'Not provided.'}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
         </div>
       </div>
     </div>

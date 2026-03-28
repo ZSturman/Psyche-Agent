@@ -5,8 +5,9 @@ import { useRouter } from 'next/navigation';
 import AssessmentWizard from '@/components/assessment/AssessmentWizard';
 import { getPersonalityQuestions } from '@/data/personality-questions';
 import { scorePersonality } from '@/lib/scoring';
-import { saveProfile, loadProfile, generateId } from '@/lib/storage';
-import { AssessmentAnswer, PersonalityProfile, MoralProfile } from '@/types/profile';
+import { loadProfile, saveProfile } from '@/lib/storage';
+import { createEmptyProfile, updateAssessment } from '@/lib/profile';
+import { AssessmentAnswer } from '@/types/profile';
 
 export default function PersonalityAssessmentPage() {
   const router = useRouter();
@@ -15,26 +16,16 @@ export default function PersonalityAssessmentPage() {
   const handleComplete = (answers: AssessmentAnswer[]) => {
     const questions = getPersonalityQuestions(mode!);
     const scores = scorePersonality(questions, answers);
+    const profile = loadProfile() || createEmptyProfile('My Profile');
 
-    // Load existing profile or create new
-    const existing = loadProfile();
-    const moral: MoralProfile = existing?.moral || {
-      care: 50, fairness: 50, loyalty: 50,
-      authority: 50, sanctity: 50, liberty: 50,
-    };
-
-    saveProfile({
-      personality: scores,
-      moral,
-      metadata: {
-        id: existing?.metadata.id || generateId(),
-        name: existing?.metadata.name || 'My Profile',
-        source: existing?.moral ? 'hybrid' : 'assessment',
-        createdAt: existing?.metadata.createdAt || new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      },
+    const updated = updateAssessment(profile, 'personality16', scores, 'assessment', {
+      summary: `Completed ${mode} 16 Personalities assessment`,
+      note: mode === 'short'
+        ? 'Short assessment completed. This module is measured but lower fidelity than a full questionnaire.'
+        : 'Full assessment completed in app.',
     });
 
+    saveProfile(updated);
     router.push('/profile');
   };
 
@@ -45,7 +36,7 @@ export default function PersonalityAssessmentPage() {
           <div className="mb-4 text-4xl">🧠</div>
           <h1 className="mb-2 text-2xl font-bold">16 Personalities Assessment</h1>
           <p className="mb-8 text-muted-foreground">
-            Choose a mode to begin. The short assessment gives a quick estimate; the full version is more precise.
+            This native assessment still feeds the modular profile system. Missing modules stay missing; finishing this one just gives the persona generator more signal to work with.
           </p>
           <div className="flex flex-col gap-4">
             <button
@@ -56,7 +47,7 @@ export default function PersonalityAssessmentPage() {
                 <h3 className="font-semibold">Short Mode</h3>
                 <span className="text-xs text-muted-foreground bg-muted px-3 py-1 rounded-full">25 questions</span>
               </div>
-              <p className="text-sm text-muted-foreground">~5 minutes. Good for a quick profile estimate.</p>
+              <p className="text-sm text-muted-foreground">~5 minutes. Fast measured profile with slightly less nuance.</p>
             </button>
             <button
               onClick={() => setMode('full')}
@@ -66,7 +57,7 @@ export default function PersonalityAssessmentPage() {
                 <h3 className="font-semibold">Full Mode</h3>
                 <span className="text-xs text-muted-foreground bg-muted px-3 py-1 rounded-full">75 questions</span>
               </div>
-              <p className="text-sm text-muted-foreground">~15 minutes. More accurate and nuanced results.</p>
+              <p className="text-sm text-muted-foreground">~15 minutes. Best fidelity for the personality portion of the modular profile.</p>
             </button>
           </div>
         </div>
@@ -78,7 +69,7 @@ export default function PersonalityAssessmentPage() {
     <div className="flex flex-1 flex-col px-4 py-8">
       <AssessmentWizard
         questions={getPersonalityQuestions(mode)}
-        title={`16 Personalities — ${mode === 'short' ? 'Short' : 'Full'} Mode`}
+        title={`16 Personalities - ${mode === 'short' ? 'Short' : 'Full'} Mode`}
         onComplete={handleComplete}
       />
     </div>

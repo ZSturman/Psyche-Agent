@@ -1,59 +1,100 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { loadProfile, loadPersona, savePersona, downloadJSON } from '@/lib/storage';
-import { generatePersona, applyOverrides } from '@/lib/transformer';
-import { AgentPersona, UnifiedProfile, deriveTypeCode } from '@/types/profile';
+import {
+  AgentBlueprint,
+  AgentFilterConfig,
+  AgentPersona,
+  AgentPersonaSectionKey,
+  PRESET_AGENT_DEFINITIONS,
+  UserProfile,
+} from '@/types/profile';
+import {
+  buildDefaultBlueprint,
+  buildPresetBlueprint,
+  generatePersona,
+  applyOverrides,
+} from '@/lib/transformer';
+import {
+  deriveTypeCode,
+  getAvailableAssessmentIds,
+  getEffectiveWorldviewValue,
+} from '@/lib/profile';
+import {
+  downloadJSON,
+  downloadText,
+  exportAgentBundleJSON,
+  loadPersona,
+  loadProfile,
+  savePersona,
+} from '@/lib/storage';
 
-const PERSONA_SECTIONS = [
-  { key: 'communicationStyle' as const, label: 'Communication Style', icon: '💬' },
-  { key: 'toneDescription' as const, label: 'Tone & Personality', icon: '🎭' },
-  { key: 'reasoningApproach' as const, label: 'Reasoning Approach', icon: '🧠' },
-  { key: 'moralFraming' as const, label: 'Moral Framing', icon: '⚖️' },
-  { key: 'behaviorPreferences' as const, label: 'Behavior Preferences', icon: '⚙️' },
+const PERSONA_SECTIONS: { key: AgentPersonaSectionKey; label: string; icon: string }[] = [
+  { key: 'communicationStyle', label: 'Communication Style', icon: '💬' },
+  { key: 'toneDescription', label: 'Tone & Personality', icon: '🎛️' },
+  { key: 'reasoningApproach', label: 'Reasoning Approach', icon: '🧠' },
+  { key: 'moralFraming', label: 'Moral Framing', icon: '⚖️' },
+  { key: 'strengthsAndInterests', label: 'Strengths & Interests', icon: '🌟' },
+  { key: 'relationalAndWellbeing', label: 'Relational & Wellbeing', icon: '🌿' },
+  { key: 'behaviorPreferences', label: 'Behavior Preferences', icon: '⚙️' },
 ];
+
+function toCommaList(value: string): string[] {
+  return value
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
 
 export default function AgentPage() {
   const router = useRouter();
-  const [profile, setProfile] = useState<UnifiedProfile | null>(null);
-  const [persona, setPersona] = useState<AgentPersona | null>(null);
-  const [editingSection, setEditingSection] = useState<string | null>(null);
+  const [profile] = useState<UserProfile | null>(() => loadProfile());
+  const [persona, setPersona] = useState<AgentPersona | null>(() => {
+    const currentProfile = loadProfile();
+    if (!currentProfile) return null;
+
+    const existingPersona = loadPersona();
+    if (existingPersona && existingPersona.profileId === currentProfile.metadata.id) {
+      return existingPersona;
+    }
+
+    return generatePersona(currentProfile, buildDefaultBlueprint(currentProfile));
+  });
+  const [editingSection, setEditingSection] = useState<AgentPersonaSectionKey | null>(null);
   const [editValue, setEditValue] = useState('');
   const [showSystemPrompt, setShowSystemPrompt] = useState(false);
 
   useEffect(() => {
-    const p = loadProfile();
-    setProfile(p);
-    if (p) {
-      const existingPersona = loadPersona();
-      if (existingPersona && existingPersona.profileId === p.metadata.id) {
-        setPersona(existingPersona);
-      } else {
-        const newPersona = generatePersona(p);
-        setPersona(newPersona);
-        savePersona(newPersona);
-      }
-    }
-  }, []);
+    if (persona) savePersona(persona);
+  }, [persona]);
+
+  const availableAssessments = useMemo(
+    () => (profile ? getAvailableAssessmentIds(profile) : []),
+    [profile]
+  );
 
   if (!profile || !persona) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center px-4 py-12">
-        <div className="text-center">
+        <div className="text-center max-w-lg">
           <div className="text-5xl mb-4">🤖</div>
-          <h1 className="mb-2 text-2xl font-bold">No Agent Generated Yet</h1>
+          <h1 className="mb-2 text-2xl font-bold">No agent blueprint yet</h1>
           <p className="mb-6 text-muted-foreground">
-            You need a profile first. Take an assessment or import your results.
+            Build or import at least one profile module first. Missing modules do not block usage, but the persona generator does need some known signal to start from.
           </p>
           <div className="flex gap-4 justify-center">
-            <button onClick={() => router.push('/assess')}
-              className="rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground hover:opacity-90">
-              Take Assessment
+            <button
+              onClick={() => router.push('/assess')}
+              className="rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
+            >
+              Open assessments
             </button>
-            <button onClick={() => router.push('/import')}
-              className="rounded-xl border border-border px-6 py-3 font-semibold hover:bg-muted">
-              Import Results
+            <button
+              onClick={() => router.push('/import')}
+              className="rounded-xl border border-border px-6 py-3 font-semibold hover:bg-muted transition-colors"
+            >
+              Import modules
             </button>
           </div>
         </div>
@@ -61,118 +102,352 @@ export default function AgentPage() {
     );
   }
 
-  const typeCode = deriveTypeCode(profile.personality);
-
-  const handleRegenerate = () => {
-    const newPersona = generatePersona(profile);
-    setPersona(newPersona);
-    savePersona(newPersona);
+  const regenerate = (nextBlueprint: AgentBlueprint) => {
+    const regenerated = generatePersona(profile, nextBlueprint);
+    setPersona(regenerated);
+    savePersona(regenerated);
   };
 
-  const startEditing = (key: string) => {
-    const currentValue = persona.userOverrides[key as keyof typeof persona.userOverrides]
-      || persona[key as keyof AgentPersona] as string;
-    setEditValue(currentValue);
+  const updateBlueprint = (recipe: (current: AgentBlueprint) => AgentBlueprint) => {
+    const nextBlueprint = recipe(persona.blueprint);
+    regenerate(nextBlueprint);
+  };
+
+  const updateFilters = (updates: Partial<AgentFilterConfig>) => {
+    updateBlueprint((current) => ({
+      ...current,
+      mode: current.mode === 'self' ? 'custom' : current.mode,
+      label: current.mode === 'self' ? 'Custom Agent' : current.label,
+      filters: {
+        ...current.filters,
+        ...updates,
+      },
+    }));
+  };
+
+  const startEditing = (key: AgentPersonaSectionKey) => {
+    setEditValue(persona.userOverrides[key] || persona[key]);
     setEditingSection(key);
   };
 
   const saveEdit = () => {
     if (!editingSection) return;
-    const updated = {
+    const updated: AgentPersona = {
       ...persona,
       userOverrides: {
         ...persona.userOverrides,
         [editingSection]: editValue,
       },
     };
-    // Regenerate system prompt with overrides
     updated.systemPrompt = applyOverrides(updated);
     setPersona(updated);
     savePersona(updated);
     setEditingSection(null);
   };
 
-  const resetSection = (key: string) => {
-    const updated = {
+  const resetSection = (key: AgentPersonaSectionKey) => {
+    const updated: AgentPersona = {
       ...persona,
       userOverrides: { ...persona.userOverrides },
     };
-    delete updated.userOverrides[key as keyof typeof updated.userOverrides];
+    delete updated.userOverrides[key];
     updated.systemPrompt = applyOverrides(updated);
     setPersona(updated);
     savePersona(updated);
   };
 
-  const handleExportPrompt = () => {
-    const blob = new Blob([persona.systemPrompt], { type: 'text/markdown' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `psyche-agent-persona-${typeCode.toLowerCase()}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleModeChange = (mode: AgentBlueprint['mode']) => {
+    if (mode === 'self') {
+      regenerate(buildDefaultBlueprint(profile));
+      return;
+    }
+
+    if (mode === 'preset') {
+      const preset = PRESET_AGENT_DEFINITIONS[0];
+      regenerate(buildPresetBlueprint(preset.id));
+      return;
+    }
+
+    if (mode === 'opposite') {
+      regenerate({
+        ...buildDefaultBlueprint(profile),
+        mode: 'opposite',
+        label: 'Opposite Agent',
+        oppositeIntensity: persona.blueprint.oppositeIntensity,
+        notes: ['Contrasts only known dimensions.', 'Leaves missing modules untouched.'],
+      });
+      return;
+    }
+
+    regenerate({
+      ...buildDefaultBlueprint(profile),
+      mode: 'custom',
+      label: 'Custom Agent',
+      oppositeIntensity: persona.blueprint.oppositeIntensity,
+      filters: { ...persona.blueprint.filters },
+      notes: ['Custom tuning applies only to known dimensions and worldview hints.'],
+    });
   };
 
-  // Generate preview sample
-  const previewPrompt = `Given your persona, here's how you might respond to "Tell me about climate change":`;
+  const politicalSignal = getEffectiveWorldviewValue(profile.worldview.political);
+  const religiousSignal = getEffectiveWorldviewValue(profile.worldview.religious);
+  const typeCode = deriveTypeCode(profile);
 
   return (
-    <div className="flex flex-1 flex-col px-4 py-8">
-      <div className="mx-auto max-w-4xl w-full">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="text-3xl font-bold">Your AI Agent Persona</h1>
-            <p className="text-muted-foreground">
-              Type: <span className="font-mono font-semibold text-primary">{typeCode}</span>
-              {' · '}
-              Generated from your psychometric profile
+    <div className="flex flex-1 flex-col px-4 py-10">
+      <div className="mx-auto max-w-6xl w-full">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-3xl">
+            <p className="text-sm uppercase tracking-[0.25em] text-primary mb-3">Agent Workbench</p>
+            <h1 className="text-3xl font-bold sm:text-4xl">Build from any known modules</h1>
+            <p className="text-muted-foreground mt-3 text-base sm:text-lg">
+              Current 16P type code: <span className="font-mono text-foreground">{typeCode}</span>. The target persona is generated from whatever modules exist right now, without inventing the ones that do not.
             </p>
           </div>
-          <div className="flex gap-3">
-            <button onClick={handleRegenerate}
-              className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted transition-colors">
+
+          <div className="flex flex-wrap gap-3">
+            <button
+              onClick={() => regenerate(persona.blueprint)}
+              className="rounded-2xl border border-border px-5 py-3 font-medium hover:bg-muted transition-colors"
+            >
               Regenerate
             </button>
-            <button onClick={handleExportPrompt}
-              className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted transition-colors">
-              Export .md
+            <button
+              onClick={() => downloadText(persona.systemPrompt, `psyche-agent-prompt-${profile.metadata.id}.md`, 'text/markdown')}
+              className="rounded-2xl border border-border px-5 py-3 font-medium hover:bg-muted transition-colors"
+            >
+              Export prompt
             </button>
-            <button onClick={() => router.push('/chat')}
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
-              Start Chatting →
+            <button
+              onClick={() => downloadJSON(exportAgentBundleJSON(profile, persona), `psyche-agent-bundle-${profile.metadata.id}.json`)}
+              className="rounded-2xl bg-primary px-6 py-3 font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
+            >
+              Export LLM bundle
             </button>
           </div>
         </div>
 
-        {/* Persona Sections */}
-        <div className="space-y-4 mb-8">
+        <div className="grid gap-4 sm:grid-cols-3 mt-8">
+          <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
+            <div className="text-sm text-muted-foreground mb-1">Known modules</div>
+            <div className="text-3xl font-bold">{availableAssessments.length}</div>
+            <p className="text-sm text-muted-foreground mt-2">{availableAssessments.join(', ') || 'None yet'}</p>
+          </div>
+          <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
+            <div className="text-sm text-muted-foreground mb-1">Blueprint mode</div>
+            <div className="text-3xl font-bold capitalize">{persona.blueprint.mode}</div>
+            <p className="text-sm text-muted-foreground mt-2">{persona.blueprint.label}</p>
+          </div>
+          <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
+            <div className="text-sm text-muted-foreground mb-1">Contributing fields</div>
+            <div className="text-3xl font-bold">{persona.contributingFields.length}</div>
+            <p className="text-sm text-muted-foreground mt-2">Missing modules simply reduce specificity.</p>
+          </div>
+        </div>
+
+        <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
+          <div className="flex flex-wrap gap-3">
+            {(['self', 'preset', 'opposite', 'custom'] as const).map((mode) => (
+              <button
+                key={mode}
+                onClick={() => handleModeChange(mode)}
+                className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+                  persona.blueprint.mode === mode
+                    ? 'bg-primary text-primary-foreground'
+                    : 'border border-border hover:bg-muted'
+                }`}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
+
+          {persona.blueprint.mode === 'preset' ? (
+            <div className="mt-5 grid gap-4 lg:grid-cols-2">
+              {PRESET_AGENT_DEFINITIONS.map((preset) => (
+                <button
+                  key={preset.id}
+                  onClick={() => regenerate(buildPresetBlueprint(preset.id))}
+                  className={`rounded-2xl border p-5 text-left transition-colors ${
+                    persona.blueprint.presetId === preset.id
+                      ? 'border-primary bg-primary/5'
+                      : 'border-border hover:border-primary/40'
+                  }`}
+                >
+                  <div className="font-semibold">{preset.label}</div>
+                  <p className="text-sm text-muted-foreground mt-2">{preset.description}</p>
+                  <p className="text-xs text-muted-foreground mt-3">Coverage: {preset.coverage.join(', ')}</p>
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {(persona.blueprint.mode === 'opposite' || persona.blueprint.mode === 'custom') ? (
+            <div className="mt-5 grid gap-5 xl:grid-cols-[0.8fr_1.2fr]">
+              <div className="rounded-2xl border border-border/70 bg-background/60 p-5">
+                <div className="font-semibold">Opposite intensity</div>
+                <p className="text-sm text-muted-foreground mt-2">
+                  Higher intensity increases contrast on the dimensions that are actually known. Missing fields are never filled in.
+                </p>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={persona.blueprint.oppositeIntensity}
+                  onChange={(event) => updateBlueprint((current) => ({ ...current, oppositeIntensity: Number(event.target.value) }))}
+                  className="w-full mt-5"
+                />
+                <div className="mt-2 text-sm text-muted-foreground">Current intensity: {persona.blueprint.oppositeIntensity}</div>
+              </div>
+
+              {persona.blueprint.mode === 'custom' ? (
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
+                    <div className="font-medium mb-2">Personality orientation</div>
+                    <select
+                      value={persona.blueprint.filters.personalityOrientation}
+                      onChange={(event) => updateFilters({ personalityOrientation: event.target.value as AgentFilterConfig['personalityOrientation'] })}
+                      className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none"
+                    >
+                      <option value="any">Any</option>
+                      <option value="align">Align</option>
+                      <option value="oppose">Oppose</option>
+                    </select>
+                  </div>
+
+                  <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
+                    <div className="font-medium mb-2">Moral orientation</div>
+                    <select
+                      value={persona.blueprint.filters.moralOrientation}
+                      onChange={(event) => updateFilters({ moralOrientation: event.target.value as AgentFilterConfig['moralOrientation'] })}
+                      className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none"
+                    >
+                      <option value="any">Any</option>
+                      <option value="align">Align</option>
+                      <option value="oppose">Oppose</option>
+                    </select>
+                  </div>
+
+                  <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
+                    <div className="font-medium mb-2">Political difference</div>
+                    <select
+                      value={persona.blueprint.filters.politicalDifference}
+                      disabled={!politicalSignal.value}
+                      onChange={(event) => updateFilters({ politicalDifference: event.target.value as AgentFilterConfig['politicalDifference'] })}
+                      className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none disabled:opacity-50"
+                    >
+                      <option value="any">Any</option>
+                      <option value="similar">Stay closer</option>
+                      <option value="different">Deliberately different</option>
+                    </select>
+                    <p className="text-xs text-muted-foreground mt-2">{politicalSignal.value ?? 'No political worldview signal is currently available.'}</p>
+                  </div>
+
+                  <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
+                    <div className="font-medium mb-2">Religious difference</div>
+                    <select
+                      value={persona.blueprint.filters.religiousDifference}
+                      disabled={!religiousSignal.value}
+                      onChange={(event) => updateFilters({ religiousDifference: event.target.value as AgentFilterConfig['religiousDifference'] })}
+                      className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none disabled:opacity-50"
+                    >
+                      <option value="any">Any</option>
+                      <option value="similar">Stay closer</option>
+                      <option value="different">Deliberately different</option>
+                    </select>
+                    <p className="text-xs text-muted-foreground mt-2">{religiousSignal.value ?? 'No religious worldview signal is currently available.'}</p>
+                  </div>
+
+                  <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
+                    <div className="font-medium mb-2">Strengths emphasis</div>
+                    <input
+                      type="text"
+                      value={persona.blueprint.filters.preferredStrengths.join(', ')}
+                      onChange={(event) => updateFilters({ preferredStrengths: toCommaList(event.target.value) })}
+                      placeholder="Curiosity, Perspective, Humor"
+                      className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
+                    <div className="font-medium mb-2">Interests emphasis</div>
+                    <input
+                      type="text"
+                      value={persona.blueprint.filters.preferredInterests.join(', ')}
+                      onChange={(event) => updateFilters({ preferredInterests: toCommaList(event.target.value) })}
+                      placeholder="Investigative, Artistic, Social"
+                      className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
+                    <div className="font-medium mb-2">Attachment tendency</div>
+                    <input
+                      type="text"
+                      value={persona.blueprint.filters.attachmentPreference}
+                      onChange={(event) => updateFilters({ attachmentPreference: event.target.value })}
+                      placeholder="Secure, Anxious, Avoidant"
+                      className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
+                    <div className="font-medium mb-2">Wellbeing style</div>
+                    <input
+                      type="text"
+                      value={persona.blueprint.filters.wellbeingPreference}
+                      onChange={(event) => updateFilters({ wellbeingPreference: event.target.value })}
+                      placeholder="High meaning, autonomy-first, accomplishment-driven"
+                      className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none"
+                    />
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+
+        <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
+          <h2 className="text-xl font-semibold mb-2">Source summary</h2>
+          <p className="text-sm text-muted-foreground">{persona.sourceSummary}</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {persona.contributingFields.map((field) => (
+              <span key={field} className="rounded-full bg-muted px-3 py-1.5 text-xs text-muted-foreground">
+                {field}
+              </span>
+            ))}
+          </div>
+        </section>
+
+        <div className="space-y-4 mt-8">
           {PERSONA_SECTIONS.map(({ key, label, icon }) => {
-            const hasOverride = !!persona.userOverrides[key as keyof typeof persona.userOverrides];
-            const displayValue = persona.userOverrides[key as keyof typeof persona.userOverrides]
-              || persona[key as keyof AgentPersona] as string;
+            const hasOverride = Boolean(persona.userOverrides[key]);
+            const displayValue = persona.userOverrides[key] || persona[key];
 
             return (
-              <div key={key} className="rounded-xl border border-border bg-card p-6">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="font-semibold flex items-center gap-2">
-                    <span>{icon}</span> {label}
-                    {hasOverride && (
-                      <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full">customized</span>
-                    )}
-                  </h3>
+              <section key={key} className="rounded-3xl border border-border bg-card p-6 shadow-sm">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <h3 className="font-semibold flex items-center gap-2">
+                      <span>{icon}</span>
+                      {label}
+                      {hasOverride ? (
+                        <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[11px] text-primary">customized</span>
+                      ) : null}
+                    </h3>
+                  </div>
                   <div className="flex gap-2">
-                    {hasOverride && (
+                    {hasOverride ? (
                       <button
                         onClick={() => resetSection(key)}
-                        className="text-xs text-muted-foreground hover:text-foreground"
+                        className="rounded-full px-3 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
                       >
                         Reset
                       </button>
-                    )}
+                    ) : null}
                     <button
                       onClick={() => startEditing(key)}
-                      className="text-xs text-primary hover:underline"
+                      className="rounded-full border border-border px-3 py-1 text-xs font-medium hover:bg-muted transition-colors"
                     >
                       Edit
                     </button>
@@ -180,53 +455,56 @@ export default function AgentPage() {
                 </div>
 
                 {editingSection === key ? (
-                  <div>
+                  <div className="mt-4">
                     <textarea
                       value={editValue}
-                      onChange={e => setEditValue(e.target.value)}
-                      rows={4}
-                      className="w-full rounded-lg border border-border bg-background p-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/20 resize-y"
+                      onChange={(event) => setEditValue(event.target.value)}
+                      rows={5}
+                      className="w-full rounded-2xl border border-border bg-background p-4 text-sm focus:border-primary focus:outline-none resize-y"
                     />
                     <div className="flex gap-2 mt-3">
-                      <button onClick={saveEdit}
-                        className="rounded-lg bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90">
+                      <button
+                        onClick={saveEdit}
+                        className="rounded-2xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
+                      >
                         Save
                       </button>
-                      <button onClick={() => setEditingSection(null)}
-                        className="rounded-lg px-4 py-1.5 text-sm text-muted-foreground hover:text-foreground">
+                      <button
+                        onClick={() => setEditingSection(null)}
+                        className="rounded-2xl px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground"
+                      >
                         Cancel
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <p className="text-sm text-muted-foreground leading-relaxed">{displayValue}</p>
+                  <p className="text-sm text-muted-foreground leading-relaxed mt-4">{displayValue}</p>
                 )}
-              </div>
+              </section>
             );
           })}
         </div>
 
-        {/* System Prompt */}
-        <div className="rounded-xl border border-border bg-card p-6">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="font-semibold">System Prompt</h3>
+        <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="text-xl font-semibold">System prompt</h2>
             <button
-              onClick={() => setShowSystemPrompt(!showSystemPrompt)}
-              className="text-xs text-primary hover:underline"
+              onClick={() => setShowSystemPrompt((current) => !current)}
+              className="rounded-full border border-border px-4 py-2 text-sm font-medium hover:bg-muted transition-colors"
             >
-              {showSystemPrompt ? 'Hide' : 'Show Full Prompt'}
+              {showSystemPrompt ? 'Hide prompt' : 'Show prompt'}
             </button>
           </div>
           {showSystemPrompt ? (
-            <pre className="whitespace-pre-wrap text-xs text-muted-foreground bg-muted rounded-lg p-4 max-h-96 overflow-y-auto font-mono">
+            <pre className="mt-4 max-h-[32rem] overflow-y-auto whitespace-pre-wrap rounded-2xl bg-muted p-4 text-xs text-muted-foreground">
               {persona.systemPrompt}
             </pre>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              The system prompt is the complete instruction sent to the LLM before your conversation. It includes all persona sections above plus safety guardrails. Click &quot;Show Full Prompt&quot; to view.
+            <p className="text-sm text-muted-foreground mt-4">
+              The prompt includes only known assessment signals, clearly marked worldview hints, and any preset/opposite/custom blueprint instructions.
             </p>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );
