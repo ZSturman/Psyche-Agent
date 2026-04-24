@@ -1,171 +1,129 @@
 # PsycheAgent
 
-> Modular psychometrics for LLM personas.
+> A chat-first persona builder that uses personality, values, strengths, interests, and wellbeing inputs without pretending missing data is complete.
 
 [![Next.js](https://img.shields.io/badge/Next.js-16.2.1-111111?style=flat-square)](https://nextjs.org/)
-[![React](https://img.shields.io/badge/React-19.2-149eca?style=flat-square)](https://react.dev/)
+[![React](https://img.shields.io/badge/React-19.2.4-149eca?style=flat-square)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178c6?style=flat-square)](https://www.typescriptlang.org/)
-[![Status Model](https://img.shields.io/badge/status-measured%20%7C%20placeholder%20%7C%20missing-6d28d9?style=flat-square)](#measured-vs-placeholder-vs-missing)
+[![License: MIT](https://img.shields.io/badge/License-MIT-111111?style=flat-square)](LICENSE)
 
-PsycheAgent turns psychometric inputs into an LLM persona builder without pretending incomplete data is complete.
+PsycheAgent is an experimental app for building and chatting with AI personas shaped by psychometric inputs. You can start with premade personas right away, then add your own data later if you want the app to reflect a saved profile more closely.
 
-The app still supports:
+The main design rule is simple: partial data should make the output less specific, not less honest. If a result is measured, the app can use it directly. If a value is only a placeholder, the app keeps that label visible. If something is missing, the app does not quietly fill it in.
 
-- 16 Personalities
-- Moral Foundations
+## Preview
 
-It now also supports optional, import-first modules for:
+The screenshots below use a small local demo profile with an `INTJ-A` type-code import. That type code is treated as placeholder data, which means it can help the app generate a useful persona without being presented as directly measured dimension scores.
 
-- Big Five
-- HEXACO
-- VIA Character Strengths
-- O*NET / RIASEC career interests
-- Attachment style / attachment dimensions
-- PERMA wellbeing
-- Basic Psychological Needs
-
-You can generate from partial data, build preset agents, create opposite agents, tune custom filters, and export the resulting LLM bundle without ever fabricating missing assessment results.
-
-## Why this version is different
-
-Most “personality-to-AI” tools quietly fill missing gaps with averages and then act as if those numbers are real. PsycheAgent does the opposite:
-
-- Known modules contribute signal.
-- Missing modules stay marked as `Not yet taken`.
-- Placeholder scaffolds stay labeled as placeholder scaffolds.
-- Political and religious difference live in a separate worldview layer, never as fake assessment outputs.
-- Presets, opposites, and custom agents are target blueprints, not the measured user profile.
-
-## Feature Matrix
-
-| Capability | What it does |
+| Chat first | Add data |
 | --- | --- |
-| Modular profile registry | Each assessment is independent and optional. |
-| Native assessments | 16 Personalities and Moral Foundations can still be taken in-app. |
-| Import-first modules | Big Five, HEXACO, VIA, RIASEC, Attachment, PERMA, and Basic Needs can be added manually or from exports. |
-| Provenance tracking | Every field knows which module it came from and whether it is measured, placeholder, or missing. |
-| Partial-data persona generation | The app uses whichever modules are known and simply becomes less specific when others are absent. |
-| Preset agents | Curated cross-system target personas with different communication styles and value emphases. |
-| Opposite agents | Contrasts only the dimensions that are actually present, with adjustable intensity. |
-| Custom filters | Tune personality alignment/opposition, moral orientation, worldview distance, strengths, interests, attachment tendencies, and wellbeing style. |
-| Structured export | Export the modular user profile or the full LLM bundle as JSON, plus the generated system prompt as Markdown. |
+| ![PsycheAgent chat home with premade personas and a saved local persona option.](docs/assets/screenshots/home-chat.png) | ![PsycheAgent add-data screen showing a 16P type-code import and modular assessment cards.](docs/assets/screenshots/add-data.png) |
 
-## Measured vs Placeholder vs Missing
+| Profile dashboard | Agent workbench |
+| --- | --- |
+| ![PsycheAgent profile dashboard showing measured, default-only, and not-yet-taken module counts.](docs/assets/screenshots/profile-dashboard.png) | ![PsycheAgent agent workbench showing known modules, blueprint mode, contributing fields, and export controls.](docs/assets/screenshots/agent-workbench.png) |
 
-This distinction is the backbone of the app:
+## What This Project Does
 
-- `measured`: The result came from an assessment or an imported user-provided result.
-- `placeholder`: The system has a low-fidelity scaffold that helps the app function, but it is not presented as measured. Example: deriving 16P dimension values from a type code.
-- `missing`: No result exists yet. The UI should say `Not yet taken`, and the persona generator should simply skip it.
+PsycheAgent turns whatever profile information you have into a structured AI persona. It can use in-app assessments, manual entries, imports, and lightweight placeholders, while keeping those sources separate.
 
-Worldview signals are separate again:
+You can use it to:
 
-- `manual`: Explicitly entered by the user.
-- `inferred`: Soft hint derived from known data, with confidence and reasons shown back to the user.
-- `unknown`: No signal.
+- Chat with premade personas before adding any personal data.
+- Take short or full in-app versions of 16 Personalities and Moral Foundations assessments.
+- Add results from outside tools such as Big Five, HEXACO, VIA Character Strengths, O*NET / RIASEC, Attachment, PERMA, and Basic Psychological Needs.
+- Import a known 16P type code as clearly labeled placeholder scaffolding.
+- Review a profile dashboard that shows what is measured, what is placeholder, and what is still missing.
+- Build a self, preset, opposite, or custom persona in the workbench.
+- Export a modular profile, an LLM bundle, or the generated system prompt.
 
-## Architecture Snapshot
+## Why It Exists
 
-```mermaid
-flowchart LR
-  A["User Profile"] -->|"measured / placeholder / missing"| B["Assessment Modules"]
-  A --> C["Worldview Layer"]
-  B --> D["Persona Composer"]
-  C --> D
-  E["Preset / Opposite / Custom Blueprint"] --> D
-  D --> F["System Prompt"]
-  D --> G["LLM Bundle Export"]
-  D --> H["Chat UI"]
-```
+It is easy to make an AI persona sound confident. It is harder to make the path behind that persona honest.
 
-## Supported Inputs
+This project started from the idea that LLMs can be useful for exploring different perspectives, especially when their voice, values, and reasoning style are shaped deliberately. The more important problem showed up once the inputs became incomplete. A person might know a type code but not the underlying scores. They might have a strengths report but no moral profile. They might want a persona that differs from them, without rewriting their actual saved profile.
 
-### Native
+PsycheAgent is built around those distinctions. It tries to keep profile data, inferred hints, and target persona behavior separate, so the generated persona is useful without implying that the app knows more than it does.
 
-- 16 Personalities
-- Moral Foundations
+## Who It Is For
 
-### Import-first
+This project is most useful for people who want to explore how different communication styles, values, or reasoning patterns can shape a conversation. That includes curious non-technical visitors, writers, product thinkers, educators, and anyone experimenting with AI personas.
 
-- Big Five
-- HEXACO
-- VIA Character Strengths
-- O*NET / RIASEC
-- Attachment
-- PERMA
-- Basic Psychological Needs
+It is also useful for developers and maintainers who want a concrete example of a local-first, modular profile system feeding an LLM prompt composer. The deeper implementation notes are linked below so the README can stay readable.
 
-## Agent Modes
+## How To Try It
 
-### Self
-
-Builds from the measured modular profile only.
-
-### Preset
-
-Uses curated cross-system target personas such as:
-
-- Bridge Builder
-- Systems Dissenter
-- Grounded Coach
-- Explorer Strategist
-
-### Opposite
-
-Contrasts only known dimensions and leaves missing ones untouched.
-
-### Custom
-
-Applies tuning controls such as:
-
-- personality alignment or opposition
-- moral alignment or opposition
-- political difference
-- religious difference
-- strengths emphasis
-- interest emphasis
-- attachment tendency preference
-- wellbeing style preference
-
-## Local Development
+There is no hosted demo URL recorded in this repository yet, so the verified way to try PsycheAgent is to run it locally.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Then open [http://localhost:3000](http://localhost:3000).
 
-## Verification
+The app opens on the chat screen. You can choose a premade persona and start exploring the interface. To use live model responses, open Chat Setup and either use an app-hosted provider key if one is configured, or paste your own provider key for the current browser.
 
-The implementation in this repo has been checked with:
+## Key Features
 
-```bash
-./node_modules/.bin/tsc --noEmit --pretty false
-./node_modules/.bin/eslint src/app/profile/page.tsx src/app/agent/page.tsx src/app/import/page.tsx src/lib/profile.ts src/lib/transformer.ts src/lib/storage.ts src/app/chat/page.tsx src/app/assess/page.tsx src/app/assess/personality/page.tsx src/app/assess/moral/page.tsx src/app/page.tsx
-npm run build
-```
+| Feature | What it means in practice |
+| --- | --- |
+| Chat-first entry | You can start with premade personas before taking assessments or importing data. |
+| Modular profile data | Each supported assessment has its own status, fields, and source information. |
+| Honest partial data | Measured, placeholder, and missing values stay distinct in the UI and exports. |
+| Native assessments | 16 Personalities and Moral Foundations can be taken directly in the app. |
+| Import-first modules | Big Five, HEXACO, VIA, RIASEC, Attachment, PERMA, and Basic Needs can be entered from outside results. |
+| Persona workbench | Build from your profile, use presets, create opposite agents, or tune a custom target. |
+| Local-first storage | Profiles, personas, chat sessions, and model settings are stored in the browser. |
+| Structured exports | Export profile JSON, LLM bundle JSON, or the generated system prompt as Markdown. |
 
-Note: `npm run build` may require running outside a restricted sandbox because Turbopack can need permissions that sandboxes deny.
+## A Short Walkthrough
 
-## Exports
+1. Open the app and chat with one of the premade personas.
+2. Add data only when it becomes useful. You can take an in-app assessment, import a JSON file, enter fields manually, or add a 16P type code.
+3. Review the profile dashboard to see which modules are measured, placeholder, or missing.
+4. Open the workbench to generate a persona from the data that exists.
+5. Export the result if you want to inspect, archive, or reuse the generated prompt and profile data.
 
-The app currently supports:
+## Technical Notes
 
-- modular profile JSON export
-- full LLM bundle JSON export
-- generated system prompt Markdown export
+The README keeps the main path light on purpose. These supporting docs go deeper:
 
-Structured export is the sharing model for v1. Public hosted share pages are intentionally out of scope.
+- [Setup](docs/SETUP.md), for installation, local development, build commands, provider keys, and local storage notes.
+- [Technical overview](docs/TECHNICAL.md), for routes, data flow, project structure, scripts, and implementation details.
+- [Modular profile system](docs/modular-profile-system.md), for the profile schema, provenance rules, placeholder behavior, and export model.
+- [Troubleshooting](docs/TROUBLESHOOTING.md), for common local setup and runtime issues.
+- [Contributing](docs/CONTRIBUTING.md), for a simple contribution workflow and project guardrails.
+- [Screenshot guide](docs/assets/README.md), for updating the README visuals.
 
-## Documentation
+## Configuration
 
-- Developer + schema notes: [`docs/modular-profile-system.md`](docs/modular-profile-system.md)
+Live chat can use a server-side provider key or a visitor-supplied key entered in Chat Setup.
 
-## A few design rules worth keeping
+Optional server environment variables:
 
-- Never present placeholder values as measured user results.
-- Never invent missing scores or missing types.
-- Never collapse worldview inference into assessment data.
-- Never let presets or opposite/custom blueprints overwrite the user’s measured profile.
-- Missing modules should reduce specificity, not block the experience.
+| Provider | Environment variable |
+| --- | --- |
+| OpenAI | `OPENAI_API_KEY` |
+| Anthropic | `ANTHROPIC_API_KEY` |
+| Groq | `GROQ_API_KEY` |
+| Mistral | `MISTRAL_API_KEY` |
+| Google | `GOOGLE_API_KEY` |
+
+If a visitor enters their own key in Chat Setup, the key is stored in browser localStorage and sent through this app's `/api/chat` route to the selected provider.
+
+## Current Limits
+
+PsycheAgent is still a proof of concept. It has no hosted share pages, no account system, and no backend database. The current sharing model is export-first: profile JSON, LLM bundle JSON, and system prompt Markdown.
+
+The app supports several provider paths in code, but each provider should be tested in the target environment before treating it as production-ready.
+
+## Contributing
+
+The repository remote is [github.com/ZSturman/Psyche-Agent](https://github.com/ZSturman/Psyche-Agent). Small, focused changes are easiest to review.
+
+Before changing behavior, please keep the central rule in view: do not turn missing or placeholder data into fake measured results. See [Contributing](docs/CONTRIBUTING.md) for the workflow and validation commands.
+
+## License
+
+This project is available under the [MIT License](LICENSE).

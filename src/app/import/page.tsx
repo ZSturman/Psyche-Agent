@@ -3,9 +3,20 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  ArrowUpRight,
+  ChevronDown,
+  ChevronUp,
+  FileJson,
+  PencilLine,
+  RefreshCcw,
+  Save,
+  TextCursorInput,
+  Upload,
+} from 'lucide-react';
+import {
   ASSESSMENT_DEFINITIONS_ARRAY,
-  AssessmentStatus,
   AssessmentFieldValue,
+  AssessmentStatus,
   AssessmentSystemId,
   UserProfile,
 } from '@/types/profile';
@@ -21,15 +32,49 @@ import {
 } from '@/lib/profile';
 import { importProfileJSON, loadProfile, saveProfile } from '@/lib/storage';
 
+const MANUAL_GROUPS: {
+  id: string;
+  title: string;
+  description: string;
+  assessmentIds: AssessmentSystemId[];
+}[] = [
+  {
+    id: 'traits',
+    title: 'Traits & values',
+    description: 'Core personality and moral dimensions.',
+    assessmentIds: ['personality16', 'moralFoundations', 'bigFive', 'hexaco'],
+  },
+  {
+    id: 'strengths',
+    title: 'Strengths & interests',
+    description: 'Motivators, strengths, and career-interest signals.',
+    assessmentIds: ['viaStrengths', 'riasec'],
+  },
+  {
+    id: 'wellbeing',
+    title: 'Relationships & wellbeing',
+    description: 'Attachment, flourishing, and basic psychological needs.',
+    assessmentIds: ['attachment', 'perma', 'basicNeeds'],
+  },
+];
+
 function badgeClass(status: AssessmentStatus) {
   if (status === 'measured') return 'bg-emerald-500/10 text-emerald-700';
   if (status === 'placeholder') return 'bg-amber-500/10 text-amber-700';
   return 'bg-muted text-muted-foreground';
 }
 
+function getFieldChipLabels(assessmentId: AssessmentSystemId) {
+  const definition = ASSESSMENT_DEFINITIONS_ARRAY.find((item) => item.id === assessmentId);
+  return definition?.fieldDefinitions.map((field) => field.label) || [];
+}
+
 export default function ImportPage() {
   const router = useRouter();
   const [draftProfile, setDraftProfile] = useState<UserProfile>(() => loadProfile() || createEmptyProfile('Imported Profile'));
+  const [entryMode, setEntryMode] = useState<'import' | 'manual'>('import');
+  const [expandedGroupIds, setExpandedGroupIds] = useState<string[]>([]);
+  const [expandedModuleIds, setExpandedModuleIds] = useState<AssessmentSystemId[]>([]);
   const [typeCode, setTypeCode] = useState('');
   const [jsonText, setJsonText] = useState('');
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -39,7 +84,20 @@ export default function ImportPage() {
     religious: getEffectiveWorldviewValue(draftProfile.worldview.religious),
   }), [draftProfile]);
 
-  const handleTypeCodeImport = () => {
+  function openManualEditor(assessmentId: AssessmentSystemId) {
+    const group = MANUAL_GROUPS.find((candidate) => candidate.assessmentIds.includes(assessmentId));
+    setEntryMode('manual');
+    if (group) {
+      setExpandedGroupIds((current) => (
+        current.includes(group.id) ? current : [...current, group.id]
+      ));
+    }
+    setExpandedModuleIds((current) => (
+      current.includes(assessmentId) ? current : [...current, assessmentId]
+    ));
+  }
+
+  function handleTypeCodeImport() {
     const cleaned = typeCode.trim().toUpperCase().replace(/[-\s]/g, '');
     if (!/^[EI][SN][TF][JP][AT]?$/.test(cleaned)) {
       setMessage({ type: 'error', text: 'Use a valid 16P type code such as INTJ, ENFP-A, or ISTP-T.' });
@@ -51,20 +109,20 @@ export default function ImportPage() {
       updateAssessment(current, 'personality16', placeholder.values, 'type-code', {
         fieldStatuses: placeholder.fieldStatuses,
         summary: placeholder.summary,
-        note: 'Numeric dimensions were scaffolded from an imported type code rather than measured directly.',
+        note: 'These values were scaffolded from a type code, so they remain placeholder data until replaced with measured scores.',
       })
     );
     setMessage({
       type: 'success',
-      text: '16 Personalities placeholder values were generated from the imported type code. They will stay marked as default-only until you replace them with measured scores.',
+      text: 'The 16P type code was added as placeholder scaffolding. It can support chat right away without pretending the dimensions were directly measured.',
     });
-  };
+  }
 
-  const updateModuleField = (
+  function updateModuleField(
     assessmentId: AssessmentSystemId,
     fieldKey: string,
     value: AssessmentFieldValue
-  ) => {
+  ) {
     setDraftProfile((current) => {
       const currentValues = Object.fromEntries(
         Object.entries(current.assessments[assessmentId].fields).map(([key, field]) => [key, field.value])
@@ -77,31 +135,31 @@ export default function ImportPage() {
           ...currentValues,
           [fieldKey]: value,
         },
-        'import',
+        'manual',
         {
-          summary: `Imported ${current.assessments[assessmentId].title} results`,
-          note: 'Results were manually imported or copied into the modular profile editor.',
+          summary: `Manually entered ${current.assessments[assessmentId].title} details`,
+          note: 'These values were entered manually from an existing report or personal notes.',
         }
       );
     });
-  };
+  }
 
-  const handleWorldviewChange = (channel: 'political' | 'religious', value: string) => {
+  function handleWorldviewChange(channel: 'political' | 'religious', value: string) {
     setDraftProfile((current) => updateWorldviewSignal(current, channel, value));
-  };
+  }
 
-  const handleJsonImport = () => {
+  function handleJsonImport() {
     try {
       const imported = importProfileJSON(jsonText);
       setDraftProfile(imported);
-      setMessage({ type: 'success', text: 'Imported JSON loaded into the modular profile editor.' });
+      setMessage({ type: 'success', text: 'The JSON profile was loaded into the add-data workspace.' });
     } catch (error) {
       const text = error instanceof Error ? error.message : 'Invalid JSON import.';
       setMessage({ type: 'error', text });
     }
-  };
+  }
 
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+  function handleFileUpload(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -110,281 +168,425 @@ export default function ImportPage() {
       try {
         const imported = importProfileJSON(String(loadEvent.target?.result ?? ''));
         setDraftProfile(imported);
-        setMessage({ type: 'success', text: `Loaded ${file.name} into the modular profile editor.` });
+        setMessage({ type: 'success', text: `Loaded ${file.name} into the add-data workspace.` });
       } catch (error) {
         const text = error instanceof Error ? error.message : 'Invalid JSON upload.';
         setMessage({ type: 'error', text });
       }
     };
     reader.readAsText(file);
-  };
+  }
 
-  const handleSave = () => {
+  function handleSave() {
     saveProfile(draftProfile);
     router.push('/profile');
-  };
+  }
 
   return (
     <div className="flex flex-1 flex-col px-4 py-10">
-      <div className="mx-auto max-w-6xl w-full">
-        <div className="grid gap-8 lg:grid-cols-[1.2fr_0.8fr]">
-          <div>
-            <p className="text-sm uppercase tracking-[0.25em] text-primary mb-3">Import & Tune</p>
-            <h1 className="text-3xl font-bold sm:text-4xl mb-3">Modular profile editor</h1>
-            <p className="text-muted-foreground text-base sm:text-lg">
-              Every assessment is optional and independent. Measured results, placeholder scaffolds, missing modules, and inferred worldview hints all stay visibly separate.
-            </p>
-          </div>
+      <div className="mx-auto w-full max-w-3xl">
+        <h1 className="text-xl font-semibold">Add Data</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Import existing results or enter fields manually. Placeholder, measured, and missing data stay clearly separate.</p>
 
-          <div className="rounded-3xl border border-border bg-card p-6 shadow-sm">
-            <div className="text-sm uppercase tracking-[0.2em] text-muted-foreground mb-3">Quick import</div>
-            <h2 className="text-xl font-semibold mb-2">16P type code</h2>
-            <p className="text-sm text-muted-foreground mb-4">
-              Importing a type code creates default-only dimension values. They are useful for agent generation, but they do not count as measured numeric scores.
-            </p>
-            <div className="flex gap-3">
-              <input
-                value={typeCode}
-                onChange={(event) => setTypeCode(event.target.value.toUpperCase())}
-                placeholder="INTJ-A"
-                className="flex-1 rounded-2xl border border-border bg-background px-4 py-3 text-lg font-mono tracking-[0.25em] focus:border-primary focus:outline-none"
-              />
-              <button
-                onClick={handleTypeCodeImport}
-                className="rounded-2xl bg-primary px-5 py-3 font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
-              >
-                Add
-              </button>
-            </div>
-          </div>
+        <div className="mt-8 inline-flex rounded-2xl border border-border bg-card p-1">
+          <button
+            onClick={() => setEntryMode('import')}
+            className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
+              entryMode === 'import' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Import existing results
+          </button>
+          <button
+            onClick={() => setEntryMode('manual')}
+            className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
+              entryMode === 'manual' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Enter manually
+          </button>
         </div>
 
-        {message && (
-          <div className={`mt-6 rounded-2xl px-5 py-4 text-sm ${
-            message.type === 'error' ? 'bg-destructive/10 text-destructive' : 'bg-emerald-500/10 text-emerald-700'
-          }`}>
+        {message ? (
+          <div
+            className={`mt-6 rounded-2xl px-5 py-4 text-sm ${
+              message.type === 'error' ? 'bg-destructive/10 text-destructive' : 'bg-emerald-500/10 text-emerald-700'
+            }`}
+          >
             {message.text}
+          </div>
+        ) : null}
+
+        {entryMode === 'import' ? (
+          <div className="mt-8 space-y-8">
+            <section className="grid gap-5 lg:grid-cols-2">
+              <div className="rounded-[1.75rem] border border-border bg-card p-6 shadow-sm">
+                <div className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <TextCursorInput className="h-4 w-4" />
+                  Quick shortcut
+                </div>
+                <h2 className="mt-2 text-xl font-semibold">16P type code</h2>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                  Use this when you know a 16 Personalities type code but do not have the underlying dimension scores. The app will label the generated dimensions as placeholder data.
+                </p>
+                <div className="mt-5 flex gap-3">
+                  <input
+                    value={typeCode}
+                    onChange={(event) => setTypeCode(event.target.value.toUpperCase())}
+                    placeholder="INTJ-A"
+                    className="flex-1 rounded-2xl border border-border bg-background px-4 py-3 text-lg font-mono tracking-[0.2em] focus:border-primary focus:outline-none"
+                  />
+                  <button
+                    onClick={handleTypeCodeImport}
+                    className="rounded-2xl bg-primary px-5 py-3 font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                  >
+                    Import
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-[1.75rem] border border-border bg-card p-6 shadow-sm">
+                <div className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <FileJson className="h-4 w-4" />
+                  Restore or merge a saved profile
+                </div>
+                <h2 className="mt-2 text-xl font-semibold">JSON import</h2>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                  Paste a PsycheAgent export, or upload a legacy file and let the app migrate it into the current modular format.
+                </p>
+                <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_auto]">
+                  <textarea
+                    value={jsonText}
+                    onChange={(event) => setJsonText(event.target.value)}
+                    rows={8}
+                    className="rounded-2xl border border-border bg-background p-4 font-mono text-sm focus:border-primary focus:outline-none"
+                    placeholder={`{\n  "version": 2,\n  "assessments": { ... },\n  "worldview": { ... },\n  "metadata": { ... }\n}`}
+                  />
+                  <div className="flex flex-col gap-3">
+                    <button
+                      onClick={handleJsonImport}
+                      className="rounded-2xl bg-primary px-5 py-3 font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                    >
+                      Load JSON
+                    </button>
+                    <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-border px-5 py-4 text-sm font-medium transition-colors hover:border-primary">
+                      <Upload className="h-4 w-4" />
+                      Upload file
+                      <input type="file" accept=".json" onChange={handleFileUpload} className="hidden" />
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section className="rounded-[1.75rem] border border-border bg-card p-6 shadow-sm">
+              <h2 className="text-xl font-semibold">Use external sources, then bring back what you have</h2>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                This path is for importing existing results. Open the outside questionnaire or resource, then return here only with the fields you actually want to store.
+              </p>
+
+              <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {ASSESSMENT_DEFINITIONS_ARRAY.map((definition) => (
+                  <div
+                    key={definition.id}
+                    className="rounded-3xl border border-border bg-background p-5"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="text-sm font-semibold text-foreground">{definition.title}</div>
+                        <p className="mt-2 text-sm leading-6 text-muted-foreground">{definition.description}</p>
+                      </div>
+                      <span className={`rounded-full px-3 py-1 text-xs font-medium ${badgeClass(draftProfile.assessments[definition.id].status)}`}>
+                        {getAssessmentStatusLabel(draftProfile.assessments[definition.id].status)}
+                      </span>
+                    </div>
+
+                    <div className="mt-4 text-xs text-muted-foreground">
+                      You can bring back: {getFieldChipLabels(definition.id).slice(0, 4).join(', ')}
+                      {definition.fieldDefinitions.length > 4 ? ', and more.' : '.'}
+                    </div>
+
+                    <div className="mt-5 flex flex-col gap-3">
+                      {definition.externalLinks?.map((link) => (
+                        <a
+                          key={link.url}
+                          href={link.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center justify-between rounded-2xl border border-border bg-card px-4 py-3 text-sm font-medium transition-colors hover:bg-muted"
+                        >
+                          <span>{link.label}</span>
+                          <ArrowUpRight className="h-4 w-4" />
+                        </a>
+                      ))}
+                      <button
+                        onClick={() => openManualEditor(definition.id)}
+                        className="inline-flex items-center justify-between rounded-2xl border border-border bg-card px-4 py-3 text-sm font-medium transition-colors hover:bg-muted"
+                      >
+                        <span>Enter details manually</span>
+                        <PencilLine className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        ) : (
+          <div className="mt-8 space-y-8">
+            <section className="rounded-[1.75rem] border border-border bg-card p-6 shadow-sm">
+              <h2 className="text-xl font-semibold">Manual entry</h2>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                Use this path when you are typing values in directly. Each module shows exactly which fields you can provide before you open the form.
+              </p>
+
+              <div className="mt-6 space-y-4">
+                {MANUAL_GROUPS.map((group) => {
+                  const isGroupExpanded = expandedGroupIds.includes(group.id);
+
+                  return (
+                    <section key={group.id} className="rounded-3xl border border-border bg-background">
+                      <button
+                        onClick={() => setExpandedGroupIds((current) => (
+                          current.includes(group.id)
+                            ? current.filter((item) => item !== group.id)
+                            : [...current, group.id]
+                        ))}
+                        className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left"
+                      >
+                        <div>
+                          <div className="text-sm font-semibold text-foreground">{group.title}</div>
+                          <p className="mt-1 text-sm text-muted-foreground">{group.description}</p>
+                        </div>
+                        {isGroupExpanded ? <ChevronUp className="h-5 w-5 text-muted-foreground" /> : <ChevronDown className="h-5 w-5 text-muted-foreground" />}
+                      </button>
+
+                      {isGroupExpanded ? (
+                        <div className="border-t border-border px-5 py-5">
+                          <div className="space-y-4">
+                            {group.assessmentIds.map((assessmentId) => {
+                              const definition = ASSESSMENT_DEFINITIONS_ARRAY.find((item) => item.id === assessmentId)!;
+                              const assessmentModule = draftProfile.assessments[assessmentId];
+                              const isModuleExpanded = expandedModuleIds.includes(assessmentId);
+
+                              return (
+                                <section key={assessmentId} className="rounded-3xl border border-border bg-card">
+                                  <button
+                                    onClick={() => setExpandedModuleIds((current) => (
+                                      current.includes(assessmentId)
+                                        ? current.filter((item) => item !== assessmentId)
+                                        : [...current, assessmentId]
+                                    ))}
+                                    className="flex w-full items-start justify-between gap-4 px-5 py-5 text-left"
+                                  >
+                                    <div className="max-w-3xl">
+                                      <div className="flex items-center gap-3">
+                                        <div className="text-sm font-semibold text-foreground">{definition.title}</div>
+                                        <span className={`rounded-full px-3 py-1 text-xs font-medium ${badgeClass(assessmentModule.status)}`}>
+                                          {getAssessmentStatusLabel(assessmentModule.status)}
+                                        </span>
+                                      </div>
+                                      <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                                        {describeAssessmentSummary(assessmentModule)}
+                                      </p>
+                                      <div className="mt-3 flex flex-wrap gap-2">
+                                        {definition.fieldDefinitions.map((field) => (
+                                          <span
+                                            key={field.key}
+                                            className="rounded-full border border-border bg-background px-3 py-1 text-xs text-muted-foreground"
+                                          >
+                                            {field.label}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    </div>
+                                    {isModuleExpanded ? <ChevronUp className="h-5 w-5 shrink-0 text-muted-foreground" /> : <ChevronDown className="h-5 w-5 shrink-0 text-muted-foreground" />}
+                                  </button>
+
+                                  {isModuleExpanded ? (
+                                    <div className="border-t border-border px-5 py-5">
+                                      {definition.externalLinks?.length ? (
+                                        <div className="mb-5 flex flex-wrap gap-2">
+                                          {definition.externalLinks.map((link) => (
+                                            <a
+                                              key={link.url}
+                                              href={link.url}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                              className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                            >
+                                              {link.label}
+                                              <ArrowUpRight className="h-3.5 w-3.5" />
+                                            </a>
+                                          ))}
+                                        </div>
+                                      ) : null}
+
+                                      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                                        {definition.fieldDefinitions.map((fieldDefinition) => {
+                                          const field = assessmentModule.fields[fieldDefinition.key];
+                                          const currentValue = field?.value;
+                                          const commonClassName = 'w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none';
+
+                                          return (
+                                            <div key={fieldDefinition.key} className="rounded-2xl border border-border/80 bg-background/60 p-4">
+                                              <div className="flex items-start justify-between gap-3">
+                                                <div>
+                                                  <div className="font-medium text-foreground">{fieldDefinition.label}</div>
+                                                  <p className="mt-1 text-xs leading-5 text-muted-foreground">{fieldDefinition.description}</p>
+                                                </div>
+                                                <span className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${badgeClass(field.provenance.status)}`}>
+                                                  {field.provenance.status}
+                                                </span>
+                                              </div>
+
+                                              <div className="mt-4">
+                                                {fieldDefinition.kind === 'number' ? (
+                                                  <input
+                                                    type="number"
+                                                    min={fieldDefinition.min ?? 0}
+                                                    max={fieldDefinition.max ?? 100}
+                                                    value={typeof currentValue === 'number' ? currentValue : ''}
+                                                    onChange={(event) => {
+                                                      const value = event.target.value === '' ? null : Number(event.target.value);
+                                                      updateModuleField(definition.id, fieldDefinition.key, value);
+                                                    }}
+                                                    className={commonClassName}
+                                                  />
+                                                ) : fieldDefinition.kind === 'list' ? (
+                                                  <textarea
+                                                    value={Array.isArray(currentValue) ? currentValue.join(', ') : ''}
+                                                    onChange={(event) => updateModuleField(definition.id, fieldDefinition.key, event.target.value)}
+                                                    placeholder={fieldDefinition.placeholder}
+                                                    rows={3}
+                                                    className={`${commonClassName} resize-y`}
+                                                  />
+                                                ) : fieldDefinition.options?.length ? (
+                                                  <select
+                                                    value={typeof currentValue === 'string' ? currentValue : ''}
+                                                    onChange={(event) => updateModuleField(definition.id, fieldDefinition.key, event.target.value || null)}
+                                                    className={commonClassName}
+                                                  >
+                                                    <option value="">Not provided</option>
+                                                    {fieldDefinition.options.map((option) => (
+                                                      <option key={option} value={option}>{option}</option>
+                                                    ))}
+                                                  </select>
+                                                ) : (
+                                                  <input
+                                                    type="text"
+                                                    value={typeof currentValue === 'string' ? currentValue : ''}
+                                                    onChange={(event) => updateModuleField(definition.id, fieldDefinition.key, event.target.value)}
+                                                    placeholder={fieldDefinition.placeholder}
+                                                    className={commonClassName}
+                                                  />
+                                                )}
+                                              </div>
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+
+                                      <div className="mt-5 flex flex-wrap gap-3">
+                                        <button
+                                          onClick={() => setDraftProfile((current) => clearAssessment(current, definition.id))}
+                                          className="rounded-2xl border border-border px-4 py-2 text-sm font-medium transition-colors hover:bg-muted"
+                                        >
+                                          Clear module
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ) : null}
+                                </section>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ) : null}
+                    </section>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="rounded-[1.75rem] border border-border bg-card p-6 shadow-sm">
+              <h2 className="text-xl font-semibold">Worldview details</h2>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                Political and religious details sit outside the assessment modules. Add them here only if you want explicit manual values to override softer inferences.
+              </p>
+              <div className="mt-5 grid gap-5 lg:grid-cols-2">
+                {(['political', 'religious'] as const).map((channel) => {
+                  const signal = draftProfile.worldview[channel];
+                  const effective = worldview[channel];
+
+                  return (
+                    <div key={channel} className="rounded-3xl border border-border bg-background p-5">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="font-medium capitalize text-foreground">{channel} worldview</div>
+                        <span className={`rounded-full px-3 py-1 text-xs font-medium ${
+                          effective.source === 'manual'
+                            ? 'bg-emerald-500/10 text-emerald-700'
+                            : effective.source === 'inferred'
+                            ? 'bg-sky-500/10 text-sky-700'
+                            : 'bg-muted text-muted-foreground'
+                        }`}>
+                          {effective.source === 'manual' ? 'Manual' : effective.source === 'inferred' ? 'Inferred' : 'Unknown'}
+                        </span>
+                      </div>
+                      <input
+                        type="text"
+                        value={signal.manualValue ?? ''}
+                        onChange={(event) => handleWorldviewChange(channel, event.target.value)}
+                        placeholder={channel === 'political' ? 'e.g. center-left, libertarian, communitarian' : 'e.g. secular humanist, Catholic, spiritually eclectic'}
+                        className="mt-4 w-full rounded-2xl border border-border bg-card px-4 py-3 text-sm focus:border-primary focus:outline-none"
+                      />
+                      <div className="mt-4 rounded-2xl border border-border bg-card px-4 py-3 text-sm">
+                        <div className="font-medium text-foreground">Current effective signal</div>
+                        <p className="mt-1 text-muted-foreground">
+                          {effective.value ?? 'No signal yet.'}
+                          {effective.source === 'inferred' && effective.reason ? ` ${effective.reason}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2 text-sm">
+                {draftProfile.worldview.externalLinks.map((link) => (
+                  <a
+                    key={link.url}
+                    href={link.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  >
+                    {link.label}
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </a>
+                ))}
+              </div>
+            </section>
           </div>
         )}
 
-        <div className="mt-8 grid gap-5">
-          {ASSESSMENT_DEFINITIONS_ARRAY.map((definition) => {
-            const assessmentModule = draftProfile.assessments[definition.id];
-
-            return (
-              <section key={definition.id} className="rounded-3xl border border-border bg-card p-6 shadow-sm">
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                  <div className="max-w-3xl">
-                    <div className="flex items-center gap-3 mb-3">
-                      <span className="text-3xl">{definition.icon}</span>
-                      <div>
-                        <h2 className="text-xl font-semibold">{definition.title}</h2>
-                        <p className="text-sm text-muted-foreground">{definition.description}</p>
-                      </div>
-                    </div>
-                    <div className="rounded-2xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">
-                      <div className="font-medium text-foreground mb-1">{getAssessmentStatusLabel(assessmentModule.status)}</div>
-                      <p>{describeAssessmentSummary(assessmentModule)}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <span className={`rounded-full px-3 py-1 text-xs font-medium ${badgeClass(assessmentModule.status)}`}>
-                      {getAssessmentStatusLabel(assessmentModule.status)}
-                    </span>
-                    <button
-                      onClick={() => setDraftProfile((current) => clearAssessment(current, definition.id))}
-                      className="rounded-full border border-border px-4 py-2 text-sm font-medium hover:bg-muted transition-colors"
-                    >
-                      Clear
-                    </button>
-                  </div>
-                </div>
-
-                {definition.externalLinks?.length ? (
-                  <div className="mt-4 flex flex-wrap gap-2 text-sm">
-                    {definition.externalLinks.map((link) => (
-                      <a
-                        key={link.url}
-                        href={link.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="rounded-full bg-muted px-3 py-1.5 text-muted-foreground hover:text-foreground"
-                      >
-                        {link.label}
-                      </a>
-                    ))}
-                  </div>
-                ) : null}
-
-                <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                  {definition.fieldDefinitions.map((fieldDefinition) => {
-                    const field = assessmentModule.fields[fieldDefinition.key];
-                    const commonClassName = 'w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none';
-                    const currentValue = field?.value;
-
-                    return (
-                      <div key={fieldDefinition.key} className="rounded-2xl border border-border/70 bg-background/50 p-4">
-                        <div className="flex items-start justify-between gap-3 mb-2">
-                          <div>
-                            <div className="font-medium">{fieldDefinition.label}</div>
-                            <p className="text-xs text-muted-foreground mt-1">{fieldDefinition.description}</p>
-                          </div>
-                          <span className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${badgeClass(field.provenance.status)}`}>
-                            {field.provenance.status}
-                          </span>
-                        </div>
-
-                        {fieldDefinition.kind === 'number' ? (
-                          <input
-                            type="number"
-                            min={fieldDefinition.min ?? 0}
-                            max={fieldDefinition.max ?? 100}
-                            value={typeof currentValue === 'number' ? currentValue : ''}
-                            onChange={(event) => {
-                              const value = event.target.value === '' ? null : Number(event.target.value);
-                              updateModuleField(definition.id, fieldDefinition.key, value);
-                            }}
-                            className={commonClassName}
-                          />
-                        ) : fieldDefinition.kind === 'list' ? (
-                          <textarea
-                            value={Array.isArray(currentValue) ? currentValue.join(', ') : ''}
-                            onChange={(event) => updateModuleField(definition.id, fieldDefinition.key, event.target.value)}
-                            placeholder={fieldDefinition.placeholder}
-                            rows={3}
-                            className={`${commonClassName} resize-y`}
-                          />
-                        ) : fieldDefinition.options?.length ? (
-                          <select
-                            value={typeof currentValue === 'string' ? currentValue : ''}
-                            onChange={(event) => updateModuleField(definition.id, fieldDefinition.key, event.target.value || null)}
-                            className={commonClassName}
-                          >
-                            <option value="">Not provided</option>
-                            {fieldDefinition.options.map((option) => (
-                              <option key={option} value={option}>{option}</option>
-                            ))}
-                          </select>
-                        ) : (
-                          <input
-                            type="text"
-                            value={typeof currentValue === 'string' ? currentValue : ''}
-                            onChange={(event) => updateModuleField(definition.id, fieldDefinition.key, event.target.value)}
-                            placeholder={fieldDefinition.placeholder}
-                            className={commonClassName}
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          })}
-        </div>
-
-        <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
-          <h2 className="text-xl font-semibold mb-2">Worldview overrides</h2>
-          <p className="text-sm text-muted-foreground mb-5">
-            Political and religious differences live outside the assessment modules. They can be inferred softly from known data, then replaced with explicit manual values whenever you want.
-          </p>
-          <div className="grid gap-5 lg:grid-cols-2">
-            {(['political', 'religious'] as const).map((channel) => {
-              const signal = draftProfile.worldview[channel];
-              const effective = worldview[channel];
-
-              return (
-                <div key={channel} className="rounded-2xl border border-border/70 bg-background/50 p-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <h3 className="font-medium capitalize">{channel} worldview</h3>
-                    <span className={`rounded-full px-3 py-1 text-xs font-medium ${
-                      effective.source === 'manual'
-                        ? 'bg-emerald-500/10 text-emerald-700'
-                        : effective.source === 'inferred'
-                        ? 'bg-sky-500/10 text-sky-700'
-                        : 'bg-muted text-muted-foreground'
-                    }`}>
-                      {effective.source === 'manual' ? 'Manual' : effective.source === 'inferred' ? 'Inferred' : 'Unknown'}
-                    </span>
-                  </div>
-                  <input
-                    type="text"
-                    value={signal.manualValue ?? ''}
-                    onChange={(event) => handleWorldviewChange(channel, event.target.value)}
-                    placeholder={channel === 'political' ? 'e.g. center-left, libertarian, communitarian' : 'e.g. secular humanist, Catholic, spiritually eclectic'}
-                    className="mt-4 w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none"
-                  />
-                  <div className="mt-4 rounded-2xl bg-muted/60 px-4 py-3 text-sm">
-                    <div className="font-medium mb-1">Current effective signal</div>
-                    <p className="text-muted-foreground">
-                      {effective.value ?? 'No signal yet.'}
-                      {effective.source === 'inferred' && effective.reason ? ` ${effective.reason}` : ''}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <div className="mt-4 flex flex-wrap gap-2 text-sm">
-            {draftProfile.worldview.externalLinks.map((link) => (
-              <a
-                key={link.url}
-                href={link.url}
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-full bg-muted px-3 py-1.5 text-muted-foreground hover:text-foreground"
-              >
-                {link.label}
-              </a>
-            ))}
-          </div>
-        </section>
-
-        <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
-          <h2 className="text-xl font-semibold mb-2">Import or restore JSON</h2>
-          <p className="text-sm text-muted-foreground mb-5">
-            Paste a modular export, or drop in an older two-assessment export and the app will migrate it for you.
-          </p>
-          <div className="grid gap-5 lg:grid-cols-[1fr_auto]">
-            <textarea
-              value={jsonText}
-              onChange={(event) => setJsonText(event.target.value)}
-              rows={10}
-              className="rounded-2xl border border-border bg-background p-4 font-mono text-sm focus:border-primary focus:outline-none"
-              placeholder={`{\n  "version": 2,\n  "assessments": { ... },\n  "worldview": { ... },\n  "metadata": { ... }\n}`}
-            />
-            <div className="flex flex-col gap-3">
-              <button
-                onClick={handleJsonImport}
-                className="rounded-2xl bg-primary px-5 py-3 font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
-              >
-                Load JSON
-              </button>
-              <label className="rounded-2xl border border-dashed border-border px-5 py-6 text-center text-sm font-medium cursor-pointer hover:border-primary/40 transition-colors">
-                Upload file
-                <input type="file" accept=".json" onChange={handleFileUpload} className="hidden" />
-              </label>
-            </div>
-          </div>
-        </section>
-
         <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-muted-foreground">
-            Saving keeps measured results, placeholders, missing modules, and worldview signals distinct so the rest of the app can treat them correctly.
+          <p className="text-sm leading-6 text-muted-foreground">
+            Saving keeps measured results, placeholders, missing modules, and worldview signals distinct so the rest of the app can treat them honestly.
           </p>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <button
               onClick={() => setDraftProfile(createEmptyProfile('Imported Profile'))}
-              className="rounded-2xl border border-border px-5 py-3 font-medium hover:bg-muted transition-colors"
+              className="inline-flex items-center gap-2 rounded-2xl border border-border px-5 py-3 font-medium transition-colors hover:bg-muted"
             >
+              <RefreshCcw className="h-4 w-4" />
               Reset draft
             </button>
             <button
               onClick={handleSave}
-              className="rounded-2xl bg-primary px-6 py-3 font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
+              className="inline-flex items-center gap-2 rounded-2xl bg-primary px-6 py-3 font-semibold text-primary-foreground transition-opacity hover:opacity-90"
             >
-              Save modular profile
+              <Save className="h-4 w-4" />
+              Save profile
             </button>
           </div>
         </div>

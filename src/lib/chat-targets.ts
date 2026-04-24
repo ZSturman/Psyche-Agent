@@ -1,0 +1,106 @@
+import { buildDefaultBlueprint, buildPresetBlueprint, generatePersona } from '@/lib/transformer';
+import { createEmptyProfile, deriveTypeCode, getAvailableAssessmentIds } from '@/lib/profile';
+import {
+  AgentPersona,
+  ChatTargetKind,
+  PersonaAvatar,
+  PersonaPersonalityType,
+  PRESET_AGENT_DEFINITIONS,
+  UserProfile,
+} from '@/types/profile';
+
+export interface ChatTargetOption {
+  targetId: string;
+  sourceId: string;
+  kind: ChatTargetKind;
+  label: string;
+  summaryTag: string;
+  description: string;
+  starterPrompts: string[];
+  persona: AgentPersona;
+  avatar: PersonaAvatar | null;
+  personalityType: PersonaPersonalityType | null;
+}
+
+export function buildChatTargetId(kind: ChatTargetKind, sourceId: string): string {
+  return `${kind}:${sourceId}`;
+}
+
+function buildPresetProfile(): UserProfile {
+  const profile = createEmptyProfile('Premade Persona Library');
+  return {
+    ...profile,
+    metadata: {
+      ...profile.metadata,
+      id: 'preset-library-profile',
+      name: 'Premade Persona Library',
+      source: 'import',
+    },
+  };
+}
+
+export function getPremadeChatTargets(): ChatTargetOption[] {
+  const presetProfile = buildPresetProfile();
+
+  return PRESET_AGENT_DEFINITIONS.map((preset) => ({
+    targetId: buildChatTargetId('preset', preset.id),
+    sourceId: preset.id,
+    kind: 'preset' as const,
+    label: preset.label,
+    summaryTag: preset.summaryTag,
+    description: preset.description,
+    starterPrompts: preset.starterPrompts,
+    persona: generatePersona(presetProfile, buildPresetBlueprint(preset.id)),
+    avatar: preset.avatar,
+    personalityType: preset.personalityType,
+  }));
+}
+
+export function getProfileChatTarget(
+  profile: UserProfile,
+  savedPersona: AgentPersona | null
+): ChatTargetOption {
+  const persona = savedPersona && savedPersona.profileId === profile.metadata.id
+    ? savedPersona
+    : generatePersona(profile, buildDefaultBlueprint(profile));
+
+  const typeCode = deriveTypeCode(profile);
+  const moduleCount = getAvailableAssessmentIds(profile).length;
+
+  return {
+    targetId: buildChatTargetId('profile', profile.metadata.id),
+    sourceId: profile.metadata.id,
+    kind: 'profile',
+    label: 'Your Persona',
+    summaryTag: typeCode === 'Unknown' ? `${moduleCount} modules` : typeCode,
+    description: persona.blueprint.label === 'Measured Self'
+      ? 'Generated from the profile data you have already added.'
+      : `Uses your saved ${persona.blueprint.label.toLowerCase()} setup.`,
+    starterPrompts: [
+      'Help me make a decision using the profile data I have already added.',
+      'Explain how my current persona might approach this situation.',
+      'What parts of my saved profile are shaping your advice right now?',
+    ],
+    persona,
+    avatar: null,
+    personalityType: null,
+  };
+}
+
+export function getChatTargets(
+  profile: UserProfile | null,
+  savedPersona: AgentPersona | null
+): ChatTargetOption[] {
+  const targets = getPremadeChatTargets();
+
+  if (profile) {
+    targets.push(getProfileChatTarget(profile, savedPersona));
+  }
+
+  return targets;
+}
+
+export function pickRandomPremadeTargetId(): string {
+  const targets = getPremadeChatTargets();
+  return targets[Math.floor(Math.random() * targets.length)]?.targetId ?? buildChatTargetId('preset', PRESET_AGENT_DEFINITIONS[0].id);
+}

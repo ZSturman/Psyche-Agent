@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ArrowUpRight, Scale } from 'lucide-react';
 import AssessmentWizard from '@/components/assessment/AssessmentWizard';
 import { getMoralQuestions } from '@/data/moral-questions';
 import { scoreMoral } from '@/lib/scoring';
@@ -32,32 +33,51 @@ export default function MoralAssessmentPage() {
   if (!mode) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center px-4 py-12">
-        <div className="mx-auto max-w-lg w-full text-center">
-          <div className="mb-4 text-4xl">⚖️</div>
-          <h1 className="mb-2 text-2xl font-bold">Moral Foundations Assessment</h1>
-          <p className="mb-8 text-muted-foreground">
-            This native assessment still works the same way, but now it feeds just one independent module in a larger modular profile. You can keep using the app even if the other modules stay empty.
+        <div className="mx-auto w-full max-w-2xl rounded-[2rem] border border-border bg-card p-8 shadow-sm">
+          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-muted-foreground">
+            <Scale className="h-3.5 w-3.5" />
+            Optional in-app assessment
+          </div>
+          <h1 className="mt-4 text-3xl font-semibold tracking-tight">Moral Foundations</h1>
+          <p className="mt-3 text-sm leading-6 text-muted-foreground sm:text-base">
+            Use the in-app version for a lightweight native result, or open the external questionnaire resources if you prefer a source outside the app. Neither path is required to begin chatting.
           </p>
-          <div className="flex flex-col gap-4">
+
+          <a
+            href="https://moralfoundations.org/questionnaires/"
+            target="_blank"
+            rel="noreferrer"
+            className="mt-5 inline-flex items-center gap-2 rounded-2xl border border-border bg-background px-4 py-3 text-sm font-medium transition-colors hover:bg-muted"
+          >
+            Open external Moral Foundations questionnaires
+            <ArrowUpRight className="h-4 w-4" />
+          </a>
+
+          <div className="mt-8 flex flex-col gap-4">
             <button
               onClick={() => setMode('short')}
-              className="rounded-xl border border-border bg-card p-6 text-left hover:border-primary/40 transition-colors"
+              className="rounded-3xl border border-border bg-background p-6 text-left transition-colors hover:bg-muted"
             >
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="font-semibold">Short Mode</h3>
-                <span className="text-xs text-muted-foreground bg-muted px-3 py-1 rounded-full">18 questions</span>
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-lg font-semibold">Short mode</h2>
+                <span className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">18 questions</span>
               </div>
-              <p className="text-sm text-muted-foreground">~4 minutes. Quick measured moral profile.</p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Around 4 minutes. A quick in-app read on value framing.
+              </p>
             </button>
+
             <button
               onClick={() => setMode('full')}
-              className="rounded-xl border border-border bg-card p-6 text-left hover:border-primary/40 transition-colors"
+              className="rounded-3xl border border-border bg-background p-6 text-left transition-colors hover:bg-muted"
             >
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="font-semibold">Full Mode</h3>
-                <span className="text-xs text-muted-foreground bg-muted px-3 py-1 rounded-full">36 questions</span>
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-lg font-semibold">Full mode</h2>
+                <span className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">36 questions</span>
               </div>
-              <p className="text-sm text-muted-foreground">~10 minutes. Best fidelity for value-framing differences.</p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Around 10 minutes. Better if you want stronger detail from the in-app version.
+              </p>
             </button>
           </div>
         </div>

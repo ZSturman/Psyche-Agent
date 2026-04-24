@@ -84,20 +84,20 @@ export default function ProfilePage() {
           <div className="text-5xl mb-4">📊</div>
           <h1 className="mb-2 text-2xl font-bold">No modular profile yet</h1>
           <p className="mb-6 text-muted-foreground">
-            Take a native assessment or import the modules you already have. The app works with partial data, so you do not need to fill everything before generating an agent.
+            Start with premade chat whenever you want. Add assessments or manual data later if you want a saved persona that reflects your own profile more closely.
           </p>
           <div className="flex gap-4 justify-center">
             <button
-              onClick={() => router.push('/assess')}
+              onClick={() => router.push('/')}
               className="rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
             >
-              Open assessments
+              Open chat
             </button>
             <button
               onClick={() => router.push('/import')}
               className="rounded-xl border border-border px-6 py-3 font-semibold hover:bg-muted transition-colors"
             >
-              Import profile modules
+              Add data
             </button>
           </div>
         </div>
@@ -111,7 +111,7 @@ export default function ProfilePage() {
 
   return (
     <div className="flex flex-1 flex-col px-4 py-10">
-      <div className="mx-auto max-w-6xl w-full">
+      <div className="mx-auto max-w-3xl w-full">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-3xl">
             <p className="text-sm uppercase tracking-[0.25em] text-primary mb-3">Profile Dashboard</p>
@@ -132,7 +132,7 @@ export default function ProfilePage() {
               onClick={() => router.push('/import')}
               className="rounded-2xl border border-border px-5 py-3 font-medium hover:bg-muted transition-colors"
             >
-              Edit imports
+              Add data
             </button>
             <button
               onClick={() => router.push('/agent')}

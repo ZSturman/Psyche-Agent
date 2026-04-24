@@ -81,20 +81,20 @@ export default function AgentPage() {
           <div className="text-5xl mb-4">🤖</div>
           <h1 className="mb-2 text-2xl font-bold">No agent blueprint yet</h1>
           <p className="mb-6 text-muted-foreground">
-            Build or import at least one profile module first. Missing modules do not block usage, but the persona generator does need some known signal to start from.
+            Premade chat is available right away on the home screen. Add profile data here later when you want to build a saved persona from your own results.
           </p>
           <div className="flex gap-4 justify-center">
             <button
-              onClick={() => router.push('/assess')}
+              onClick={() => router.push('/')}
               className="rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
             >
-              Open assessments
+              Open chat
             </button>
             <button
               onClick={() => router.push('/import')}
               className="rounded-xl border border-border px-6 py-3 font-semibold hover:bg-muted transition-colors"
             >
-              Import modules
+              Add data
             </button>
           </div>
         </div>
@@ -195,7 +195,7 @@ export default function AgentPage() {
 
   return (
     <div className="flex flex-1 flex-col px-4 py-10">
-      <div className="mx-auto max-w-6xl w-full">
+      <div className="mx-auto max-w-3xl w-full">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-3xl">
             <p className="text-sm uppercase tracking-[0.25em] text-primary mb-3">Agent Workbench</p>

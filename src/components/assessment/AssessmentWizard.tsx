@@ -1,7 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import { AssessmentQuestion, AssessmentAnswer } from '@/types/profile';
 
 interface AssessmentWizardProps {
@@ -29,13 +28,13 @@ export default function AssessmentWizard({ questions, title, onComplete }: Asses
   const answeredCount = Object.keys(answers).length;
   const allAnswered = answeredCount === questions.length;
 
-  const handleAnswer = useCallback((value: number) => {
+  const handleAnswer = (value: number) => {
     setAnswers(prev => ({ ...prev, [question.id]: value }));
     // Auto-advance after a short delay
     if (currentIndex < questions.length - 1) {
       setTimeout(() => setCurrentIndex(prev => prev + 1), 200);
     }
-  }, [currentIndex, question?.id, questions.length]);
+  };
 
   const handleSubmit = () => {
     const result: AssessmentAnswer[] = questions.map(q => ({

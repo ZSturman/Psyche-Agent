@@ -6,6 +6,8 @@ const STORAGE_KEYS = {
   PERSONA: 'psyche-agent-persona',
   LLM_CONFIG: 'psyche-agent-llm-config',
   CHAT_HISTORY: 'psyche-agent-chat-history',
+  CHAT_SESSIONS: 'psyche-agent-chat-sessions',
+  ACTIVE_CHAT_TARGET: 'psyche-agent-active-chat-target',
   PROFILE_HISTORY: 'psyche-agent-profile-history',
 } as const;
 
@@ -23,6 +25,31 @@ function getItem<T>(key: string): T | null {
 function setItem<T>(key: string, value: T): void {
   if (typeof window === 'undefined') return;
   localStorage.setItem(key, JSON.stringify(value));
+}
+
+function normalizeLLMConfig(config: unknown): LLMConfig | null {
+  if (!config || typeof config !== 'object') return null;
+
+  const candidate = config as Partial<LLMConfig> & { apiKey?: unknown };
+  const validProviders = ['openai', 'anthropic', 'groq', 'mistral', 'google'];
+  if (typeof candidate.provider !== 'string' || !validProviders.includes(candidate.provider)) {
+    return null;
+  }
+
+  if (typeof candidate.model !== 'string' || !candidate.model.trim()) {
+    return null;
+  }
+
+  const apiKey = typeof candidate.apiKey === 'string' && candidate.apiKey.trim()
+    ? candidate.apiKey.trim()
+    : undefined;
+
+  return {
+    provider: candidate.provider,
+    model: candidate.model,
+    credentialMode: candidate.credentialMode === 'app' ? 'app' : apiKey ? 'user' : 'app',
+    apiKey,
+  };
 }
 
 function normalizeProfile(profile: unknown): UserProfile | null {
@@ -78,24 +105,73 @@ export function loadPersona(): AgentPersona | null {
 }
 
 export function saveLLMConfig(config: LLMConfig): void {
-  setItem(STORAGE_KEYS.LLM_CONFIG, config);
+  setItem(STORAGE_KEYS.LLM_CONFIG, {
+    ...config,
+    apiKey: config.apiKey?.trim() || undefined,
+  });
 }
 
 export function loadLLMConfig(): LLMConfig | null {
-  return getItem<LLMConfig>(STORAGE_KEYS.LLM_CONFIG);
+  return normalizeLLMConfig(getItem<unknown>(STORAGE_KEYS.LLM_CONFIG));
 }
 
-export function saveChatHistory(messages: ChatMessage[]): void {
-  setItem(STORAGE_KEYS.CHAT_HISTORY, messages);
+function loadChatSessions(): Record<string, ChatMessage[]> {
+  return getItem<Record<string, ChatMessage[]>>(STORAGE_KEYS.CHAT_SESSIONS) || {};
 }
 
-export function loadChatHistory(): ChatMessage[] {
-  return getItem<ChatMessage[]>(STORAGE_KEYS.CHAT_HISTORY) || [];
+function saveChatSessions(sessions: Record<string, ChatMessage[]>): void {
+  setItem(STORAGE_KEYS.CHAT_SESSIONS, sessions);
 }
 
-export function clearChatHistory(): void {
+function migrateLegacyChatHistory(targetId: string): Record<string, ChatMessage[]> {
+  const sessions = loadChatSessions();
+  if (Object.keys(sessions).length > 0) return sessions;
+
+  const legacyHistory = getItem<ChatMessage[]>(STORAGE_KEYS.CHAT_HISTORY) || [];
+  if (!legacyHistory.length) return sessions;
+
+  const migratedSessions = {
+    [targetId]: legacyHistory,
+  };
+  saveChatSessions(migratedSessions);
+
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem(STORAGE_KEYS.CHAT_HISTORY);
+  }
+
+  return migratedSessions;
+}
+
+export function saveChatSession(targetId: string, messages: ChatMessage[]): void {
+  const sessions = loadChatSessions();
+  sessions[targetId] = messages;
+  saveChatSessions(sessions);
+}
+
+export function loadChatSession(targetId: string): ChatMessage[] {
+  const sessions = migrateLegacyChatHistory(targetId);
+  return sessions[targetId] || [];
+}
+
+export function clearChatSession(targetId: string): void {
+  const sessions = loadChatSessions();
+  delete sessions[targetId];
+  saveChatSessions(sessions);
+}
+
+export function saveActiveChatTarget(targetId: string): void {
   if (typeof window === 'undefined') return;
-  localStorage.removeItem(STORAGE_KEYS.CHAT_HISTORY);
+  localStorage.setItem(STORAGE_KEYS.ACTIVE_CHAT_TARGET, targetId);
+}
+
+export function loadActiveChatTarget(): string | null {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem(STORAGE_KEYS.ACTIVE_CHAT_TARGET);
+}
+
+export function clearActiveChatTarget(): void {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem(STORAGE_KEYS.ACTIVE_CHAT_TARGET);
 }
 
 export function exportProfileJSON(profile: UserProfile): string {
