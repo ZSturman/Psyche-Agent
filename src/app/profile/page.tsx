@@ -15,7 +15,8 @@ import {
   getEffectiveWorldviewValue,
   getProfileCompletionSummary,
 } from '@/lib/profile';
-import { downloadJSON, exportProfileJSON, loadProfile } from '@/lib/storage';
+import { downloadJSON, exportProfileJSON, loadProfile, clearAllAppData } from '@/lib/storage';
+import { track } from '@/lib/analytics';
 
 function statusBadgeClass(status: AssessmentFieldRecord['provenance']['status']) {
   if (status === 'measured') return 'bg-emerald-500/10 text-emerald-700';
@@ -73,6 +74,16 @@ export default function ProfilePage() {
   const router = useRouter();
   const [profile] = useState<UserProfile | null>(() => loadProfile());
 
+  function handleClearData() {
+    const ok = window.confirm(
+      'This permanently deletes your saved profile, chat history, persona, and API key from this browser. Continue?'
+    );
+    if (!ok) return;
+    clearAllAppData();
+    router.replace('/');
+    router.refresh();
+  }
+
   const summary = useMemo(() => (
     profile ? getProfileCompletionSummary(profile) : { measured: 0, placeholder: 0, missing: 0 }
   ), [profile]);
@@ -123,7 +134,10 @@ export default function ProfilePage() {
 
           <div className="flex flex-wrap gap-3">
             <button
-              onClick={() => downloadJSON(exportProfileJSON(profile), `psyche-agent-profile-v2-${profile.metadata.id}.json`)}
+              onClick={() => {
+                downloadJSON(exportProfileJSON(profile), `psyche-agent-profile-v2-${profile.metadata.id}.json`);
+                track('profile_exported');
+              }}
               className="rounded-2xl border border-border px-5 py-3 font-medium hover:bg-muted transition-colors"
             >
               Export JSON
@@ -139,6 +153,12 @@ export default function ProfilePage() {
               className="rounded-2xl bg-primary px-6 py-3 font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
             >
               Build agent
+            </button>
+            <button
+              onClick={handleClearData}
+              className="rounded-2xl border border-destructive/40 px-5 py-3 font-medium text-destructive hover:bg-destructive/10 transition-colors"
+            >
+              Clear all my data
             </button>
           </div>
         </div>

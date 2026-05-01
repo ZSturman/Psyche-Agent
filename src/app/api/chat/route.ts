@@ -8,8 +8,22 @@ import {
   MISTRAL_MODELS,
   OPENAI_MODELS,
 } from '@/types/profile';
-
-const VALID_PROVIDERS: LLMProvider[] = ['openai', 'anthropic', 'groq', 'mistral', 'google'];
+import {
+  ChatRequestMessage,
+  MAX_BODY_BYTES,
+  getAppKeyAllowedProviders,
+  isChatDisabled,
+  isModelAllowed,
+  isProvider,
+  validateMessages,
+} from '@/lib/server/chat-policy';
+import {
+  checkRateLimit,
+  extractClientIp,
+  hashIp,
+  incrementDailyCounter,
+} from '@/lib/server/rate-limit';
+import { isAllowedOrigin, isSameOrigin } from '@/lib/server/origin';
 
 const OPENAI_COMPATIBLE_BASE_URLS: Partial<Record<LLMProvider, string>> = {
   openai: 'https://api.openai.com/v1',
@@ -17,14 +31,16 @@ const OPENAI_COMPATIBLE_BASE_URLS: Partial<Record<LLMProvider, string>> = {
   mistral: 'https://api.mistral.ai/v1',
 };
 
-type ChatRequestMessage = {
-  role: string;
-  content: string;
-};
+/** Per-IP rate limits for /api/chat POST. Tuned for soft-launch scale. */
+const RATE_LIMIT_BURST = { windowSeconds: 5 * 60, max: 20, prefix: 'psyche:chat:burst' };
+const RATE_LIMIT_DAILY = { windowSeconds: 24 * 60 * 60, max: 100, prefix: 'psyche:chat:day' };
 
-function isProvider(value: unknown): value is LLMProvider {
-  return typeof value === 'string' && VALID_PROVIDERS.includes(value as LLMProvider);
-}
+/**
+ * Daily ceiling on calls that consume the operator's server-held provider
+ * keys. BYOK calls do NOT count against this. When exceeded, app-key calls
+ * return 429 but BYOK still flows.
+ */
+const APP_KEY_DAILY_CEILING = Number(process.env.APP_KEY_DAILY_CEILING ?? 1000);
 
 function getEnvKey(provider: LLMProvider): string | undefined {
   switch (provider) {
@@ -37,19 +53,21 @@ function getEnvKey(provider: LLMProvider): string | undefined {
 }
 
 function getProviderAvailability(): Record<LLMProvider, boolean> {
+  const allowed = getAppKeyAllowedProviders();
+  const has = (p: LLMProvider) => Boolean(getEnvKey(p)?.trim()) && allowed.has(p);
   return {
-    openai: Boolean(process.env.OPENAI_API_KEY?.trim()),
-    anthropic: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
-    groq: Boolean(process.env.GROQ_API_KEY?.trim()),
-    mistral: Boolean(process.env.MISTRAL_API_KEY?.trim()),
-    google: Boolean(process.env.GOOGLE_API_KEY?.trim()),
+    openai: has('openai'),
+    anthropic: has('anthropic'),
+    groq: has('groq'),
+    mistral: has('mistral'),
+    google: has('google'),
   };
 }
 
 function getDefaultRuntimeConfig(): LLMRuntimeConfig {
   const availability = getProviderAvailability();
 
-  const preferredOrder: LLMProvider[] = ['openai', 'groq', 'anthropic', 'mistral', 'google'];
+  const preferredOrder: LLMProvider[] = ['groq', 'openai', 'anthropic', 'mistral', 'google'];
   const defaultModels: Partial<Record<LLMProvider, string>> = {
     openai: OPENAI_MODELS.find((m) => m.id === 'gpt-4.1-mini')?.id ?? OPENAI_MODELS[0].id,
     groq: GROQ_MODELS[0].id,
@@ -93,11 +111,43 @@ function buildMissingCredentialMessage(provider: LLMProvider): string {
   return `No ${names[provider]} credentials are configured. Add your own API key in Chat Setup.`;
 }
 
+async function hashSystemPrompt(messages: ChatRequestMessage[]): Promise<string | null> {
+  const sys = messages.find((m) => m.role === 'system')?.content;
+  if (!sys) return null;
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sys));
+  return Array.from(new Uint8Array(buf))
+    .slice(0, 6)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+type ChatLogContext = {
+  ipHash: string;
+  provider: LLMProvider;
+  model: string;
+  byok: boolean;
+  messageCount: number;
+  systemHash: string | null;
+};
+
+function logChat(level: 'info' | 'warn', event: string, ctx: ChatLogContext, extra?: Record<string, unknown>) {
+  const payload = {
+    event,
+    level,
+    ...ctx,
+    ...extra,
+    ts: new Date().toISOString(),
+  };
+  if (level === 'warn') console.warn(JSON.stringify(payload));
+  else console.info(JSON.stringify(payload));
+}
+
 async function proxyOpenAICompatibleResponse(
   provider: LLMProvider,
   model: string,
   apiKey: string,
-  messages: ChatRequestMessage[]
+  messages: ChatRequestMessage[],
+  signal: AbortSignal
 ): Promise<Response> {
   const baseUrl = OPENAI_COMPATIBLE_BASE_URLS[provider];
   if (!baseUrl) {
@@ -111,6 +161,7 @@ async function proxyOpenAICompatibleResponse(
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({ model, messages, stream: true }),
+    signal,
   });
 
   if (!response.ok) {
@@ -130,7 +181,8 @@ async function proxyOpenAICompatibleResponse(
 async function proxyAnthropicResponse(
   model: string,
   apiKey: string,
-  messages: ChatRequestMessage[]
+  messages: ChatRequestMessage[],
+  signal: AbortSignal
 ): Promise<Response> {
   const system = messages.find((m) => m.role === 'system')?.content || '';
   const conversation = messages
@@ -151,6 +203,7 @@ async function proxyAnthropicResponse(
       messages: conversation,
       stream: true,
     }),
+    signal,
   });
 
   if (!response.ok) {
@@ -170,7 +223,8 @@ async function proxyAnthropicResponse(
 async function proxyGoogleResponse(
   model: string,
   apiKey: string,
-  messages: ChatRequestMessage[]
+  messages: ChatRequestMessage[],
+  signal: AbortSignal
 ): Promise<Response> {
   const systemMsg = messages.find((m) => m.role === 'system')?.content ?? '';
 
@@ -192,6 +246,7 @@ async function proxyGoogleResponse(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal,
   });
 
   if (!response.ok) {
@@ -208,6 +263,11 @@ async function proxyGoogleResponse(
 
   const stream = new ReadableStream({
     async start(controller) {
+      const onAbort = () => {
+        reader.cancel().catch(() => {});
+        try { controller.close(); } catch { /* already closed */ }
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
       try {
         while (true) {
           const { done, value } = await reader.read();
@@ -233,10 +293,14 @@ async function proxyGoogleResponse(
         }
         controller.enqueue(encoder.encode('data: [DONE]\n\n'));
       } catch (err) {
-        controller.error(err);
+        if ((err as { name?: string })?.name !== 'AbortError') {
+          controller.error(err);
+          return;
+        }
       } finally {
+        signal.removeEventListener('abort', onAbort);
         reader.releaseLock();
-        controller.close();
+        try { controller.close(); } catch { /* already closed */ }
       }
     },
   });
@@ -255,38 +319,148 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json();
-  const { provider, model, apiKey, messages } = body as {
+  if (isChatDisabled()) {
+    return new Response('Chat is temporarily disabled. Please try again later.', { status: 503 });
+  }
+
+  // Origin guard: block cross-origin browser requests from unexpected origins.
+  const origin = req.headers.get('origin');
+  if (origin && !(isAllowedOrigin(origin) || isSameOrigin(req.headers))) {
+    return new Response('Origin not allowed.', { status: 403 });
+  }
+
+  // Body size guard (defense in depth; serverless platforms also enforce limits).
+  const contentLength = Number(req.headers.get('content-length') ?? 0);
+  if (contentLength > MAX_BODY_BYTES) {
+    return new Response('Request body too large.', { status: 413 });
+  }
+
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    return new Response('Invalid JSON body.', { status: 400 });
+  }
+
+  const body = raw as {
     provider?: unknown;
     model?: unknown;
     apiKey?: unknown;
-    messages?: ChatRequestMessage[];
+    messages?: unknown;
   };
 
-  if (!isProvider(provider)) {
+  if (!isProvider(body.provider)) {
     return new Response('Unsupported provider requested.', { status: 400 });
   }
+  const provider: LLMProvider = body.provider;
 
-  if (typeof model !== 'string' || !model.trim()) {
+  if (typeof body.model !== 'string' || !body.model.trim()) {
     return new Response('Model is required.', { status: 400 });
   }
-
-  if (!Array.isArray(messages) || messages.length === 0) {
-    return new Response('At least one message is required.', { status: 400 });
+  const model = body.model.trim();
+  if (!isModelAllowed(provider, model)) {
+    return new Response('Model is not in the allowed list for this provider.', { status: 400 });
   }
 
-  const resolvedApiKey = resolveApiKey(provider, typeof apiKey === 'string' ? apiKey : undefined);
+  const validation = validateMessages(body.messages);
+  if (!validation.ok) {
+    return new Response(validation.reason, { status: validation.status });
+  }
+  const messages = validation.messages;
+
+  const requestApiKey = typeof body.apiKey === 'string' ? body.apiKey : undefined;
+  const usingByok = Boolean(requestApiKey?.trim());
+
+  // Per-IP rate limiting. Applies to BYOK as well — abuse is abuse.
+  const ip = extractClientIp(req.headers);
+  const ipHash = await hashIp(ip);
+  const systemHash = await hashSystemPrompt(messages);
+  const logCtx: ChatLogContext = {
+    ipHash,
+    provider,
+    model,
+    byok: usingByok,
+    messageCount: messages.length,
+    systemHash,
+  };
+
+  const burst = await checkRateLimit(ipHash, RATE_LIMIT_BURST);
+  if (!burst.allowed) {
+    logChat('warn', 'rate_limit_burst', logCtx);
+    return new Response('Too many requests. Please slow down.', {
+      status: 429,
+      headers: rateLimitHeaders(burst),
+    });
+  }
+  const day = await checkRateLimit(ipHash, RATE_LIMIT_DAILY);
+  if (!day.allowed) {
+    logChat('warn', 'rate_limit_daily', logCtx);
+    return new Response('Daily request limit reached for this network.', {
+      status: 429,
+      headers: rateLimitHeaders(day),
+    });
+  }
+
+  // Resolve credentials. App keys are restricted by APP_KEY_PROVIDERS allow-list.
+  let resolvedApiKey: string | null;
+  if (usingByok) {
+    resolvedApiKey = resolveApiKey(provider, requestApiKey);
+  } else {
+    if (!getAppKeyAllowedProviders().has(provider)) {
+      return new Response(buildMissingCredentialMessage(provider), { status: 400 });
+    }
+    // Daily ceiling for app-key calls only.
+    const usage = await incrementDailyCounter('app_key_calls');
+    if (usage > APP_KEY_DAILY_CEILING) {
+      logChat('warn', 'app_key_daily_ceiling', logCtx, { usage });
+      return new Response(
+        'The free demo credits for today are exhausted. Add your own API key in Chat Setup to keep going.',
+        { status: 429 }
+      );
+    }
+    resolvedApiKey = resolveApiKey(provider, undefined);
+  }
   if (!resolvedApiKey) {
     return new Response(buildMissingCredentialMessage(provider), { status: 400 });
   }
 
-  if (provider === 'anthropic') {
-    return proxyAnthropicResponse(model, resolvedApiKey, messages);
+  logChat('info', 'chat_request', logCtx);
+
+  const started = Date.now();
+  let proxied: Response;
+  try {
+    if (provider === 'anthropic') {
+      proxied = await proxyAnthropicResponse(model, resolvedApiKey, messages, req.signal);
+    } else if (provider === 'google') {
+      proxied = await proxyGoogleResponse(model, resolvedApiKey, messages, req.signal);
+    } else {
+      proxied = await proxyOpenAICompatibleResponse(provider, model, resolvedApiKey, messages, req.signal);
+    }
+  } catch (err) {
+    if ((err as { name?: string })?.name === 'AbortError') {
+      logChat('info', 'chat_aborted', logCtx, { ms: Date.now() - started });
+      return new Response('Client disconnected.', { status: 499 });
+    }
+    logChat('warn', 'chat_upstream_error', logCtx, {
+      ms: Date.now() - started,
+      error: (err as Error)?.message ?? 'unknown',
+    });
+    return new Response('Upstream provider error.', { status: 502 });
   }
 
-  if (provider === 'google') {
-    return proxyGoogleResponse(model, resolvedApiKey, messages);
-  }
+  logChat('info', 'chat_response', logCtx, {
+    ms: Date.now() - started,
+    upstreamStatus: proxied.status,
+  });
 
-  return proxyOpenAICompatibleResponse(provider, model, resolvedApiKey, messages);
+  return proxied;
+}
+
+function rateLimitHeaders(decision: { limit: number; remaining: number; resetAt: number }) {
+  return {
+    'X-RateLimit-Limit': String(decision.limit),
+    'X-RateLimit-Remaining': String(decision.remaining),
+    'X-RateLimit-Reset': String(Math.ceil(decision.resetAt / 1000)),
+    'Retry-After': String(Math.max(1, Math.ceil((decision.resetAt - Date.now()) / 1000))),
+  };
 }

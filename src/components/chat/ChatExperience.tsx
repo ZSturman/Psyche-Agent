@@ -29,7 +29,8 @@ import {
   saveLLMConfig,
 } from '@/lib/storage';
 import { fetchLLMRuntimeConfig, formatMessages, streamChat } from '@/lib/llm';
-import { ChatTargetOption, getChatTargets, pickRandomPremadeTargetId } from '@/lib/chat-targets';
+import { getChatTargets, pickRandomPremadeTargetId } from '@/lib/chat-targets';
+import { track } from '@/lib/analytics';
 import PersonaCarousel from '@/components/chat/PersonaCarousel';
 import SetupPanel from '@/components/onboarding/SetupPanel';
 
@@ -81,12 +82,12 @@ export default function ChatExperience() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const byokTrackedRef = useRef(false);
 
   const activeTarget = targets.find((t) => t.targetId === activeTargetId) ?? targets[0];
   const appHostedAvailable = Object.values(runtimeConfig.availability).some(Boolean);
   const providerIsAppHosted = runtimeConfig.availability[provider];
   const models = ALL_MODELS_BY_PROVIDER[provider];
-  const needsKey = credentialMode === 'user' && !apiKey.trim();
   const suggestions = activeTarget?.starterPrompts ?? [];
 
   useEffect(() => {
@@ -132,6 +133,16 @@ export default function ChatExperience() {
 
   useEffect(() => {
     saveLLMConfig({ provider, model, credentialMode, apiKey: credentialMode === 'user' ? apiKey : undefined });
+    // Fire once per session when the user first lands in BYOK mode with a key
+    // present. The ref dedupes against keystroke-by-keystroke updates.
+    if (
+      credentialMode === 'user' &&
+      apiKey.trim().length > 0 &&
+      !byokTrackedRef.current
+    ) {
+      byokTrackedRef.current = true;
+      track('byok_configured', { provider });
+    }
   }, [apiKey, credentialMode, model, provider]);
 
   function handleProviderChange(next: LLMProvider) {
@@ -177,6 +188,9 @@ export default function ChatExperience() {
     const updatedMessages = [...messages, userMessage];
     setMessages(updatedMessages);
     saveChatSession(activeTarget.targetId, updatedMessages);
+    if (messages.length === 0) {
+      track('chat_started', { provider, credentialMode });
+    }
     setInput('');
     setError(null);
     setIsStreaming(true);
@@ -532,7 +546,13 @@ export default function ChatExperience() {
 
           {/* ── Messages ────────────────────────────────────────────── */}
           <div className="px-4 pt-2 pb-4 sm:px-6">
-            <div className="space-y-4">
+            <div
+              role="log"
+              aria-live="polite"
+              aria-atomic="false"
+              aria-label="Chat conversation"
+              className="space-y-4"
+            >
               {messages.map((msg) => (
                 <div
                   key={msg.id}

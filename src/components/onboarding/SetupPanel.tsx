@@ -11,6 +11,7 @@ interface ProviderInfo {
   keyUrl: string;
   keyUrlLabel: string;
   envVar: string;
+  privacyUrl: string;
 }
 
 const PROVIDER_INFO: Record<LLMProvider, ProviderInfo> = {
@@ -22,6 +23,7 @@ const PROVIDER_INFO: Record<LLMProvider, ProviderInfo> = {
     keyUrl: 'https://platform.openai.com/api-keys',
     keyUrlLabel: 'platform.openai.com/api-keys',
     envVar: 'OPENAI_API_KEY',
+    privacyUrl: 'https://openai.com/policies/row-privacy-policy/',
   },
   anthropic: {
     name: 'Anthropic',
@@ -31,6 +33,7 @@ const PROVIDER_INFO: Record<LLMProvider, ProviderInfo> = {
     keyUrl: 'https://console.anthropic.com/settings/keys',
     keyUrlLabel: 'console.anthropic.com/settings/keys',
     envVar: 'ANTHROPIC_API_KEY',
+    privacyUrl: 'https://www.anthropic.com/legal/privacy',
   },
   groq: {
     name: 'Groq',
@@ -40,6 +43,7 @@ const PROVIDER_INFO: Record<LLMProvider, ProviderInfo> = {
     keyUrl: 'https://console.groq.com/keys',
     keyUrlLabel: 'console.groq.com/keys',
     envVar: 'GROQ_API_KEY',
+    privacyUrl: 'https://groq.com/privacy-policy/',
   },
   mistral: {
     name: 'Mistral',
@@ -49,6 +53,7 @@ const PROVIDER_INFO: Record<LLMProvider, ProviderInfo> = {
     keyUrl: 'https://console.mistral.ai/api-keys',
     keyUrlLabel: 'console.mistral.ai/api-keys',
     envVar: 'MISTRAL_API_KEY',
+    privacyUrl: 'https://mistral.ai/terms/#privacy-policy',
   },
   google: {
     name: 'Google',
@@ -58,6 +63,7 @@ const PROVIDER_INFO: Record<LLMProvider, ProviderInfo> = {
     keyUrl: 'https://aistudio.google.com/app/apikey',
     keyUrlLabel: 'aistudio.google.com/app/apikey',
     envVar: 'GOOGLE_API_KEY',
+    privacyUrl: 'https://policies.google.com/privacy',
   },
 };
 
@@ -144,6 +150,23 @@ export default function SetupPanel({
           Key saved. Select a model above and start chatting.
         </div>
       ) : null}
+
+      <div className="rounded-xl border border-border bg-background/40 px-4 py-3 text-xs leading-5 text-muted-foreground">
+        <strong className="text-foreground">Where your messages go.</strong> Anything you
+        send while {info.name} is selected is transmitted to {info.name} via this app&apos;s
+        proxy. They handle it under their own privacy policy:{' '}
+        <a
+          href={info.privacyUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline hover:text-foreground"
+        >
+          {info.name} privacy policy
+        </a>
+        . We do not log message content. See our{' '}
+        <a href="/legal/privacy" className="underline hover:text-foreground">privacy page</a> for
+        the full data flow.
+      </div>
     </div>
   );
 }

@@ -224,3 +224,26 @@ export function downloadText(text: string, filename: string, mimeType = 'text/pl
 export function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
+
+/**
+ * Wipe every PsycheAgent localStorage key. Used by the "Clear all my data"
+ * control on the Profile page and by the legal/privacy disclosures so we
+ * always have a clean way for visitors to remove every trace of their data.
+ */
+export function clearAllAppData(): void {
+  if (typeof window === 'undefined') return;
+  const keys = [
+    ...Object.values(STORAGE_KEYS),
+    // Onboarding and legal-acknowledgment flags live outside STORAGE_KEYS but
+    // are still PsycheAgent-owned client-side state.
+    'psyche-agent-onboarding-dismissed-v1',
+    'psyche-agent-legal-acknowledged-at-v1',
+  ];
+  for (const key of keys) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Ignore quota / availability errors; we're tearing things down.
+    }
+  }
+}

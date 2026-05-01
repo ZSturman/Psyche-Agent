@@ -1,0 +1,12 @@
+/* TEAM */
+Maintainer: Zachary Sturman
+Site: https://github.com/ZSturman
+
+/* THANKS */
+- Recharts, Lucide, Tailwind CSS, Next.js, React.
+- Everyone who's ever filled out a 16P or Moral Foundations questionnaire honestly.
+
+/* SITE */
+Standards: HTML5, ES2022, WCAG 2.1 AA target
+Components: Next.js 16, React 19, Tailwind 4
+Source: https://github.com/ZSturman/Psyche-Agent

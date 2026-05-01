@@ -9,6 +9,7 @@ import { scoreMoral } from '@/lib/scoring';
 import { loadProfile, saveProfile } from '@/lib/storage';
 import { createEmptyProfile, updateAssessment } from '@/lib/profile';
 import { AssessmentAnswer } from '@/types/profile';
+import { track } from '@/lib/analytics';
 
 export default function MoralAssessmentPage() {
   const router = useRouter();
@@ -27,6 +28,7 @@ export default function MoralAssessmentPage() {
     });
 
     saveProfile(updated);
+    track('assessment_completed', { module: 'moralFoundations', mode: mode! });
     router.push('/profile');
   };
 

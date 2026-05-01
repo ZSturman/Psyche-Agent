@@ -17,7 +17,7 @@ export default function Navigation() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-card/92 backdrop-blur-md">
-      <nav className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-4 px-4 sm:px-6">
+      <nav aria-label="Primary" className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-4 px-4 sm:px-6">
         <Link href="/" className="flex items-center gap-2.5 text-sm font-semibold text-foreground">
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
             <MessageSquare className="h-3.5 w-3.5" />
@@ -31,6 +31,7 @@ export default function Navigation() {
               <Link
                 key={href}
                 href={href}
+                aria-current={isActive ? 'page' : undefined}
                 className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors sm:text-sm ${
                   isActive
                     ? 'bg-primary/10 text-primary'

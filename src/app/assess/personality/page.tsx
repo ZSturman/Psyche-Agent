@@ -9,6 +9,7 @@ import { scorePersonality } from '@/lib/scoring';
 import { loadProfile, saveProfile } from '@/lib/storage';
 import { createEmptyProfile, updateAssessment } from '@/lib/profile';
 import { AssessmentAnswer } from '@/types/profile';
+import { track } from '@/lib/analytics';
 
 export default function PersonalityAssessmentPage() {
   const router = useRouter();
@@ -27,6 +28,7 @@ export default function PersonalityAssessmentPage() {
     });
 
     saveProfile(updated);
+    track('assessment_completed', { module: 'personality16', mode: mode! });
     router.push('/profile');
   };
 

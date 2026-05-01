@@ -29,6 +29,7 @@ import {
   loadProfile,
   savePersona,
 } from '@/lib/storage';
+import { track } from '@/lib/analytics';
 
 const PERSONA_SECTIONS: { key: AgentPersonaSectionKey; label: string; icon: string }[] = [
   { key: 'communicationStyle', label: 'Communication Style', icon: '💬' },
@@ -106,6 +107,7 @@ export default function AgentPage() {
     const regenerated = generatePersona(profile, nextBlueprint);
     setPersona(regenerated);
     savePersona(regenerated);
+    track('persona_generated', { mode: nextBlueprint.mode });
   };
 
   const updateBlueprint = (recipe: (current: AgentBlueprint) => AgentBlueprint) => {

@@ -156,6 +156,27 @@ public/
   Static app assets
 ```
 
+## Analytics
+
+The app emits a closed enum of custom events through Vercel Web Analytics
+(`@vercel/analytics`). Properties are restricted to short identifiers, numbers,
+and booleans. No free text, message content, profile data, email addresses, or
+API keys are ever included. The wrapper lives in `src/lib/analytics.ts`; adding
+a new event requires updating both that enum and the public privacy page in
+`src/app/legal/privacy/page.tsx` in the same change.
+
+| Event | Fires when | Properties |
+| --- | --- | --- |
+| `chat_started` | First user message in a session | `provider`, `credentialMode` |
+| `assessment_completed` | An in-app assessment finishes | `module`, `mode` |
+| `profile_exported` | Profile JSON download triggered | none |
+| `persona_generated` | Agent persona regenerated | `mode` |
+| `byok_configured` | User switches to their own API key | `provider` |
+| `feedback_submitted` | Feedback widget POST succeeds | none |
+
+Vercel Speed Insights is also enabled to collect anonymous Core Web Vitals
+(LCP, INP, CLS). Both Analytics and Speed Insights are cookie-free.
+
 ## Implementation Guardrails
 
 - Do not present placeholder values as measured user results.
