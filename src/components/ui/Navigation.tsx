@@ -1,19 +1,37 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { MessageSquare } from 'lucide-react';
+import { ChevronDown, MessageSquare } from 'lucide-react';
 
-const NAV_ITEMS = [
+const PRIMARY_NAV_ITEMS = [
   { href: '/', label: 'Chat' },
-  { href: '/assess', label: 'Assess' },
-  { href: '/import', label: 'Import' },
-  { href: '/profile', label: 'Profile' },
-  { href: '/agent', label: 'Workbench' },
+  { href: '/agent', label: 'Build' },
+];
+
+const SECONDARY_NAV_ITEMS = [
+  { href: '/assess', label: 'Assess', description: 'Take in-app questionnaires' },
+  { href: '/import', label: 'Import', description: 'Bring in Big Five / HEXACO / RIASEC' },
+  { href: '/profile', label: 'Profile', description: 'See your trait radar and provenance' },
 ];
 
 export default function Navigation() {
   const pathname = usePathname();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) {
+        setMoreOpen(false);
+      }
+    }
+    if (moreOpen) document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [moreOpen]);
+
+  const isMoreActive = SECONDARY_NAV_ITEMS.some(({ href }) => pathname.startsWith(href));
 
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-card/92 backdrop-blur-md">
@@ -25,7 +43,7 @@ export default function Navigation() {
           PsycheAgent
         </Link>
         <div className="flex items-center gap-0.5">
-          {NAV_ITEMS.map(({ href, label }) => {
+          {PRIMARY_NAV_ITEMS.map(({ href, label }) => {
             const isActive = href === '/' ? pathname === '/' : pathname.startsWith(href);
             return (
               <Link
@@ -42,6 +60,47 @@ export default function Navigation() {
               </Link>
             );
           })}
+
+          <div ref={moreRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setMoreOpen((s) => !s)}
+              aria-haspopup="menu"
+              aria-expanded={moreOpen}
+              className={`inline-flex items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors sm:text-sm ${
+                isMoreActive
+                  ? 'bg-primary/10 text-primary'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+              }`}
+            >
+              More
+              <ChevronDown className="h-3 w-3" />
+            </button>
+            {moreOpen ? (
+              <div
+                role="menu"
+                className="absolute right-0 top-full z-50 mt-1 w-60 overflow-hidden rounded-xl border border-border bg-card shadow-lg"
+              >
+                {SECONDARY_NAV_ITEMS.map(({ href, label, description }) => {
+                  const isActive = pathname.startsWith(href);
+                  return (
+                    <Link
+                      key={href}
+                      href={href}
+                      role="menuitem"
+                      onClick={() => setMoreOpen(false)}
+                      className={`block px-3 py-2 text-xs transition-colors hover:bg-muted ${
+                        isActive ? 'bg-muted/60 text-primary' : 'text-foreground'
+                      }`}
+                    >
+                      <div className="font-medium">{label}</div>
+                      <div className="text-[11px] text-muted-foreground">{description}</div>
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
         </div>
       </nav>
     </header>

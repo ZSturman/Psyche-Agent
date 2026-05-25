@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   saveProfile,
@@ -75,6 +76,42 @@ describe('LLM config round-trip', () => {
 
   it('returns null when nothing stored', () => {
     expect(loadLLMConfig()).toBeNull();
+  });
+
+  it('defaults responseStyle to "concise" and debateMode to false', () => {
+    saveLLMConfig({ provider: 'groq', model: 'llama-3.1-8b-instant', credentialMode: 'app' });
+    const loaded = loadLLMConfig();
+    expect(loaded?.responseStyle).toBe('concise');
+    expect(loaded?.debateMode).toBe(false);
+  });
+
+  it('round-trips responseStyle and debateMode', () => {
+    saveLLMConfig({
+      provider: 'openai',
+      model: 'gpt-4.1-mini',
+      credentialMode: 'app',
+      responseStyle: 'verbose',
+      debateMode: true,
+    });
+    const loaded = loadLLMConfig();
+    expect(loaded?.responseStyle).toBe('verbose');
+    expect(loaded?.debateMode).toBe(true);
+  });
+
+  it('falls back to defaults when stored behavior fields are invalid', () => {
+    localStorage.setItem(
+      'psyche-agent-llm-config',
+      JSON.stringify({
+        provider: 'groq',
+        model: 'llama-3.1-8b-instant',
+        credentialMode: 'app',
+        responseStyle: 'extreme',
+        debateMode: 'yes',
+      })
+    );
+    const loaded = loadLLMConfig();
+    expect(loaded?.responseStyle).toBe('concise');
+    expect(loaded?.debateMode).toBe(false);
   });
 });
 

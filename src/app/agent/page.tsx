@@ -77,27 +77,52 @@ export default function AgentPage() {
 
   if (!profile || !persona) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center px-4 py-12">
-        <div className="text-center max-w-lg">
-          <div className="text-5xl mb-4">🤖</div>
-          <h1 className="mb-2 text-2xl font-bold">No agent blueprint yet</h1>
-          <p className="mb-6 text-muted-foreground">
-            Premade chat is available right away on the home screen. Add profile data here later when you want to build a saved persona from your own results.
-          </p>
-          <div className="flex gap-4 justify-center">
+      <div className="flex flex-1 flex-col px-4 py-12">
+        <div className="mx-auto w-full max-w-3xl">
+          <div className="text-center">
+            <div className="mb-3 text-5xl">🛠️</div>
+            <h1 className="mb-2 text-2xl font-bold sm:text-3xl">Build your own persona</h1>
+            <p className="mx-auto max-w-xl text-muted-foreground">
+              Three ways to get there. Pick whichever fits — your data stays on this device.
+            </p>
+          </div>
+
+          <div className="mt-8 grid gap-4 sm:grid-cols-3">
             <button
-              onClick={() => router.push('/')}
-              className="rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
+              onClick={() => router.push('/assess')}
+              className="rounded-2xl border border-border bg-card p-5 text-left transition-colors hover:border-primary/40 hover:bg-muted/40"
             >
-              Open chat
+              <div className="mb-3 text-2xl">📝</div>
+              <div className="font-semibold">Take a quick assessment</div>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Short in-app questionnaires for 16 Personalities and Moral Foundations.
+              </p>
             </button>
             <button
               onClick={() => router.push('/import')}
-              className="rounded-xl border border-border px-6 py-3 font-semibold hover:bg-muted transition-colors"
+              className="rounded-2xl border border-border bg-card p-5 text-left transition-colors hover:border-primary/40 hover:bg-muted/40"
             >
-              Add data
+              <div className="mb-3 text-2xl">📥</div>
+              <div className="font-semibold">Import existing results</div>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Paste Big Five, HEXACO, RIASEC, or other scores you already have.
+              </p>
+            </button>
+            <button
+              onClick={() => router.push('/')}
+              className="rounded-2xl border border-border bg-card p-5 text-left transition-colors hover:border-primary/40 hover:bg-muted/40"
+            >
+              <div className="mb-3 text-2xl">🎭</div>
+              <div className="font-semibold">Start from a preset</div>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Skip the build and chat with one of the labeled identity or frame personas.
+              </p>
             </button>
           </div>
+
+          <p className="mt-6 text-center text-xs text-muted-foreground">
+            Once you have at least one module, this page becomes your persona workbench.
+          </p>
         </div>
       </div>
     );

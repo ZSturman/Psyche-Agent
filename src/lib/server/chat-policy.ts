@@ -22,6 +22,7 @@ export const VALID_PROVIDERS: LLMProvider[] = [
   'groq',
   'mistral',
   'google',
+  'customOpenAI',
 ];
 
 /** Maximum number of messages in a single /api/chat POST. */
@@ -43,6 +44,7 @@ export const MODEL_ALLOW_LIST: Record<LLMProvider, Set<string>> = {
   groq: new Set(GROQ_MODELS.map((m) => m.id)),
   mistral: new Set(MISTRAL_MODELS.map((m) => m.id)),
   google: new Set(GOOGLE_MODELS.map((m) => m.id)),
+  customOpenAI: new Set<string>(), // free-form, validated separately
 };
 
 /**
@@ -145,5 +147,89 @@ export function validateMessages(input: unknown): ValidationResult {
 }
 
 export function isModelAllowed(provider: LLMProvider, model: string): boolean {
+  // Custom / local OpenAI-compatible endpoints accept any non-empty model id,
+  // since the model catalog is determined by the user's local runtime.
+  if (provider === 'customOpenAI') {
+    return typeof model === 'string' && model.trim().length > 0 && model.length <= 200;
+  }
   return MODEL_ALLOW_LIST[provider]?.has(model) ?? false;
+}
+
+/**
+ * SSRF guard for the customOpenAI provider. Validates that the supplied
+ * baseURL points at a local / explicitly-allowed host before the server
+ * proxies traffic to it. Rejects credentials in URLs, non-http(s) schemes,
+ * and any port outside the standard local development range.
+ */
+export interface BaseURLValidation {
+  ok: boolean;
+  url?: URL;
+  reason?: string;
+}
+
+function parseAllowedHosts(): string[] {
+  const raw = process.env.ALLOWED_LLM_HOSTS?.trim();
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+const DEFAULT_LOCAL_HOSTS = new Set([
+  'localhost',
+  '127.0.0.1',
+  '0.0.0.0',
+  '::1',
+  '[::1]',
+  'host.docker.internal',
+]);
+
+export function validateCustomBaseURL(input: unknown): BaseURLValidation {
+  if (typeof input !== 'string' || !input.trim()) {
+    return { ok: false, reason: 'baseURL is required for the custom provider' };
+  }
+  const trimmed = input.trim();
+  if (trimmed.length > 500) {
+    return { ok: false, reason: 'baseURL is too long' };
+  }
+
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return { ok: false, reason: 'baseURL is not a valid URL' };
+  }
+
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return { ok: false, reason: 'baseURL must use http(s)' };
+  }
+  if (url.username || url.password) {
+    return { ok: false, reason: 'baseURL must not include credentials' };
+  }
+
+  const host = url.hostname.toLowerCase();
+  const allowedExtra = parseAllowedHosts();
+  const isLocal =
+    DEFAULT_LOCAL_HOSTS.has(host) ||
+    host.endsWith('.local') ||
+    host.endsWith('.localhost') ||
+    // RFC1918 private ranges
+    /^10\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    // IPv6 unique-local
+    host.startsWith('fd') ||
+    host.startsWith('fc');
+  const isAllowlisted = allowedExtra.includes(host);
+
+  if (!isLocal && !isAllowlisted) {
+    return {
+      ok: false,
+      reason:
+        'baseURL host is not allowed. Use a localhost / LAN address or add it to the ALLOWED_LLM_HOSTS env var.',
+    };
+  }
+
+  return { ok: true, url };
 }

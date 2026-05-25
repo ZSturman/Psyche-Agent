@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { ChatTargetOption } from '@/lib/chat-targets';
 
@@ -12,6 +12,28 @@ interface PersonaCarouselProps {
   variant?: 'welcome' | 'compact';
 }
 
+// Order tag chips with the most useful filters first.
+const TAG_DISPLAY_ORDER = [
+  'left', 'right', 'right-libertarian', 'centrist',
+  'religious', 'secular',
+  'feminist', 'lgbtq', 'activist',
+  'working-class', 'rural', 'urban', 'youth',
+  'christian', 'muslim', 'buddhist', 'catholic',
+  'union', 'tech', 'climate', 'anti-capitalist', 'populist',
+  'frame', 'neutral',
+];
+
+function sortTags(tags: string[]): string[] {
+  return [...tags].sort((a, b) => {
+    const ai = TAG_DISPLAY_ORDER.indexOf(a);
+    const bi = TAG_DISPLAY_ORDER.indexOf(b);
+    if (ai === -1 && bi === -1) return a.localeCompare(b);
+    if (ai === -1) return 1;
+    if (bi === -1) return -1;
+    return ai - bi;
+  });
+}
+
 export default function PersonaCarousel({
   targets,
   activeTargetId,
@@ -21,15 +43,45 @@ export default function PersonaCarousel({
 }: PersonaCarouselProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const touchStartRef = useRef<number | null>(null);
+  const [activeTag, setActiveTag] = useState<string | null>(null);
 
-  const activeIndex = targets.findIndex((t) => t.targetId === activeTargetId);
+  const allTags = useMemo(() => {
+    const set = new Set<string>();
+    for (const t of targets) {
+      if (t.tags) for (const tag of t.tags) set.add(tag);
+    }
+    return sortTags(Array.from(set));
+  }, [targets]);
+
+  const visibleTargets = useMemo(() => {
+    if (!activeTag) return targets;
+    return targets.filter((t) => t.tags?.includes(activeTag));
+  }, [targets, activeTag]);
+
+  // Fall back to full list if a filter removes everything.
+  const effectiveTargets = visibleTargets.length > 0 ? visibleTargets : targets;
+
+  const activeIndex = effectiveTargets.findIndex((t) => t.targetId === activeTargetId);
+  const safeActiveIndex = activeIndex === -1 ? 0 : activeIndex;
+
+  const handleTagClick = (tag: string) => {
+    const next = activeTag === tag ? null : tag;
+    setActiveTag(next);
+    // If the current active target is not in the new filtered set, select the first that is.
+    if (next) {
+      const filtered = targets.filter((t) => t.tags?.includes(next));
+      if (filtered.length > 0 && !filtered.some((t) => t.targetId === activeTargetId)) {
+        onSelect(filtered[0].targetId);
+      }
+    }
+  };
 
   const goTo = useCallback(
     (dir: 1 | -1) => {
-      const next = activeIndex + dir;
-      if (next >= 0 && next < targets.length) onSelect(targets[next].targetId);
+      const next = safeActiveIndex + dir;
+      if (next >= 0 && next < effectiveTargets.length) onSelect(effectiveTargets[next].targetId);
     },
-    [activeIndex, onSelect, targets],
+    [safeActiveIndex, onSelect, effectiveTargets],
   );
 
   // Keyboard navigation for the carousel container
@@ -112,14 +164,45 @@ export default function PersonaCarousel({
       role="listbox"
       aria-label="Choose a persona"
     >
+      {/* Tag filter chips */}
+      {allTags.length > 0 ? (
+        <div className="mb-2 flex flex-wrap items-center justify-center gap-1.5 px-4 sm:px-6">
+          <button
+            type="button"
+            onClick={() => setActiveTag(null)}
+            className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+              activeTag === null
+                ? 'bg-primary text-primary-foreground'
+                : 'border border-border text-muted-foreground hover:bg-muted'
+            }`}
+          >
+            All
+          </button>
+          {allTags.map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              onClick={() => handleTagClick(tag)}
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                activeTag === tag
+                  ? 'bg-primary text-primary-foreground'
+                  : 'border border-border text-muted-foreground hover:bg-muted'
+              }`}
+            >
+              {tag}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       {/* Carousel track */}
       <div className="flex items-center justify-center overflow-hidden py-4" style={{ minHeight: 220 }}>
         <div
           className="flex items-center transition-transform duration-300 ease-out"
-          style={{ transform: `translateX(${-activeIndex * 0}px)` }}
+          style={{ transform: `translateX(${-safeActiveIndex * 0}px)` }}
         >
-          {targets.map((target, i) => {
-            const offset = i - activeIndex;
+          {effectiveTargets.map((target, i) => {
+            const offset = i - safeActiveIndex;
             const isActive = offset === 0;
             const isAdjacent = Math.abs(offset) === 1;
             const isVisible = Math.abs(offset) <= 2;
@@ -182,7 +265,7 @@ export default function PersonaCarousel({
       </div>
 
       {/* Navigation arrows */}
-      {activeIndex > 0 && (
+      {safeActiveIndex > 0 && (
         <button
           onClick={() => goTo(-1)}
           aria-label="Previous persona"
@@ -191,7 +274,7 @@ export default function PersonaCarousel({
           <ChevronLeft className="h-5 w-5" />
         </button>
       )}
-      {activeIndex < targets.length - 1 && (
+      {safeActiveIndex < effectiveTargets.length - 1 && (
         <button
           onClick={() => goTo(1)}
           aria-label="Next persona"
@@ -203,13 +286,13 @@ export default function PersonaCarousel({
 
       {/* Dot indicators */}
       <div className="flex justify-center gap-1.5 pt-2">
-        {targets.map((target, i) => (
+        {effectiveTargets.map((target, i) => (
           <button
             key={target.targetId}
             onClick={() => onSelect(target.targetId)}
             aria-label={`Select ${target.label}`}
             className={`h-1.5 rounded-full transition-all duration-300 ${
-              i === activeIndex
+              i === safeActiveIndex
                 ? 'w-6 bg-primary'
                 : 'w-1.5 bg-muted-foreground/25 hover:bg-muted-foreground/40'
             }`}

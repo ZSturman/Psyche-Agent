@@ -7,6 +7,7 @@ import {
   LLMRuntimeConfig,
   MISTRAL_MODELS,
   OPENAI_MODELS,
+  ResponseStyle,
 } from '@/types/profile';
 import {
   ChatRequestMessage,
@@ -15,6 +16,7 @@ import {
   isChatDisabled,
   isModelAllowed,
   isProvider,
+  validateCustomBaseURL,
   validateMessages,
 } from '@/lib/server/chat-policy';
 import {
@@ -49,6 +51,7 @@ function getEnvKey(provider: LLMProvider): string | undefined {
     case 'groq': return process.env.GROQ_API_KEY;
     case 'mistral': return process.env.MISTRAL_API_KEY;
     case 'google': return process.env.GOOGLE_API_KEY;
+    case 'customOpenAI': return undefined; // user-supplied, no server env
   }
 }
 
@@ -61,6 +64,7 @@ function getProviderAvailability(): Record<LLMProvider, boolean> {
     groq: has('groq'),
     mistral: has('mistral'),
     google: has('google'),
+    customOpenAI: false, // never an app-keyed provider
   };
 }
 
@@ -107,6 +111,7 @@ function buildMissingCredentialMessage(provider: LLMProvider): string {
     groq: 'Groq',
     mistral: 'Mistral',
     google: 'Google',
+    customOpenAI: 'your local model server',
   };
   return `No ${names[provider]} credentials are configured. Add your own API key in Chat Setup.`;
 }
@@ -119,6 +124,54 @@ async function hashSystemPrompt(messages: ChatRequestMessage[]): Promise<string 
     .slice(0, 6)
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
+}
+
+const VALID_RESPONSE_STYLES: ResponseStyle[] = ['concise', 'balanced', 'verbose'];
+
+function buildBehaviorDirective(style: ResponseStyle, debate: boolean): string {
+  const parts: string[] = [];
+  if (style === 'concise') {
+    parts.push(
+      'Response length: Be concise. Default to 1–3 short paragraphs or a tight bullet list. ' +
+        'Skip throat-clearing, do not restate the question, and avoid filler. ' +
+        'Only expand if the user explicitly asks for more depth.'
+    );
+  } else if (style === 'verbose') {
+    parts.push(
+      'Response length: Be thorough. Provide multi-layered responses with examples, ' +
+        'nuance, and elaboration where it serves the user.'
+    );
+  } else {
+    parts.push(
+      'Response length: Balanced. Match length to the topic — be brief when a short answer suffices, ' +
+        'thorough only when the topic warrants it.'
+    );
+  }
+  if (debate) {
+    parts.push(
+      'Debate mode: Treat this as a Socratic dialogue. Do not simply validate the user. ' +
+        'Push back on weak premises, surface hidden assumptions, ask the user to justify their reasoning, ' +
+        'and steelman the strongest opposing view. End each reply with a pointed clarifying question ' +
+        'that advances the dialogue. Disagree respectfully when warranted; never be sycophantic.'
+    );
+  }
+  return parts.join('\n\n');
+}
+
+function applyBehaviorToMessages(
+  messages: ChatRequestMessage[],
+  style: ResponseStyle,
+  debate: boolean
+): ChatRequestMessage[] {
+  const directive = buildBehaviorDirective(style, debate);
+  const block = `\n\n--- Conversation behavior ---\n${directive}`;
+  const sysIndex = messages.findIndex((m) => m.role === 'system');
+  if (sysIndex >= 0) {
+    const next = messages.slice();
+    next[sysIndex] = { ...next[sysIndex], content: `${next[sysIndex].content}${block}` };
+    return next;
+  }
+  return [{ role: 'system', content: directive }, ...messages];
 }
 
 type ChatLogContext = {
@@ -147,19 +200,23 @@ async function proxyOpenAICompatibleResponse(
   model: string,
   apiKey: string,
   messages: ChatRequestMessage[],
-  signal: AbortSignal
+  signal: AbortSignal,
+  baseUrlOverride?: string
 ): Promise<Response> {
-  const baseUrl = OPENAI_COMPATIBLE_BASE_URLS[provider];
+  const baseUrl = baseUrlOverride ?? OPENAI_COMPATIBLE_BASE_URLS[provider];
   if (!baseUrl) {
     return new Response(`Internal error: no base URL for provider ${provider}`, { status: 500 });
   }
 
-  const response = await fetch(`${baseUrl}/chat/completions`, {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  // Local servers (LM Studio, Ollama) typically ignore the key but still want
+  // the Authorization header present. Send a placeholder when none was provided.
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+  else if (provider === 'customOpenAI') headers.Authorization = 'Bearer local';
+
+  const response = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
+    headers,
     body: JSON.stringify({ model, messages, stream: true }),
     signal,
   });
@@ -182,7 +239,8 @@ async function proxyAnthropicResponse(
   model: string,
   apiKey: string,
   messages: ChatRequestMessage[],
-  signal: AbortSignal
+  signal: AbortSignal,
+  maxTokens: number = 4096
 ): Promise<Response> {
   const system = messages.find((m) => m.role === 'system')?.content || '';
   const conversation = messages
@@ -198,7 +256,7 @@ async function proxyAnthropicResponse(
     },
     body: JSON.stringify({
       model,
-      max_tokens: 4096,
+      max_tokens: maxTokens,
       system: system || undefined,
       messages: conversation,
       stream: true,
@@ -346,7 +404,10 @@ export async function POST(req: NextRequest) {
     provider?: unknown;
     model?: unknown;
     apiKey?: unknown;
+    baseURL?: unknown;
     messages?: unknown;
+    responseStyle?: unknown;
+    debateMode?: unknown;
   };
 
   if (!isProvider(body.provider)) {
@@ -362,11 +423,26 @@ export async function POST(req: NextRequest) {
     return new Response('Model is not in the allowed list for this provider.', { status: 400 });
   }
 
+  // Validate baseURL for the customOpenAI provider (SSRF guard).
+  let customBaseURL: string | undefined;
+  if (provider === 'customOpenAI') {
+    const baseValidation = validateCustomBaseURL(body.baseURL);
+    if (!baseValidation.ok || !baseValidation.url) {
+      return new Response(baseValidation.reason || 'Invalid baseURL.', { status: 400 });
+    }
+    customBaseURL = baseValidation.url.toString().replace(/\/$/, '');
+  }
+
   const validation = validateMessages(body.messages);
   if (!validation.ok) {
     return new Response(validation.reason, { status: validation.status });
   }
-  const messages = validation.messages;
+  const responseStyle: ResponseStyle =
+    typeof body.responseStyle === 'string' && (VALID_RESPONSE_STYLES as string[]).includes(body.responseStyle)
+      ? (body.responseStyle as ResponseStyle)
+      : 'concise';
+  const debateMode = body.debateMode === true;
+  const messages = applyBehaviorToMessages(validation.messages, responseStyle, debateMode);
 
   const requestApiKey = typeof body.apiKey === 'string' ? body.apiKey : undefined;
   const usingByok = Boolean(requestApiKey?.trim());
@@ -402,8 +478,13 @@ export async function POST(req: NextRequest) {
   }
 
   // Resolve credentials. App keys are restricted by APP_KEY_PROVIDERS allow-list.
+  // customOpenAI is always user-supplied and the key is optional (local servers
+  // typically don't require one).
   let resolvedApiKey: string | null;
-  if (usingByok) {
+  if (provider === 'customOpenAI') {
+    resolvedApiKey = typeof requestApiKey === 'string' ? requestApiKey.trim() : '';
+    // Empty string is allowed for local endpoints — proxy will send a placeholder.
+  } else if (usingByok) {
     resolvedApiKey = resolveApiKey(provider, requestApiKey);
   } else {
     if (!getAppKeyAllowedProviders().has(provider)) {
@@ -420,7 +501,7 @@ export async function POST(req: NextRequest) {
     }
     resolvedApiKey = resolveApiKey(provider, undefined);
   }
-  if (!resolvedApiKey) {
+  if (resolvedApiKey === null) {
     return new Response(buildMissingCredentialMessage(provider), { status: 400 });
   }
 
@@ -430,11 +511,19 @@ export async function POST(req: NextRequest) {
   let proxied: Response;
   try {
     if (provider === 'anthropic') {
-      proxied = await proxyAnthropicResponse(model, resolvedApiKey, messages, req.signal);
+      const maxTokens = responseStyle === 'concise' ? 1024 : responseStyle === 'balanced' ? 2048 : 4096;
+      proxied = await proxyAnthropicResponse(model, resolvedApiKey, messages, req.signal, maxTokens);
     } else if (provider === 'google') {
       proxied = await proxyGoogleResponse(model, resolvedApiKey, messages, req.signal);
     } else {
-      proxied = await proxyOpenAICompatibleResponse(provider, model, resolvedApiKey, messages, req.signal);
+      proxied = await proxyOpenAICompatibleResponse(
+        provider,
+        model,
+        resolvedApiKey,
+        messages,
+        req.signal,
+        customBaseURL
+      );
     }
   } catch (err) {
     if ((err as { name?: string })?.name === 'AbortError') {

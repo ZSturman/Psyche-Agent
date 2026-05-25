@@ -1,9 +1,18 @@
-import { ChatMessage, LLMProvider, LLMRuntimeConfig } from '@/types/profile';
+import { ChatMessage, LLMProvider, LLMRuntimeConfig, ResponseStyle } from '@/types/profile';
 
 export interface StreamCallbacks {
   onToken: (token: string) => void;
   onDone: () => void;
   onError: (error: Error) => void;
+}
+
+export interface StreamChatOptions {
+  /** Required only for provider=customOpenAI. */
+  baseURL?: string;
+  /** Controls reply length. Defaults to 'concise'. */
+  responseStyle?: ResponseStyle;
+  /** When true, persona challenges the user's reasoning Socratically. */
+  debateMode?: boolean;
 }
 
 export async function streamChat(
@@ -12,7 +21,8 @@ export async function streamChat(
   apiKey: string | undefined,
   messages: { role: string; content: string }[],
   callbacks: StreamCallbacks,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: StreamChatOptions
 ): Promise<void> {
   const response = await fetch('/api/chat', {
     method: 'POST',
@@ -21,6 +31,9 @@ export async function streamChat(
       provider,
       model,
       apiKey,
+      baseURL: options?.baseURL,
+      responseStyle: options?.responseStyle,
+      debateMode: options?.debateMode,
       messages,
     }),
     signal,
@@ -49,6 +62,13 @@ export async function streamChat(
         }
         try {
           const parsed = JSON.parse(data);
+          // OpenAI-compatible format (OpenAI, Groq, Mistral, Google-transformed, customOpenAI)
+          const openaiToken = parsed.choices?.[0]?.delta?.content;
+          if (typeof openaiToken === 'string' && openaiToken) {
+            callbacks.onToken(openaiToken);
+            continue;
+          }
+          // Anthropic native SSE format
           if (parsed.type === 'content_block_delta') {
             const token = parsed.delta?.text;
             if (token) callbacks.onToken(token);
@@ -90,4 +110,40 @@ export async function fetchLLMRuntimeConfig(signal?: AbortSignal): Promise<LLMRu
   }
 
   return response.json() as Promise<LLMRuntimeConfig>;
+}
+
+export interface CustomEndpointProbeResult {
+  ok: boolean;
+  models?: string[];
+  error?: string;
+}
+
+/**
+ * Best-effort connectivity probe for an OpenAI-compatible endpoint (LM Studio,
+ * Ollama, vLLM, …). Tries `GET {baseURL}/models` directly from the browser.
+ * Local servers usually allow CORS or run on localhost where the browser will
+ * allow the request; if not, we fall back to reporting the error and let the
+ * user enter the model name manually.
+ */
+export async function probeCustomEndpoint(
+  baseURL: string,
+  apiKey?: string,
+  signal?: AbortSignal
+): Promise<CustomEndpointProbeResult> {
+  try {
+    const url = `${baseURL.replace(/\/$/, '')}/models`;
+    const headers: Record<string, string> = {};
+    if (apiKey?.trim()) headers.Authorization = `Bearer ${apiKey.trim()}`;
+    const response = await fetch(url, { method: 'GET', headers, signal });
+    if (!response.ok) {
+      return { ok: false, error: `HTTP ${response.status}` };
+    }
+    const data = (await response.json()) as { data?: { id?: string }[] };
+    const models = Array.isArray(data?.data)
+      ? data.data.map((m) => m?.id).filter((id): id is string => Boolean(id))
+      : [];
+    return { ok: true, models };
+  } catch (err) {
+    return { ok: false, error: (err as Error)?.message ?? 'Network error' };
+  }
 }

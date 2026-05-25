@@ -14,8 +14,11 @@ export interface ChatTargetOption {
   sourceId: string;
   kind: ChatTargetKind;
   label: string;
+  subtitle?: string;
   summaryTag: string;
   description: string;
+  tags?: string[];
+  disclaimer?: string;
   starterPrompts: string[];
   persona: AgentPersona;
   avatar: PersonaAvatar | null;
@@ -47,8 +50,11 @@ export function getPremadeChatTargets(): ChatTargetOption[] {
     sourceId: preset.id,
     kind: 'preset' as const,
     label: preset.label,
+    subtitle: preset.subtitle,
     summaryTag: preset.summaryTag,
     description: preset.description,
+    tags: preset.tags,
+    disclaimer: preset.disclaimer,
     starterPrompts: preset.starterPrompts,
     persona: generatePersona(presetProfile, buildPresetBlueprint(preset.id)),
     avatar: preset.avatar,

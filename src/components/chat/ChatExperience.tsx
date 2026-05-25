@@ -5,6 +5,8 @@ import {
   Bot,
   ChevronDown,
   ChevronUp,
+  Download,
+  Eye,
   Settings,
   X,
 } from 'lucide-react';
@@ -14,10 +16,15 @@ import {
   LLMCredentialMode,
   LLMProvider,
   LLMRuntimeConfig,
+  LM_STUDIO_DEFAULT_BASE_URL,
+  ResponseStyle,
   UserProfile,
 } from '@/types/profile';
 import {
   clearChatSession,
+  downloadText,
+  exportAgentBundleJSON,
+  exportProfileJSON,
   generateId,
   loadActiveChatTarget,
   loadChatSession,
@@ -35,7 +42,7 @@ import PersonaCarousel from '@/components/chat/PersonaCarousel';
 import SetupPanel from '@/components/onboarding/SetupPanel';
 
 const FALLBACK_RUNTIME_CONFIG: LLMRuntimeConfig = {
-  availability: { openai: false, anthropic: false, groq: false, mistral: false, google: false },
+  availability: { openai: false, anthropic: false, groq: false, mistral: false, google: false, customOpenAI: false },
   defaultProvider: 'openai',
   defaultModel: 'gpt-4.1-mini',
   credentialMode: 'user',
@@ -47,9 +54,11 @@ const PROVIDER_LABELS: Record<LLMProvider, string> = {
   groq: 'Groq',
   mistral: 'Mistral',
   google: 'Google',
+  customOpenAI: 'Local / Custom',
 };
 
 function getDefaultModel(provider: LLMProvider): string {
+  if (provider === 'customOpenAI') return '';
   const models = ALL_MODELS_BY_PROVIDER[provider];
   return models[0]?.id ?? '';
 }
@@ -74,11 +83,17 @@ export default function ChatExperience() {
   const [streamingContent, setStreamingContent] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showPromptModal, setShowPromptModal] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
   const [savedConfig] = useState(() => loadLLMConfig());
   const [provider, setProvider] = useState<LLMProvider>(() => savedConfig?.provider ?? 'openai');
   const [model, setModel] = useState(() => savedConfig?.model ?? getDefaultModel(savedConfig?.provider ?? 'openai'));
   const [credentialMode, setCredentialMode] = useState<LLMCredentialMode>(() => savedConfig?.credentialMode ?? 'app');
   const [apiKey, setApiKey] = useState(() => savedConfig?.apiKey ?? '');
+  const [baseURL, setBaseURL] = useState<string>(() => savedConfig?.baseURL ?? LM_STUDIO_DEFAULT_BASE_URL);
+  const [responseStyle, setResponseStyle] = useState<ResponseStyle>(() => savedConfig?.responseStyle ?? 'concise');
+  const [debateMode, setDebateMode] = useState<boolean>(() => savedConfig?.debateMode ?? false);
+  const [discoveredModels, setDiscoveredModels] = useState<string[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -105,13 +120,19 @@ export default function ChatExperience() {
       .then((config) => {
         if (cancelled) return;
         setRuntimeConfig(config);
-        const nextMode = savedConfig?.credentialMode ?? config.credentialMode;
         const fallbackProvider = config.defaultProvider ?? 'openai';
-        const nextProvider =
-          savedConfig?.provider &&
-          (nextMode === 'user' || config.availability[savedConfig.provider])
-            ? savedConfig.provider
+        const savedProvider = savedConfig?.provider;
+        const nextProvider: LLMProvider =
+          savedProvider &&
+          (savedProvider === 'customOpenAI' ||
+            savedConfig?.credentialMode === 'user' ||
+            config.availability[savedProvider])
+            ? savedProvider
             : fallbackProvider;
+        const nextMode: LLMCredentialMode =
+          nextProvider === 'customOpenAI'
+            ? 'user'
+            : (savedConfig?.credentialMode ?? config.credentialMode);
         setCredentialMode(nextMode);
         setProvider(nextProvider);
         setModel(
@@ -132,7 +153,15 @@ export default function ChatExperience() {
   useEffect(() => { saveActiveChatTarget(activeTargetId); }, [activeTargetId]);
 
   useEffect(() => {
-    saveLLMConfig({ provider, model, credentialMode, apiKey: credentialMode === 'user' ? apiKey : undefined });
+    saveLLMConfig({
+      provider,
+      model,
+      credentialMode,
+      apiKey: credentialMode === 'user' ? apiKey : undefined,
+      baseURL: provider === 'customOpenAI' ? baseURL : undefined,
+      responseStyle,
+      debateMode,
+    });
     // Fire once per session when the user first lands in BYOK mode with a key
     // present. The ref dedupes against keystroke-by-keystroke updates.
     if (
@@ -143,11 +172,13 @@ export default function ChatExperience() {
       byokTrackedRef.current = true;
       track('byok_configured', { provider });
     }
-  }, [apiKey, credentialMode, model, provider]);
+  }, [apiKey, baseURL, credentialMode, model, provider, responseStyle, debateMode]);
 
   function handleProviderChange(next: LLMProvider) {
     setProvider(next);
     setModel(getDefaultModel(next));
+    // customOpenAI is always user-credentialed.
+    if (next === 'customOpenAI') setCredentialMode('user');
   }
 
   function handleTargetSelect(targetId: string) {
@@ -166,8 +197,20 @@ export default function ChatExperience() {
   async function handleSend() {
     if (!input.trim() || isStreaming || !activeTarget) return;
 
-    if (credentialMode === 'user' && !apiKey.trim()) {
+    if (credentialMode === 'user' && provider !== 'customOpenAI' && !apiKey.trim()) {
       setError('Add your API key in Chat Setup to start chatting.');
+      setShowSettings(true);
+      return;
+    }
+
+    if (provider === 'customOpenAI' && !baseURL.trim()) {
+      setError('Set the base URL for your local server in Chat Setup.');
+      setShowSettings(true);
+      return;
+    }
+
+    if (provider === 'customOpenAI' && !model.trim()) {
+      setError('Enter a model id in Chat Setup (or click “Test connection” to discover one).');
       setShowSettings(true);
       return;
     }
@@ -228,7 +271,12 @@ export default function ChatExperience() {
           },
           onError: (err) => { setError(err.message); setIsStreaming(false); setStreamingContent(''); },
         },
-        controller.signal
+        controller.signal,
+        {
+          baseURL: provider === 'customOpenAI' ? baseURL.trim() : undefined,
+          responseStyle,
+          debateMode,
+        }
       );
     } catch (caught) {
       if (caught instanceof Error && caught.name !== 'AbortError') setError(caught.message);
@@ -287,8 +335,8 @@ export default function ChatExperience() {
   // ── Settings panel (shared between both layouts) ────────────────────────
   const settingsPanel = showSettings ? (
     <div className="border-t border-border bg-muted/40 px-4 py-5 sm:px-6">
-      <div className="mx-auto max-w-3xl">
-        <div className="mb-5 flex items-center justify-between">
+      <div className="mx-auto max-w-3xl space-y-6">
+        <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-foreground">Chat Setup</h2>
           <button
             onClick={() => setShowSettings(false)}
@@ -298,7 +346,74 @@ export default function ChatExperience() {
           </button>
         </div>
 
-        <div className="mb-6 grid gap-4 sm:grid-cols-3">
+        {/* ── Behavior section ─────────────────────────────────────── */}
+        <section className="rounded-2xl border border-border bg-card p-4">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h3 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+              Conversation behavior
+            </h3>
+            <span className="text-[10px] text-muted-foreground/70">how the persona talks back</span>
+          </div>
+
+          <div className="mb-4">
+            <div className="mb-1.5 text-xs font-medium text-foreground">Reply length</div>
+            <div className="inline-flex rounded-xl border border-border bg-background p-0.5">
+              {(['concise', 'balanced', 'verbose'] as ResponseStyle[]).map((opt) => (
+                <button
+                  key={opt}
+                  onClick={() => setResponseStyle(opt)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize transition-colors ${
+                    responseStyle === opt
+                      ? 'bg-primary text-primary-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              {responseStyle === 'concise'
+                ? 'Short, focused answers. The default.'
+                : responseStyle === 'balanced'
+                  ? 'Adapts length to the topic.'
+                  : 'Thorough, multi-layered explanations.'}
+            </p>
+          </div>
+
+          <label className="flex cursor-pointer items-start gap-3">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={debateMode}
+              onClick={() => setDebateMode((v) => !v)}
+              className={`mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                debateMode ? 'bg-primary' : 'bg-muted-foreground/30'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                  debateMode ? 'translate-x-4' : 'translate-x-0.5'
+                }`}
+              />
+            </button>
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-foreground">Debate me</div>
+              <p className="text-[11px] text-muted-foreground">
+                Persona challenges your reasoning, surfaces hidden assumptions, and asks
+                clarifying questions. Off by default.
+              </p>
+            </div>
+          </label>
+        </section>
+
+        {/* ── Model section ────────────────────────────────────────── */}
+        <section className="rounded-2xl border border-border bg-card p-4">
+          <h3 className="mb-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+            Model &amp; credentials
+          </h3>
+
+          <div className="mb-4 grid gap-4 sm:grid-cols-3">
           <div>
             <div className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
               Credentials
@@ -354,24 +469,54 @@ export default function ChatExperience() {
             <label className="mb-2 block text-xs font-semibold uppercase tracking-widest text-muted-foreground">
               Model
             </label>
-            <select
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
-            >
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>{m.label}</option>
-              ))}
-            </select>
+            {provider === 'customOpenAI' ? (
+              <>
+                <input
+                  type="text"
+                  value={model}
+                  onChange={(e) => setModel(e.target.value)}
+                  list="custom-models-list"
+                  placeholder="e.g. llama-3.1-8b-instruct"
+                  spellCheck={false}
+                  autoComplete="off"
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono text-sm focus:border-primary focus:outline-none"
+                />
+                {discoveredModels.length > 0 ? (
+                  <datalist id="custom-models-list">
+                    {discoveredModels.map((id) => (
+                      <option key={id} value={id} />
+                    ))}
+                  </datalist>
+                ) : null}
+              </>
+            ) : (
+              <select
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
+              >
+                {models.map((m) => (
+                  <option key={m.id} value={m.id}>{m.label}</option>
+                ))}
+              </select>
+            )}
           </div>
         </div>
 
-        {credentialMode === 'user' ? (
+        {credentialMode === 'user' || provider === 'customOpenAI' ? (
           <SetupPanel
             selectedProvider={provider}
             onProviderChange={handleProviderChange}
             apiKey={apiKey}
             onApiKeyChange={setApiKey}
+            baseURL={baseURL}
+            onBaseURLChange={setBaseURL}
+            onCustomModelsDiscovered={(ids) => {
+              setDiscoveredModels(ids);
+              if (ids.length > 0 && (!model.trim() || !ids.includes(model))) {
+                setModel(ids[0]);
+              }
+            }}
           />
         ) : (
           <p className="text-xs text-muted-foreground">
@@ -380,6 +525,7 @@ export default function ChatExperience() {
               : 'No server keys are configured. Switch to "Your key" to add your own API key.'}
           </p>
         )}
+        </section>
       </div>
     </div>
   ) : null;
@@ -398,16 +544,32 @@ export default function ChatExperience() {
         {/* Centered content */}
         <div className="flex flex-1 flex-col items-center justify-center px-4 pb-8">
           <div className="flex w-full max-w-2xl flex-col items-center">
-            {/* Persona heading */}
-            <h1 className="text-xl font-semibold text-foreground sm:text-2xl">
-              {activeTarget?.label}
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {activeTarget?.summaryTag}
+            {/* Eyebrow */}
+            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground/70">
+              You&rsquo;re talking to
             </p>
 
+            {/* Persona heading */}
+            <h1 className="text-2xl font-semibold text-foreground sm:text-3xl">
+              {activeTarget?.label}
+            </h1>
+            {activeTarget?.subtitle ? (
+              <p className="mt-1 text-xs italic text-muted-foreground">{activeTarget.subtitle}</p>
+            ) : null}
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {activeTarget?.summaryTag}
+            </p>
+            {activeTarget?.disclaimer ? (
+              <p className="mt-1 text-[10px] uppercase tracking-widest text-muted-foreground/60">
+                {activeTarget.disclaimer}
+              </p>
+            ) : null}
+
             {/* Persona carousel — the focal point */}
-            <div className="mt-8 w-full">
+            <div className="mt-6 w-full">
+              <p className="mb-1 text-center text-[11px] text-muted-foreground/70">
+                ← Swipe or use arrow keys to switch personas →
+              </p>
               <PersonaCarousel
                 targets={targets}
                 activeTargetId={activeTargetId}
@@ -469,18 +631,56 @@ export default function ChatExperience() {
               ) : null}
             </div>
 
-            {/* De-emphasized footer */}
-            <div className="mt-6 flex items-center gap-2">
-              <p className="text-[10px] text-muted-foreground/40">
-                {PROVIDER_LABELS[provider]} · {model}
-                {credentialMode === 'user' ? ' · your key' : ''}
-              </p>
+            {/* Status chips — visible affordances for current setup */}
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
               <button
                 onClick={() => setShowSettings((s) => !s)}
-                className="rounded-md p-1 text-muted-foreground/30 transition-colors hover:text-muted-foreground"
-                aria-label="Chat settings"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-sm transition-colors hover:border-primary/40 hover:bg-muted"
+                title="Change model or credentials"
               >
-                <Settings className="h-3 w-3" />
+                <span className="text-muted-foreground">Model:</span>
+                <span>{PROVIDER_LABELS[provider]} / {model || '—'}</span>
+                {credentialMode === 'user' ? (
+                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-muted-foreground">
+                    your key
+                  </span>
+                ) : null}
+              </button>
+              <button
+                onClick={() => setShowSettings((s) => !s)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium shadow-sm transition-colors ${
+                  responseStyle === 'concise'
+                    ? 'border-primary/30 bg-primary/5 text-primary hover:bg-primary/10'
+                    : 'border-border bg-card text-foreground hover:border-primary/40 hover:bg-muted'
+                }`}
+                title="Change reply length"
+              >
+                <span className="text-muted-foreground">Length:</span>
+                <span className="capitalize">{responseStyle}</span>
+              </button>
+              <button
+                onClick={() => setDebateMode((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium shadow-sm transition-colors ${
+                  debateMode
+                    ? 'border-accent/60 bg-accent/15 text-foreground hover:bg-accent/20'
+                    : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:bg-muted hover:text-foreground'
+                }`}
+                title="Toggle debate mode — persona challenges your reasoning"
+              >
+                <span
+                  className={`inline-block h-1.5 w-1.5 rounded-full ${
+                    debateMode ? 'bg-accent' : 'bg-muted-foreground/40'
+                  }`}
+                />
+                Debate {debateMode ? 'on' : 'off'}
+              </button>
+              <button
+                onClick={() => setShowSettings((s) => !s)}
+                className="rounded-full border border-border bg-card p-1.5 text-muted-foreground shadow-sm transition-colors hover:border-primary/40 hover:text-foreground"
+                aria-label="Open chat settings"
+                title="All settings"
+              >
+                <Settings className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
@@ -514,6 +714,92 @@ export default function ChatExperience() {
                 Clear
               </button>
             )}
+            <button
+              onClick={() => setShowPromptModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+              title="View the system prompt sent to the model"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              Prompt
+            </button>
+            <div className="relative">
+              <button
+                onClick={() => setShowExportMenu((s) => !s)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export
+              </button>
+              {showExportMenu ? (
+                <div className="absolute right-0 top-full z-40 mt-1 w-56 overflow-hidden rounded-xl border border-border bg-card shadow-lg">
+                  <button
+                    onClick={() => {
+                      if (!activeTarget) return;
+                      downloadText(activeTarget.persona.systemPrompt, `${activeTarget.targetId}-system-prompt.md`, 'text/markdown');
+                      setShowExportMenu(false);
+                    }}
+                    className="block w-full px-3 py-2 text-left text-xs hover:bg-muted"
+                  >
+                    System prompt (.md)
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (!activeTarget) return;
+                      const lines = messages.map((m) => `### ${m.role}\n\n${m.content}\n`).join('\n');
+                      downloadText(
+                        `# Chat with ${activeTarget.label}\n\n${lines}`,
+                        `${activeTarget.targetId}-chat.md`,
+                        'text/markdown'
+                      );
+                      setShowExportMenu(false);
+                    }}
+                    className="block w-full px-3 py-2 text-left text-xs hover:bg-muted"
+                  >
+                    Conversation (.md)
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (!activeTarget) return;
+                      downloadText(
+                        JSON.stringify({ target: activeTarget.targetId, label: activeTarget.label, messages }, null, 2),
+                        `${activeTarget.targetId}-chat.json`,
+                        'application/json'
+                      );
+                      setShowExportMenu(false);
+                    }}
+                    className="block w-full px-3 py-2 text-left text-xs hover:bg-muted"
+                  >
+                    Conversation (.json)
+                  </button>
+                  {profile ? (
+                    <button
+                      onClick={() => {
+                        downloadText(exportProfileJSON(profile), 'psyche-profile.json', 'application/json');
+                        setShowExportMenu(false);
+                      }}
+                      className="block w-full border-t border-border px-3 py-2 text-left text-xs hover:bg-muted"
+                    >
+                      Your profile (.json)
+                    </button>
+                  ) : null}
+                  {profile && activeTarget ? (
+                    <button
+                      onClick={() => {
+                        downloadText(
+                          exportAgentBundleJSON(profile, activeTarget.persona),
+                          `${activeTarget.targetId}-agent-bundle.json`,
+                          'application/json'
+                        );
+                        setShowExportMenu(false);
+                      }}
+                      className="block w-full border-t border-border px-3 py-2 text-left text-xs hover:bg-muted"
+                    >
+                      Agent bundle (.json)
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
             <button
               onClick={() => setShowSettings((s) => !s)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
@@ -675,12 +961,79 @@ export default function ChatExperience() {
             )}
           </div>
 
-          <p className="mt-2 text-center text-[10px] text-muted-foreground/50">
-            {PROVIDER_LABELS[provider]} · {model}
-            {credentialMode === 'user' ? ' · your key' : ''}
+          <p className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[10px] text-muted-foreground/60">
+            <span>{PROVIDER_LABELS[provider]} · {model}{credentialMode === 'user' ? ' · your key' : ''}</span>
+            <span className="text-muted-foreground/30">·</span>
+            <button
+              onClick={() => setShowSettings((s) => !s)}
+              className="rounded-full px-1.5 py-0.5 text-[10px] capitalize text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              {responseStyle}
+            </button>
+            {debateMode ? (
+              <>
+                <span className="text-muted-foreground/30">·</span>
+                <button
+                  onClick={() => setDebateMode(false)}
+                  className="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-foreground hover:bg-accent/25"
+                >
+                  debate on
+                </button>
+              </>
+            ) : null}
           </p>
         </div>
       </div>
+
+      {showPromptModal && activeTarget ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={() => setShowPromptModal(false)}
+        >
+          <div
+            className="flex max-h-[80vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-border px-4 py-3">
+              <div>
+                <h3 className="text-sm font-semibold">System prompt</h3>
+                <p className="text-xs text-muted-foreground">{activeTarget.label}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => {
+                    navigator.clipboard?.writeText(activeTarget.persona.systemPrompt).catch(() => {});
+                  }}
+                  className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs hover:bg-muted"
+                >
+                  Copy
+                </button>
+                <button
+                  onClick={() =>
+                    downloadText(
+                      activeTarget.persona.systemPrompt,
+                      `${activeTarget.targetId}-system-prompt.md`,
+                      'text/markdown'
+                    )
+                  }
+                  className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs hover:bg-muted"
+                >
+                  Download
+                </button>
+                <button
+                  onClick={() => setShowPromptModal(false)}
+                  className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <pre className="flex-1 overflow-auto whitespace-pre-wrap px-4 py-3 font-mono text-[11px] leading-5 text-foreground">
+              {activeTarget.persona.systemPrompt}
+            </pre>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -94,6 +94,37 @@ GOOGLE_API_KEY=AIza...
 
 Only set the keys you intend to use.
 
+## Local Models (LM Studio and other OpenAI-compatible servers)
+
+PsycheAgent ships with a **Local / Custom** provider so you can chat against a
+model running on your own machine — no third-party key required.
+
+### LM Studio
+
+1. Install [LM Studio](https://lmstudio.ai) and download a chat-tuned model
+   (any GGUF model that fits in RAM will do — Llama 3.x, Qwen 2.5, Mistral,
+   etc.).
+2. In LM Studio, open the **Local Server** tab and click **Start Server**.
+   The default endpoint is `http://localhost:1234/v1`.
+3. In PsycheAgent, open Chat → Setup, choose **Local / Custom** as the
+   provider, paste `http://localhost:1234/v1` into the base URL field, and
+   click **Test connection**. The model dropdown will autocomplete from
+   `/models`.
+4. The API key field is optional for LM Studio. Leave it blank or use any
+   placeholder string — the local server does not authenticate by default.
+
+### Other OpenAI-compatible servers
+
+The same flow works for Ollama (`http://localhost:11434/v1`), vLLM, llama.cpp's
+server, LiteLLM, and most other servers that implement the OpenAI chat
+completions API. The server-side allowlist permits `localhost`, `127.0.0.1`,
+private RFC-1918 ranges, and any hosts you whitelist via the optional
+`ALLOWED_LLM_HOSTS` environment variable (comma-separated).
+
+> Security note: requests to custom base URLs go through the same SSRF-hardened
+> proxy as the cloud providers. Public hosts are rejected unless explicitly
+> allowlisted via `ALLOWED_LLM_HOSTS`.
+
 ## Local Storage
 
 PsycheAgent is local-first in its current form. It stores these items in browser localStorage:

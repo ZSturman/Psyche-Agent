@@ -30,8 +30,8 @@ function setItem<T>(key: string, value: T): void {
 function normalizeLLMConfig(config: unknown): LLMConfig | null {
   if (!config || typeof config !== 'object') return null;
 
-  const candidate = config as Partial<LLMConfig> & { apiKey?: unknown };
-  const validProviders = ['openai', 'anthropic', 'groq', 'mistral', 'google'];
+  const candidate = config as Partial<LLMConfig> & { apiKey?: unknown; baseURL?: unknown };
+  const validProviders = ['openai', 'anthropic', 'groq', 'mistral', 'google', 'customOpenAI'];
   if (typeof candidate.provider !== 'string' || !validProviders.includes(candidate.provider)) {
     return null;
   }
@@ -44,11 +44,34 @@ function normalizeLLMConfig(config: unknown): LLMConfig | null {
     ? candidate.apiKey.trim()
     : undefined;
 
+  const baseURL = typeof candidate.baseURL === 'string' && candidate.baseURL.trim()
+    ? candidate.baseURL.trim()
+    : undefined;
+
+  const credentialMode: 'app' | 'user' =
+    candidate.credentialMode === 'app'
+      ? 'app'
+      : apiKey || candidate.provider === 'customOpenAI'
+        ? 'user'
+        : 'app';
+
+  const validStyles = ['concise', 'balanced', 'verbose'] as const;
+  const rawStyle = (candidate as { responseStyle?: unknown }).responseStyle;
+  const responseStyle = typeof rawStyle === 'string' && (validStyles as readonly string[]).includes(rawStyle)
+    ? (rawStyle as LLMConfig['responseStyle'])
+    : 'concise';
+
+  const rawDebate = (candidate as { debateMode?: unknown }).debateMode;
+  const debateMode = typeof rawDebate === 'boolean' ? rawDebate : false;
+
   return {
     provider: candidate.provider,
     model: candidate.model,
-    credentialMode: candidate.credentialMode === 'app' ? 'app' : apiKey ? 'user' : 'app',
+    credentialMode,
     apiKey,
+    baseURL,
+    responseStyle,
+    debateMode,
   };
 }
 
@@ -108,6 +131,7 @@ export function saveLLMConfig(config: LLMConfig): void {
   setItem(STORAGE_KEYS.LLM_CONFIG, {
     ...config,
     apiKey: config.apiKey?.trim() || undefined,
+    baseURL: config.baseURL?.trim() || undefined,
   });
 }
 
