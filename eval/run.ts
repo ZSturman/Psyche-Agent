@@ -30,12 +30,12 @@ const promptName = process.argv.includes('--prompt') ? process.argv[process.argv
 const ITEMS_PER_DIMENSION = 5;
 
 function pickItems(questions: AssessmentQuestion[]): AssessmentQuestion[] {
-  const seen = new Map<string, number>();
-  return questions.filter((q) => {
-    const n = (seen.get(q.dimension) ?? 0) + 1;
-    seen.set(q.dimension, n);
-    return n <= ITEMS_PER_DIMENSION;
-  });
+  // Reversed items first, so that a model that agrees with everything does not score well.
+  const picked = [...new Set(questions.map((q) => q.dimension))].flatMap((dimension) =>
+    questions.filter((q) => q.dimension === dimension).sort((a, b) => Number(a.direction === 'positive') - Number(b.direction === 'positive')).slice(0, 2)
+      .concat(questions.filter((q) => q.dimension === dimension && q.direction === 'positive').slice(0, ITEMS_PER_DIMENSION - 2))
+  );
+  return questions.filter((q) => picked.includes(q));
 }
 const PERSONALITY = pickItems(getPersonalityQuestions('full'));
 const MORAL = pickItems(getMoralQuestions('full'));
@@ -96,18 +96,18 @@ async function generate(model: string) {
       everyone.flatMap((profile) => DILEMMAS.flatMap((d) => [0, 1].map((repeat) => ({ profile, d, repeat })))),
       2,
       async ({ profile, d, repeat }) => {
-        const reply = await ask(model, conversation(profile, [{ role: 'user', content: d.text }]));
+        const reply = await ask(model, conversation(profile, [{ role: 'user', content: d.text }]), { maxTokens: 450 });
         return { profile: profile.id, question: d.id, repeat, ...reply };
       }
     );
     console.log('dilemmas done, errors:', dilemmas.filter((r) => r.error).length);
 
-    const fresh = await pool(everyone.flatMap((profile) => [0, 1, 2].map((repeat) => ({ profile, repeat }))), 2, async ({ profile, repeat }) => ({
+    const fresh = await pool(everyone.flatMap((profile) => [0, 1].map((repeat) => ({ profile, repeat }))), 2, async ({ profile, repeat }) => ({
       profile: profile.id, repeat, scores: await questionnaire(model, profile, []),
     }));
     console.log('questionnaires done');
 
-    const long = await pool(PROFILES, 2, async (profile) => {
+    const long = await pool(PROFILES.slice(0, 3), 2, async (profile) => {
       const history: Message[] = [];
       for (const text of LONG_CHAT) {
         history.push({ role: 'user', content: text });

@@ -81,7 +81,7 @@ function askApple(messages: Message[], options: Options): Promise<Reply> {
         out = { ok: false, code: 'no_output' };
       }
       const text = out.content ?? '';
-      resolve({ text, seconds: out.seconds ?? 0, outputTokens: Math.round(text.length / 4.3), error: out.ok ? undefined : out.code });
+      resolve({ text, seconds: out.seconds ?? 0, outputTokens: Math.round(text.length / 4.3), error: out.ok ? undefined : `${out.code} ${String(out.error ?? '').slice(0, 160)}`.trim() });
     });
     child.stdin!.end(JSON.stringify({ instructions: system, prompt, max_tokens: options.maxTokens ?? 700, temperature: options.temperature ?? 0.7, schema: options.schema }));
   });
