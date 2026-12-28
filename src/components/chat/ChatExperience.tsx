@@ -99,6 +99,7 @@ export default function ChatExperience() {
   const [discoveredModels, setDiscoveredModels] = useState<LocalModel[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const wasTyping = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const byokTrackedRef = useRef(false);
   /** Local model names cannot be guessed, so remember the last one when switching away. */
@@ -166,6 +167,13 @@ export default function ChatExperience() {
       });
     return () => { cancelled = true; };
   }, [savedConfig]);
+
+  // The first message swaps in another message box, so carry the cursor over to it.
+  const hasStarted = messages.length > 0;
+  useEffect(() => {
+    if (hasStarted && wasTyping.current) textareaRef.current?.focus();
+    wasTyping.current = false;
+  }, [hasStarted]);
 
   useEffect(() => { saveActiveChatTarget(activeTargetId); }, [activeTargetId]);
 
@@ -259,6 +267,7 @@ export default function ChatExperience() {
       return;
     }
 
+    wasTyping.current = document.activeElement === textareaRef.current;
     const userMessage: ChatMessage = {
       id: generateId(),
       role: 'user',
@@ -401,7 +410,10 @@ export default function ChatExperience() {
     <ChatErrorNotice
       problem={error}
       canRetry={messages.at(-1)?.role === 'user'}
-      onRetry={() => void requestReply(messages)}
+      onRetry={() => {
+        setShowSettings(false);
+        void requestReply(messages);
+      }}
       onUseModel={handleUseModel}
       onOpenSetup={() => setShowSettings(true)}
       onDismiss={() => setError(null)}
@@ -840,7 +852,7 @@ export default function ChatExperience() {
               {activeTarget?.summaryTag}
             </span>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {messages.length > 0 && (
               <button
                 onClick={handleClear}
@@ -944,14 +956,16 @@ export default function ChatExperience() {
               <Settings className="h-3.5 w-3.5" />
               Chat Setup
               {showSettings
-                ? <ChevronUp className="h-3 w-3 text-muted-foreground" />
-                : <ChevronDown className="h-3 w-3 text-muted-foreground" />
+                ? <ChevronUp className="hidden h-3 w-3 text-muted-foreground sm:block" />
+                : <ChevronDown className="hidden h-3 w-3 text-muted-foreground sm:block" />
               }
             </button>
           </div>
         </div>
 
-        {settingsPanel ? <div className="max-h-[70vh] overflow-y-auto">{settingsPanel}</div> : null}
+        {/* The open panel would cover the notice in the input bar, so it moves up here. */}
+        {settingsPanel && errorNotice ? <div className="mx-auto max-w-3xl px-4 pb-3 sm:px-6">{errorNotice}</div> : null}
+        {settingsPanel ? <div className="max-h-[min(70vh,calc(100dvh-18rem))] overflow-y-auto">{settingsPanel}</div> : null}
       </div>
 
       {/* ── Scrollable main area ─────────────────────────────────────────── */}
@@ -1046,8 +1060,8 @@ export default function ChatExperience() {
 
       {/* ── Sticky input bar ────────────────────────────────────────────── */}
       <div className="sticky bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur-sm">
-        {errorNotice || modelNotice ? (
-          <div className="mx-auto max-w-3xl space-y-2 px-4 pt-3 sm:px-6">{errorNotice}{modelNotice}</div>
+        {(errorNotice && !settingsPanel) || modelNotice ? (
+          <div className="mx-auto max-w-3xl space-y-2 px-4 pt-3 sm:px-6">{settingsPanel ? null : errorNotice}{modelNotice}</div>
         ) : null}
 
         <div className="mx-auto max-w-3xl px-4 py-3 sm:px-6">
@@ -1075,8 +1089,7 @@ export default function ChatExperience() {
               aria-label={`Message ${activeTarget?.label ?? 'this persona'}`}
               maxLength={MAX_MESSAGE_CHARS}
               rows={1}
-              disabled={isStreaming && !streamingContent}
-              className="min-h-12 flex-1 resize-none rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none disabled:opacity-50"
+              className="min-h-12 flex-1 resize-none rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none"
               style={{ maxHeight: '160px' }}
               onInput={(e) => {
                 const el = e.target as HTMLTextAreaElement;

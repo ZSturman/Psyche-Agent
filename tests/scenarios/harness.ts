@@ -42,8 +42,14 @@ export async function say(page: Page, text: string): Promise<string> {
   await expect(page.getByRole('log')).toHaveAttribute('aria-busy', 'false', { timeout: 200_000 });
   await expect(send(page)).toBeVisible();
   waits.push((Date.now() - started) / 1000);
-  if (await alertBox(page).count()) throw new Error(`the app showed: ${await alertBox(page).first().innerText()}`);
-  const last = (await transcript(page)).at(-1);
+  // The support box is also an alert, and it is meant to appear.
+  const problem = alertBox(page).and(page.locator(':not(#crisis-notice)'));
+  if (await problem.count()) throw new Error(`the app showed: ${await problem.first().innerText()}`);
+  // Found by its text, because another tab may have changed which persona is active.
+  const last = await page.evaluate((sent) => {
+    const sessions = Object.values(JSON.parse(localStorage.getItem('psyche-agent-chat-sessions') || '{}')) as { role: string; content: string }[][];
+    return sessions.find((s) => s.at(-2)?.content === sent)?.at(-1);
+  }, text.trim());
   expect(last?.role).toBe('assistant');
   return last!.content;
 }

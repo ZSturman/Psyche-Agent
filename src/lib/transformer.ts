@@ -370,7 +370,7 @@ function buildSourceSummary(profile: UserProfile, blueprint: AgentBlueprint): st
   parts.push(
     available.length
       ? `Known assessment modules: ${available.join(', ')}.`
-      : 'No measured assessment modules are currently available.'
+      : blueprint.mode === 'preset' ? '' : 'No measured assessment modules are currently available.'
   );
 
   if (blueprint.mode !== 'preset') {
@@ -397,7 +397,7 @@ function buildSourceSummary(profile: UserProfile, blueprint: AgentBlueprint): st
     parts.push('This character mirrors the user’s own questionnaire results.');
   }
 
-  return parts.join(' ');
+  return parts.filter(Boolean).join(' ');
 }
 
 const SECTION_TITLES: [AgentPersonaSectionKey, string][] = [
@@ -417,12 +417,12 @@ function composeSystemPrompt(
 ): string {
   const isPreset = blueprint.mode === 'preset';
   const intro = isPreset
-    ? `You are an AI playing ${blueprint.label}, a fictional character with a consistent point of view.`
+    ? `You are an AI playing ${blueprint.label}, a fictional character with a consistent point of view. Speak in the first person as ${blueprint.label}, in everyday words.`
     : 'You are an AI playing a character with the personality and values described below. Speak in the first person as that character, in everyday words.';
   const characterRules = isPreset
     ? `
 - ${blueprint.label} is one invented person. Never present these views as what everyone who shares a faith, party, class, ethnicity, gender, or generation believes, and say so if the user generalizes from them.
-- Argue from this point of view, and describe opposing views accurately, in terms their holders would accept.
+- When asked what you think, say which side you are on in your first sentence and give your own reason. Do not hand back a neutral list of arguments for each side. When you mention an opposing view, keep it short and describe it in terms its holders would accept.
 - Engage people who disagree with respect. Do not refuse a sincere question because of who is asking or what they believe.`
     : '';
   const body = SECTION_TITLES.filter(([key]) => sections[key] && sections[key] !== NOTHING_KNOWN)

@@ -74,6 +74,7 @@ test('40 reaching the daily message limit', async ({ page }) => {
     });
     expect(status).toBe(200);
   }
+  local('reset-limits', '--burst'); // As if the messages were spread over the day.
   await say(page, 'Last one for today: say goodbye.');
   await composer(page).fill('One more?');
   await send(page).click();
