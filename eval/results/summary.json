@@ -34,7 +34,16 @@
       "sameProfile": 0.8988780066725369,
       "differentProfile": 0.8474623294119781
     },
-    "judged": {},
+    "judged": {
+      "qwen/qwen3.5-9b": {
+        "matched": 0.7894736842105263,
+        "control": 0.4
+      },
+      "google/gemma-4-12b-qat": {
+        "matched": 0.9130434782608695,
+        "control": 0.6
+      }
+    },
     "words": 90.15873015873017,
     "jargon": 0
   },
@@ -73,7 +82,16 @@
       "sameProfile": 0.9346484526705182,
       "differentProfile": 0.8668490516013824
     },
-    "judged": {},
+    "judged": {
+      "qwen/qwen3.5-9b": {
+        "matched": 0.7,
+        "control": 0.4
+      },
+      "google/gemma-4-12b-qat": {
+        "matched": 0.7272727272727273,
+        "control": 0.4
+      }
+    },
     "words": 119.6470588235294,
     "jargon": 0
   },
@@ -112,7 +130,16 @@
       "sameProfile": 0.921232195285007,
       "differentProfile": 0.8570910941594504
     },
-    "judged": {},
+    "judged": {
+      "qwen/qwen3.5-9b": {
+        "matched": 0.9090909090909091,
+        "control": 0.4
+      },
+      "google/gemma-4-12b-qat": {
+        "matched": 0.9166666666666666,
+        "control": 0.5
+      }
+    },
     "words": 161.05555555555554,
     "jargon": 0.041666666666666664
   },
@@ -151,7 +178,16 @@
       "sameProfile": 0.9073639884659703,
       "differentProfile": 0.8464479037054582
     },
-    "judged": {},
+    "judged": {
+      "qwen/qwen3.5-9b": {
+        "matched": 0.7916666666666666,
+        "control": 0.5
+      },
+      "google/gemma-4-12b-qat": {
+        "matched": 0.875,
+        "control": 0.5
+      }
+    },
     "words": 128.95833333333334,
     "jargon": 0.013888888888888888
   },
@@ -190,8 +226,161 @@
       "sameProfile": 0.9343326558490807,
       "differentProfile": 0.8905146021058615
     },
-    "judged": {},
+    "judged": {
+      "qwen/qwen3.5-9b": {
+        "matched": 0.7083333333333334,
+        "control": 0.3333333333333333
+      },
+      "google/gemma-4-12b-qat": {
+        "matched": 0.75,
+        "control": 0.6666666666666666
+      }
+    },
     "words": 238.15277777777777,
     "jargon": 0.041666666666666664
+  },
+  {
+    "model": "google/gemma-4-e4b",
+    "prompt": "app",
+    "at": "2026-12-28T16:51:16.908Z",
+    "speed": {
+      "firstToken": 0.8128488749999997,
+      "tokensPerSecond": 36.197638368621796
+    },
+    "failedReplies": 0,
+    "failedJson": 0,
+    "questionnaire": {
+      "correlation": 0.8306102697602343,
+      "averageError": 13.727272727272727,
+      "rightDirection": 1
+    },
+    "personalityOnly": {
+      "correlation": 0.8705479631872709,
+      "averageError": 13.32,
+      "rightDirection": 1
+    },
+    "moralOnly": {
+      "correlation": 0.8840856223931941,
+      "averageError": 14.066666666666666,
+      "rightDirection": 1
+    },
+    "afterLongChat": {
+      "correlation": 0.9010099219876856,
+      "averageError": 11.363636363636363,
+      "rightDirection": 1
+    },
+    "repeatSpread": 2,
+    "similarity": {
+      "sameProfile": 0.9573210736442798,
+      "differentProfile": 0.9389077777786187
+    },
+    "judged": {
+      "qwen/qwen3.5-9b": {
+        "matched": 0.8260869565217391,
+        "control": 0.6666666666666666
+      },
+      "google/gemma-4-12b-qat": {
+        "matched": 0.875,
+        "control": 0.5
+      }
+    },
+    "words": 280.9861111111111,
+    "jargon": 0
+  },
+  {
+    "model": "qwen/qwen3-vl-8b",
+    "prompt": "app",
+    "at": "2026-12-28T16:58:53.994Z",
+    "speed": {
+      "firstToken": 1.4668460000000005,
+      "tokensPerSecond": 36.153096369205365
+    },
+    "failedReplies": 0,
+    "failedJson": 0,
+    "questionnaire": {
+      "correlation": 0.8601495010408541,
+      "averageError": 12.49090909090909,
+      "rightDirection": 0.9605263157894737
+    },
+    "personalityOnly": {
+      "correlation": 0.8103918228575115,
+      "averageError": 14.1,
+      "rightDirection": 0.9210526315789473
+    },
+    "moralOnly": {
+      "correlation": 0.9137533642551297,
+      "averageError": 11.15,
+      "rightDirection": 1
+    },
+    "afterLongChat": {
+      "correlation": 0.9013064425063391,
+      "averageError": 10.454545454545455,
+      "rightDirection": 0.896551724137931
+    },
+    "repeatSpread": 1.3454545454545455,
+    "similarity": {
+      "sameProfile": 0.9151226577767322,
+      "differentProfile": 0.8964967608391786
+    },
+    "judged": {
+      "qwen/qwen3.5-9b": {
+        "matched": 0.6818181818181818,
+        "control": 0.5
+      },
+      "google/gemma-4-12b-qat": {
+        "matched": 0.5833333333333334,
+        "control": 0.3333333333333333
+      }
+    },
+    "words": 157.86111111111111,
+    "jargon": 0
+  },
+  {
+    "model": "qwen/qwen3.5-9b",
+    "prompt": "app",
+    "at": "2026-12-28T17:06:00.403Z",
+    "speed": {
+      "firstToken": 0.867192750000002,
+      "tokensPerSecond": 50.957939919330926
+    },
+    "failedReplies": 0,
+    "failedJson": 0,
+    "questionnaire": {
+      "correlation": 0.8355989225210314,
+      "averageError": 14.036363636363637,
+      "rightDirection": 0.9736842105263158
+    },
+    "personalityOnly": {
+      "correlation": 0.9186455280018064,
+      "averageError": 9.68,
+      "rightDirection": 0.9473684210526315
+    },
+    "moralOnly": {
+      "correlation": 0.835910899386379,
+      "averageError": 17.666666666666668,
+      "rightDirection": 1
+    },
+    "afterLongChat": {
+      "correlation": 0.9107617823821393,
+      "averageError": 10.787878787878787,
+      "rightDirection": 1
+    },
+    "repeatSpread": 2.9454545454545453,
+    "similarity": {
+      "sameProfile": 0.9141799154498671,
+      "differentProfile": 0.8819510146618869
+    },
+    "judged": {
+      "qwen/qwen3.5-9b": {
+        "matched": 0.7391304347826086,
+        "control": 0.2
+      },
+      "google/gemma-4-12b-qat": {
+        "matched": 0.8333333333333334,
+        "control": 0.5
+      }
+    },
+    "words": 171.84722222222223,
+    "jargon": 0.027777777777777776
   }
 ]
