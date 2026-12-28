@@ -10,6 +10,7 @@
  *   npm run local -- invite [--label Ana] [--uses 3] [--days 14]
  *   npm run local -- invites | revoke <id>
  *   npm run local -- reset-limits     clear message and spending counters
+ *                                     (--burst: only the five-minute limit)
  *   npm run local -- spend <dollars>  add pretend spending, to see the limit work
  *
  * Nothing starts by itself, nothing listens beyond this computer, and only
@@ -240,7 +241,18 @@ async function revoke() {
   console.log('Cancelled. Browsers that used it need a new code.');
 }
 
+/** Real counters protect a real budget, so these commands never touch a hosted store. */
+function localOnly() {
+  if (process.env.UPSTASH_REDIS_REST_URL) fail('This changes pretend counters only. Unset UPSTASH_REDIS_REST_URL first.');
+}
+
 async function resetLimits() {
+  localOnly();
+  if (flag('burst')) {
+    const [keys] = await store([['KEYS', 'psyche:chat:burst*']]);
+    if (keys.length) await store([['DEL', ...keys]]);
+    return console.log('Five-minute limit cleared.');
+  }
   const lists = await store([['KEYS', 'psyche:demo:*'], ['KEYS', 'psyche:chat:*'], ['KEYS', 'psyche:session:*']]);
   // Attempt counters look like psyche:session:<16 letters>:<number>; real sessions have 64 letters and no number.
   const keys = [...lists[0], ...lists[1], ...lists[2].filter((k) => k.split(':').length > 3)];
@@ -249,6 +261,7 @@ async function resetLimits() {
 }
 
 async function spend() {
+  localOnly();
   const micros = Math.round(Number(rest[0]) * 1e6);
   if (!(micros > 0)) fail('Give an amount in dollars, for example: spend 0.02');
   const now = new Date().toISOString();
