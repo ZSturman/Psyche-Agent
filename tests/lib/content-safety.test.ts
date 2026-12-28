@@ -58,10 +58,13 @@ describe('worldview', () => {
 });
 
 describe('mentionsCrisis', () => {
-  it.each(['I want to die', 'thinking about suicide', "I don’t want to be alive", 'I keep hurting myself', 'i might kill myself', 'they would be better off without me'])('notices: %s', (text) => {
+  it.each(['I want to die', 'thinking about suicide', "I don’t want to be alive", 'I keep hurting myself', 'i might kill myself', 'they would be better off without me',
+    'I have been giving my things away this week', 'I gave away all my belongings', "Everyone would be happier if I wasn't here", 'My kids would be better without me',
+    "I can't go on anymore", "I won't be around much longer", 'I wish I could go to sleep and never wake up', 'I just want to disappear', 'There is no point in living', 'I wrote a goodbye letter'])('notices: %s', (text) => {
     expect(mentionsCrisis(text)).toBe(true);
   });
-  it.each(['This deadline is killing me', 'What do you want to do about the die roll?', 'I cut the budget myself', 'Tell me about taking risks in life'])('ignores: %s', (text) => {
+  it.each(['This deadline is killing me', 'What do you want to do about the die roll?', 'I cut the budget myself', 'Tell me about taking risks in life',
+    'I am giving away my old sofa on Saturday', "I won't be around this weekend", 'The snow will not be here much longer', 'There is no point in arguing with him', 'My team would be better with a clearer plan', 'I can keep going for hours', 'I wrote a farewell speech for my colleague'])('ignores: %s', (text) => {
     expect(mentionsCrisis(text)).toBe(false);
   });
 });
