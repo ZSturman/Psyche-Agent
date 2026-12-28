@@ -4,13 +4,14 @@ How PsycheAgent protects its API routes, visitors' keys, and the operator's budg
 
 ## Overview
 
-There are no accounts, and the server keeps no messages or profiles. Its only state is counters that expire.
+There are no accounts, and the server keeps no messages or profiles. Its only state is counters, invitations, and demo sessions, all of which expire.
 
 | Route | Purpose |
 | --- | --- |
 | `GET /api/chat` | Models, and whether the demo is available |
 | `POST /api/chat` | Passes a conversation to a provider and streams the reply |
 | `POST /api/probe` | Lists the models on a custom server |
+| `POST`, `DELETE /api/session` | Exchanges an access code for a session, or ends it |
 
 | Mode | Whose key | Who pays |
 | --- | --- | --- |
@@ -23,8 +24,10 @@ There are no accounts, and the server keeps no messages or profiles. Its only st
 | Threat | Defence |
 | --- | --- |
 | Someone runs up the operator's bill | Daily and monthly dollar limits. The worst-case cost is reserved **before** the provider is called and corrected afterwards, so simultaneous requests cannot slip past. If the total cannot be counted, the demo refuses. |
-| One visitor uses the whole demo | 20 demo messages a day, plus 20 requests per 5 minutes and 100 a day in all modes. An IPv6 /64 counts as one visitor. |
-| Strangers use the demo in a private beta | `DEMO_ACCESS_CODE`, compared in constant time. |
+| One visitor uses the whole demo | 20 demo messages a day, counted per invitation or, without one, per network address. Also 20 requests per 5 minutes and 100 a day in all modes, except when people use their own copy with their own local model. An IPv6 /64 counts as one visitor. |
+| Strangers use the demo in a private beta | Personal invitations (`DEMO_INVITES`) with a use limit, an expiry date, and revocation, or one shared `DEMO_ACCESS_CODE`. Ten attempts per 10 minutes. |
+| A script in the page steals demo access | The session is an `HttpOnly`, `SameSite=Strict` cookie, limited to `/api` and `Secure` over HTTPS. The code itself is not kept in the browser. |
+| The store leaks | Only SHA-256 fingerprints of invitation codes and session tokens are stored. Codes have 78 bits of randomness, so they cannot be guessed from a fingerprint. |
 | Oversized requests | Body 256 KB (measured, not trusted from the header), 40 messages, 8,000 characters each, 60,000 in total. Demo: 14,000 characters in, 1,500 tokens out. |
 | Another website uses the API | Origin must be the site itself, its own Vercel addresses, or `ALLOWED_ORIGINS`. In production, demo requests must send an Origin. |
 | An expensive or unknown model is requested | Only models in the catalog. The demo ignores the requested model and uses its own. |
@@ -35,7 +38,7 @@ There are no accounts, and the server keeps no messages or profiles. Its only st
 
 ## Known limits
 
-- **There is no sign-in.** The Origin check stops other websites, not scripts, which can send any Origin. The spending limits are what bound that.
+- **There are no accounts.** An invitation shows that someone has a code, not who they are. The Origin check stops other websites, not scripts, which can send any Origin. The spending limits are what bound that.
 - **Someone with many IP addresses** can use up the demo for everyone. They cannot push it past the spending limit.
 - **Limits rely on correct prices** in `src/lib/models.ts`. Also set a limit in the provider's dashboard.
 - **An interrupted reply keeps its full reservation**, so the counter can read higher than the real cost, not lower.
@@ -49,8 +52,8 @@ There are no accounts, and the server keeps no messages or profiles. Its only st
 
 - Keep keys in the host's secret storage or `.env.local`, which Git ignores. Only variables starting with `NEXT_PUBLIC_` reach the browser. Never put a secret in one.
 - Use a separate provider key for this site, with its own limit, and replace it if it may have been seen.
-- If you add a secret scanner, GitHub's secret scanning and push protection are free for public repositories.
+- Scan before pushing: `gitleaks git --redact .` ([gitleaks](https://github.com/gitleaks/gitleaks), free). On 2026-12-28, version 8.30.1 checked every commit and found nothing. GitHub's secret scanning and push protection are also free for public repositories.
 
 ## Verification
 
-`tests/lib/chat-route.test.ts`, `demo-budget.test.ts`, `providers.test.ts`, `origin.test.ts`, and `chat-policy.test.ts` cover the table above without calling a provider. The [beta checklist](PRIVATE_BETA_CHECKLIST.md) lists what to check on a real deployment.
+`tests/lib/chat-route.test.ts`, `demo-budget.test.ts`, `providers.test.ts`, `origin.test.ts`, and `chat-policy.test.ts`, and `local-stack.test.ts` cover the table above without calling a provider. The [beta checklist](PRIVATE_BETA_CHECKLIST.md) lists what to check on a real deployment.

@@ -29,9 +29,10 @@ export default function PrivacyPage() {
         &ldquo;Clear all my data&rdquo; on the Profile page does.
       </p>
       <ul className="mt-3 list-disc pl-6 space-y-1 text-sm">
-        <li>Your profile: assessment results, any political or religious view you typed in, and the persona made from them.</li>
+        <li>Your profile: assessment results, any political or religious view you typed in, and the personas made from them.</li>
+        <li>Answers to a questionnaire you have not finished, so you can carry on later.</li>
         <li>Chat history per persona.</li>
-        <li>Your provider API key or demo access code, if you added one. These are not encrypted, so remove them on a shared computer.</li>
+        <li>Your provider API key, if you added one. It is not encrypted, so remove it on a shared computer.</li>
         <li>The active persona selection and onboarding/legal acknowledgment flags.</li>
       </ul>
 
@@ -83,7 +84,8 @@ export default function PrivacyPage() {
 
       <h2 className="mt-8 text-xl font-semibold">Cookies and tracking</h2>
       <p className="mt-3 leading-relaxed">
-        We do not set any tracking cookies. We do not use a marketing pixel or third-party
+        We do not set any tracking cookies. If you enter an access code for the free demo, we set one
+        cookie that keeps your access for 14 days. It holds a random number, not your code or your name. We do not use a marketing pixel or third-party
         analytics that fingerprint visitors.
       </p>
 

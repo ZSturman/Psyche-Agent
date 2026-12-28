@@ -23,6 +23,9 @@ The package scripts are:
 | `npm run typecheck` | Run TypeScript. |
 | `npm test` | Run unit tests. |
 | `npm run test:e2e` | Run browser tests against the build. |
+| `npm run local -- <command>` | Run the app and local stand-ins for paid services. See [Local environment](LOCAL_ENVIRONMENT.md). |
+| `npm run scenarios` | Act as invented visitors with a real local model. See the [test report](TEST_REPORT.md). |
+| `npm run eval -- <command>` | Measure how well models follow a persona. See [Evaluation](EVALUATION.md). |
 
 ## Application Flow
 
@@ -50,6 +53,7 @@ The important separation is between profile data and target persona behavior. A 
 | `/chat` | `src/app/chat/page.tsx` | Legacy chat route wrapper. |
 | `/api/chat` | `src/app/api/chat/route.ts` | Runtime config and streaming provider proxy. |
 | `/api/probe` | `src/app/api/probe/route.ts` | Lists models on a custom server. |
+| `/api/session` | `src/app/api/session/route.ts` | Exchanges an access code for a demo session. |
 | `/support` | `src/app/support/page.tsx` | Crisis services. |
 | `/assess` | `src/app/assess/page.tsx` | Assessment module browser. |
 | `/assess/personality` | `src/app/assess/personality/page.tsx` | In-app 16-type questionnaire. |
@@ -101,12 +105,14 @@ Persistence is browser-local in `src/lib/storage.ts`.
 | Key type | Contents |
 | --- | --- |
 | Profile | Current profile plus a small history of recent profiles. |
-| Persona | Last generated persona for the active profile. |
+| Persona | Settings and hand-edited sections for the active profile. The rest is rebuilt from the profile each time. |
+| Saved personas | Up to 12 named copies that do not follow the profile. |
+| Assessment drafts | Answers to unfinished questionnaires. |
 | LLM config | Provider, model, credential mode, and optionally a visitor-supplied key. |
 | Chat sessions | Messages grouped by active chat target. |
 | Active chat target | Last selected premade or profile-based persona. |
 
-There is no backend database in the current project.
+There is no backend database. A hosted demo uses Redis for counters, invitations, and sessions; `scripts/local/services.mjs` stands in for it locally.
 
 ## Chat Runtime
 
@@ -117,6 +123,8 @@ There is no backend database in the current project.
 | Provider request and stream formats | `src/lib/server/providers.ts` |
 | Demo spending limits | `src/lib/server/demo-budget.ts` |
 | Rate limits | `src/lib/server/rate-limit.ts` |
+| Invitations and sessions | `src/lib/server/invites.ts` |
+| Local servers: finding models, choosing one, fitting the conversation | `src/lib/local-models.ts` |
 | Origin check | `src/lib/server/origin.ts` |
 | Request validation, custom-server rules | `src/lib/server/chat-policy.ts` |
 | Safety rules, reply length, debate mode | `src/lib/behavior.ts` |
@@ -124,7 +132,17 @@ There is no backend database in the current project.
 
 Every provider's stream is converted to one format: `{choices:[{delta:{content}}]}` events, then an optional `{truncated:true}` or `{error:{code,message}}`, then `[DONE]`. Failures before the stream starts return `{error:{code,message,suggestedModel?}}`; `src/lib/chat-errors.ts` lists the codes.
 
-Long chats are trimmed to the newest messages that fit, in the browser, and further for the demo. To add a provider, add an adapter, its models, and its label.
+Long chats are trimmed to the newest messages that fit, in the browser, and further for the demo and for local models that hold less. Local requests turn hidden reasoning off, and are sent again without optional settings if the server rejects them. To add a provider, add an adapter, its models, and its label.
+
+## Persona prompt
+
+`src/lib/transformer.ts` turns scores into second-person, everyday sentences ("You are quiet and private"). Three rules came out of the [evaluation](EVALUATION.md):
+
+- **Say nothing about middling scores.** "Balanced" instructions dilute the ones that matter.
+- **Never use the theory's own terms.** Models recite "Sanctity / Degradation" instead of acting on it.
+- **Rank the values, and ask for a point of view.** Without that, every persona lists considerations.
+
+After changing the wording, run the evaluation and compare it with the saved baseline.
 
 ## Safety
 
@@ -153,6 +171,9 @@ src/
   data/                 In-app assessment questions
   lib/                  Profile logic, scoring, storage, LLM client, transformer
   types/                Shared profile, assessment, chat, and provider types
+eval/                   Persona evaluation: profiles, saved prompts, results
+scripts/local/          Start, stop, and local stand-ins for paid services
+tests/                  lib (unit), e2e (browser), scenarios (invented visitors)
 docs/
   modular-profile-system.md
   SETUP.md

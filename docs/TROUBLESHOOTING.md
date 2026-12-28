@@ -13,6 +13,9 @@ This page covers the issues most likely to come up while running PsycheAgent loc
 | The free demo has reached its limit | A spending or message limit was reached, or a limit variable is not a number. | Wait for the next UTC day or month, or change the limit. |
 | `… is no longer available, so you are now using …` | A saved model was retired. | Nothing, or choose another in Chat Setup. |
 | `Origin not allowed.` | The page's address is not the server's own. | Add it to `ALLOWED_ORIGINS`. |
+| `Port 4300 is used by another program` | Something else is on that port. | `LOCAL_PORT=4400 npm run local -- start` |
+| `That model is not installed on your model server` | It was deleted or renamed. | Use the button to switch to one that is installed. |
+| A local reply takes minutes | The computer is short of memory, or the model is loading. | `npm run local -- status` shows both. Close other apps, or use a smaller model. |
 | Could not reach your local server | It is not running, or does not allow requests from websites. | See [Setup](SETUP.md#which-machine-makes-the-request). |
 | `Unsupported provider requested` | The chat request uses a provider outside the supported set. | Use one of `openai`, `anthropic`, `groq`, `mistral`, `google`, or `customOpenAI`. |
 | `Model is required` | The chat request reached `/api/chat` without a model id. | Select a model in Chat Setup. |

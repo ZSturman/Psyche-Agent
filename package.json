@@ -16,7 +16,9 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "eval": "node --import ./eval/register.mjs eval/run.ts",
-    "scenarios": "playwright test -c playwright.scenarios.config.ts"
+    "scenarios": "playwright test -c playwright.scenarios.config.ts",
+    "local": "node scripts/local/cli.mjs",
+    "eval:scenarios": "node --import ./eval/register.mjs eval/judge-scenarios.ts"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",

@@ -33,7 +33,7 @@ required to run the app, and none of them collect PII.
 | `demo_denied_budget` | A spending or total message limit was reached |
 | `demo_denied_visitor_limit` | One visitor used their daily messages |
 | `demo_denied_unavailable` | Spending could not be counted. Check Redis. |
-| `demo_code_rejected` | Wrong or missing access code |
+| `demo_code_rejected` | A demo message without a valid session |
 | `rate_limit_burst`, `rate_limit_daily` | A visitor hit a rate limit |
 | `chat_upstream_status` with `model_unavailable` | A provider retired a model. Update `src/lib/models.ts`. |
 | `chat_upstream_status` with `demo_unavailable` | The provider refused the demo key |

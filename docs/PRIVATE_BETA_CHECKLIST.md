@@ -12,6 +12,8 @@ Work through this in order. Nothing here has been done yet: no hosting, database
 
 ## 2. Accounts and keys
 
+Rehearse first, for free: `npm run local -- start --demo` runs this same setup on your computer. See [Local environment](LOCAL_ENVIRONMENT.md#rehearsing-the-private-beta).
+
 - [ ] Turn on two-factor sign-in for GitHub, the host, the provider, and Upstash.
 - [ ] Create a provider key used only for this site. Do not reuse a personal key.
 - [ ] **Set a hard spending limit in the provider's own dashboard**, at or a little above the monthly demo limit. The app's limits are the first line of defence; this is the one that cannot be bypassed by a bug in the app.
@@ -32,7 +34,7 @@ Set for **Production**. [`.env.example`](../.env.example) describes each one.
 | `GROQ_API_KEY` | Key from step 2, stored as a secret |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | From Upstash (`KV_REST_API_*` also works) |
 | `IP_HASH_SALT` | From step 2 |
-| `DEMO_ACCESS_CODE` | A long random code to send to testers |
+| `DEMO_INVITES` | `true`, for a personal code per tester. Or set `DEMO_ACCESS_CODE` to one long random code for everyone |
 | `DEMO_DAILY_USD_LIMIT`, `DEMO_MONTHLY_USD_LIMIT` | Your limits |
 | `NEXT_PUBLIC_SITE_URL` | The site's address |
 | `NEXT_PUBLIC_FEEDBACK_ENDPOINT` or `NEXT_PUBLIC_FEEDBACK_EMAIL` | Your choice from step 1 |
@@ -67,7 +69,7 @@ Real providers have not been tested. These checks cost a fraction of a cent.
 ## 6. Invite testers
 
 - [ ] Start with 5 to 10 adults. Tell them it is a test, it is not therapy, what is stored where, and how to report a problem.
-- [ ] Send the access code privately.
+- [ ] Create a code for each tester and send it privately. With `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` set in your terminal, `npm run local -- invite --label Ana` adds it to the hosted store.
 - [ ] Check logs, spending, and feedback daily for the first week.
 
 ## 7. If something goes wrong
@@ -76,7 +78,7 @@ Real providers have not been tested. These checks cost a fraction of a cent.
 | --- | --- |
 | Cost is rising unexpectedly | Set `DEMO_DAILY_USD_LIMIT=0` and redeploy. If in doubt, revoke the provider key: that works at once. |
 | All chat must stop | Set `CHAT_DISABLED=1` and redeploy. |
-| Access code leaked | Change `DEMO_ACCESS_CODE`, redeploy, and send the new one. |
+| Access code leaked | `npm run local -- revoke <id>` ends it at once. For a shared code, change `DEMO_ACCESS_CODE` and redeploy. |
 | Key exposed | Revoke it at the provider first, then replace it. |
 | Redis is down | The demo closes by itself. People using their own key can carry on. |
 | Bad release | Promote the previous deployment in the host's dashboard. |

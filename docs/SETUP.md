@@ -1,6 +1,8 @@
 # Setup
 
-This guide is for running PsycheAgent locally. The short version is still:
+The quickest way to use everything, with a local model and no accounts, is `npm run local -- start`: see [Running everything on your own computer](LOCAL_ENVIRONMENT.md). This page covers the details behind it, and the settings for a hosted copy.
+
+To change the code:
 
 ```bash
 npm install
@@ -80,7 +82,7 @@ UPSTASH_REDIS_REST_URL=...
 UPSTASH_REDIS_REST_TOKEN=...
 DEMO_DAILY_USD_LIMIT=0.5
 DEMO_MONTHLY_USD_LIMIT=5
-DEMO_ACCESS_CODE=...      # optional; recommended for a private beta
+DEMO_INVITES=true         # personal codes; or DEMO_ACCESS_CODE=... for one shared code
 ```
 
 - Before each request the app reserves the most it could cost, then corrects that once the provider reports usage. Days and months follow UTC.
@@ -146,9 +148,10 @@ PsycheAgent is local-first in its current form. It stores these items in browser
 | LLM config | Provider, model, credential mode, and optionally a visitor-supplied key. |
 | Chat sessions | Conversation history by chat target. |
 | Active chat target | The last selected premade or saved persona. |
-| Demo code | Access code for the free demo, if entered. |
+| Saved personas | Copies made in the workbench. |
+| Unfinished questionnaires | Answers so far, removed when the questionnaire is finished. |
 
-**Clear all my data** on the Profile page removes all of it.
+**Clear all my data** on the Profile page removes all of it, and ends the demo session. A demo session is an HttpOnly cookie.
 
 ## Deployment
 
