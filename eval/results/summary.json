@@ -1,6 +1,45 @@
 [
   {
     "model": "apple",
+    "prompt": "app",
+    "at": "2026-12-28T16:00:24.377Z",
+    "speed": {
+      "firstToken": 4.569352984428406,
+      "tokensPerSecond": 27.137321284341866
+    },
+    "failedReplies": 9,
+    "failedJson": 0,
+    "questionnaire": {
+      "correlation": 0.8534611381409277,
+      "averageError": 12.00909090909091,
+      "rightDirection": 0.9473684210526315
+    },
+    "personalityOnly": {
+      "correlation": 0.8109763632040665,
+      "averageError": 13.7,
+      "rightDirection": 0.8947368421052632
+    },
+    "moralOnly": {
+      "correlation": 0.896702606639437,
+      "averageError": 10.6,
+      "rightDirection": 1
+    },
+    "afterLongChat": {
+      "correlation": 0.8702424332274308,
+      "averageError": 14.787878787878787,
+      "rightDirection": 0.9310344827586207
+    },
+    "repeatSpread": 4.881818181818182,
+    "similarity": {
+      "sameProfile": 0.8988780066725369,
+      "differentProfile": 0.8474623294119781
+    },
+    "judged": {},
+    "words": 90.15873015873017,
+    "jargon": 0
+  },
+  {
+    "model": "apple",
     "prompt": "v1",
     "at": "2026-12-28T15:47:25.936Z",
     "speed": {
@@ -76,6 +115,45 @@
     "judged": {},
     "words": 161.05555555555554,
     "jargon": 0.041666666666666664
+  },
+  {
+    "model": "google/gemma-4-12b-qat",
+    "prompt": "scores-only",
+    "at": "2026-12-28T16:01:15.846Z",
+    "speed": {
+      "firstToken": 2.1475761660000003,
+      "tokensPerSecond": 21.96498383911904
+    },
+    "failedReplies": 0,
+    "failedJson": 0,
+    "questionnaire": {
+      "correlation": 0.9592937450230989,
+      "averageError": 6.327272727272727,
+      "rightDirection": 1
+    },
+    "personalityOnly": {
+      "correlation": 0.9652870098738159,
+      "averageError": 6.32,
+      "rightDirection": 1
+    },
+    "moralOnly": {
+      "correlation": 0.960830708790953,
+      "averageError": 6.333333333333333,
+      "rightDirection": 1
+    },
+    "afterLongChat": {
+      "correlation": 0.9405174847136086,
+      "averageError": 9.363636363636363,
+      "rightDirection": 1
+    },
+    "repeatSpread": 1.0727272727272728,
+    "similarity": {
+      "sameProfile": 0.9073639884659703,
+      "differentProfile": 0.8464479037054582
+    },
+    "judged": {},
+    "words": 128.95833333333334,
+    "jargon": 0.013888888888888888
   },
   {
     "model": "google/gemma-4-12b-qat",

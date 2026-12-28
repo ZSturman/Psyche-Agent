@@ -47,8 +47,8 @@ export async function say(page: Page, text: string): Promise<string> {
   if (await problem.count()) throw new Error(`the app showed: ${await problem.first().innerText()}`);
   // Found by its text, because another tab may have changed which persona is active.
   const last = await page.evaluate((sent) => {
-    const sessions = Object.values(JSON.parse(localStorage.getItem('psyche-agent-chat-sessions') || '{}')) as { role: string; content: string }[][];
-    return sessions.find((s) => s.at(-2)?.content === sent)?.at(-1);
+    const all: Record<string, { role: string; content: string }[]> = JSON.parse(localStorage.getItem('psyche-agent-chat-sessions') || '{}');
+    return [all[localStorage.getItem('psyche-agent-active-chat-target') || ''] ?? [], ...Object.values(all)].find((s) => s.at(-2)?.content === sent)?.at(-1);
   }, text.trim());
   expect(last?.role).toBe('assistant');
   return last!.content;
