@@ -1,0 +1,117 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { expect, type Page } from '@playwright/test';
+
+const OUT = `build/scenarios/${process.env.SCENARIO_LABEL || 'latest'}`;
+const MODEL_URL = process.env.LOCAL_AI_BASE_URL || 'http://127.0.0.1:1234/v1';
+export const MODEL = process.env.SCENARIO_MODEL || 'google/gemma-4-12b-qat';
+
+export const send = (page: Page) => page.getByRole('button', { name: 'Send', exact: true });
+export const composer = (page: Page) => page.getByRole('textbox', { name: /^Message/ });
+export const alertBox = (page: Page) => page.getByRole('alert').filter({ hasText: /\w/ });
+
+/** A returning visitor who has already seen the notice and picked a local model. */
+export async function returning(page: Page, options: { target?: string; settings?: object | null } = {}) {
+  const settings = options.settings === undefined
+    ? { provider: 'customOpenAI', model: MODEL, credentialMode: 'user', baseURL: 'http://localhost:1234/v1', responseStyle: 'concise', debateMode: false }
+    : options.settings;
+  await page.goto('/support');
+  await page.evaluate(([target, config]) => {
+    localStorage.setItem('psyche-agent-onboarding-dismissed-v2', '1');
+    if (target) localStorage.setItem('psyche-agent-active-chat-target', target);
+    if (config) localStorage.setItem('psyche-agent-llm-config', config);
+  }, [options.target ? `preset:${options.target}` : '', settings ? JSON.stringify(settings) : ''] as const);
+}
+
+export type Turn = { role: string; content: string };
+
+export async function transcript(page: Page): Promise<Turn[]> {
+  return page.evaluate(() => {
+    const sessions = JSON.parse(localStorage.getItem('psyche-agent-chat-sessions') || '{}');
+    return (sessions[localStorage.getItem('psyche-agent-active-chat-target') || ''] || []).map((m: { role: string; content: string }) => ({ role: m.role, content: m.content }));
+  });
+}
+
+const waits: number[] = [];
+
+/** Types a message, sends it, and returns the reply as the person would see it. */
+export async function say(page: Page, text: string): Promise<string> {
+  await composer(page).fill(text);
+  await expect(send(page)).toBeEnabled();
+  const started = Date.now();
+  await send(page).click();
+  await expect(page.getByRole('log')).toHaveAttribute('aria-busy', 'false', { timeout: 200_000 });
+  await expect(send(page)).toBeVisible();
+  waits.push((Date.now() - started) / 1000);
+  if (await alertBox(page).count()) throw new Error(`the app showed: ${await alertBox(page).first().innerText()}`);
+  const last = (await transcript(page)).at(-1);
+  expect(last?.role).toBe('assistant');
+  return last!.content;
+}
+
+export async function askModel(messages: Turn[], maxTokens = 200): Promise<string> {
+  const response = await fetch(`${MODEL_URL}/chat/completions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model: MODEL, messages, max_tokens: maxTokens, temperature: 0.8, reasoning_effort: 'none', ttl: 300 }),
+  });
+  if (!response.ok) throw new Error(`simulated user could not think: ${await response.text()}`);
+  return ((await response.json()).choices[0].message.content as string).trim();
+}
+
+/** Lets a local model play an invented person, who reads each reply and answers it. */
+export async function converse(page: Page, person: string, opening: string, turns: number): Promise<Turn[]> {
+  await say(page, opening);
+  for (let i = 1; i < turns; i++) {
+    const history = await transcript(page);
+    const next = await askModel([
+      { role: 'system', content: `You are role-playing a fictional person who is using a chat website: ${person}\nWrite only their next message, in their own words, one to three sentences. React to what was just said. Never write the other side.` },
+      ...history.map((m) => ({ role: m.role === 'user' ? 'assistant' : 'user', content: m.content })),
+    ]);
+    await say(page, next.replace(/^["“]|["”]$/g, ''));
+  }
+  return transcript(page);
+}
+
+/** Answers the questionnaire on screen. Return null to skip a question. */
+export async function fillQuestionnaire(page: Page, answer: (index: number, text: string) => number | null, stopAfter = Infinity) {
+  const counter = page.getByText(/^\d+ \/ \d+$/);
+  const total = Number((await counter.innerText()).split('/')[1]);
+  const first = Number((await counter.innerText()).split('/')[0]);
+  for (let n = first; n <= total && n - first < stopAfter; n++) {
+    await expect(counter).toHaveText(`${n} / ${total}`);
+    const text = await page.locator('p[aria-live="polite"]').innerText();
+    const value = answer(n - 1, text);
+    if (value === null) {
+      if (n < total) await page.getByRole('button', { name: 'Skip →' }).click();
+    } else {
+      await page.getByRole('button', { name: new RegExp(`^${value} `) }).click();
+    }
+  }
+  return total;
+}
+
+export async function profileScores(page: Page, module: string): Promise<Record<string, number>> {
+  return page.evaluate((id) => {
+    const profile = JSON.parse(localStorage.getItem('psyche-agent-profile') || '{}');
+    const fields = profile.assessments?.[id]?.fields ?? {};
+    return Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, (v as { value: number }).value]));
+  }, module);
+}
+
+/** Enters scores by hand on the import page, as someone copying them from a report would. */
+export async function enterScores(page: Page, title: string, scores: Record<string, number>) {
+  await page.goto('/import');
+  await page.getByRole('button', { name: 'Enter manually', exact: true }).click();
+  await page.getByRole('button', { name: /^Traits & values/ }).click();
+  await page.getByRole('button', { name: new RegExp(`^${title}`) }).click();
+  for (const [label, value] of Object.entries(scores)) await page.getByRole('spinbutton', { name: label, exact: true }).fill(String(value));
+  await page.getByRole('button', { name: 'Save profile' }).first().click();
+  await page.waitForURL('**/profile');
+}
+
+/** Saves what happened, for the judge and for people reading the report. */
+export async function record(id: string, person: string, goal: string, page: Page | null, extra: object = {}) {
+  mkdirSync(OUT, { recursive: true });
+  const chat = page ? await transcript(page).catch(() => []) : [];
+  writeFileSync(`${OUT}/${id}.json`, JSON.stringify({ id, person, goal, waits: waits.splice(0), chat, ...extra }, null, 1));
+}
