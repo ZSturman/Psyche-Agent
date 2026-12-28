@@ -70,3 +70,37 @@ temp/
 *.sqlite
 *.sqlite3
 uploads/
+
+# Added by git utilities
+.AppleDouble
+.LSOverride
+*~
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.*
+service-account*.json
+service_account*.json
+secrets/
+*.tmp
+*.temp
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.dmg
+.turbo/
+
+# Generated state and local bindings, retained on disk
+/Project.betterproject
+
+# Local-only workspace notes: may contain machine paths and internal task links.
+# Kept on disk, never published.
+/docs/NEXT_STEPS.md
+/docs/APP_FLOWS.md
+/docs/APP_FLOW_INDEX.json
+/docs/WORKSPACE_RECONCILIATION.*
+/docs/evidence/
+/docs/images/
+Icon?
