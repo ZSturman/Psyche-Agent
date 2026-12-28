@@ -627,11 +627,9 @@ export function deriveTypeCode(profile: UserProfile | null): string {
     return 'Not yet available';
   }
 
-  const e = extraversion >= 50 ? 'E' : 'I';
-  const n = intuition >= 50 ? 'N' : 'S';
-  const t = thinking >= 50 ? 'T' : 'F';
-  const j = judging >= 50 ? 'J' : 'P';
-  return `${e}${n}${t}${j}`;
+  // Too close to the middle to call. X is the usual way to write that.
+  const letter = (value: number, high: string, low: string) => (Math.abs(value - 50) < 5 ? 'X' : value > 50 ? high : low);
+  return letter(extraversion, 'E', 'I') + letter(intuition, 'N', 'S') + letter(thinking, 'T', 'F') + letter(judging, 'J', 'P');
 }
 
 export function getAssessmentStatusLabel(status: AssessmentStatus): string {

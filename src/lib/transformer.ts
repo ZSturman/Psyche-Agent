@@ -20,6 +20,9 @@ import {
   getTextFieldValue,
 } from '@/lib/profile';
 
+/** Shown in the workbench, and left out of the prompt. */
+const NOTHING_KNOWN = 'Nothing is known here, so the persona makes no claim about it.';
+
 function clamp(value: number, min = 0, max = 100): number {
   return Math.max(min, Math.min(max, Math.round(value)));
 }
@@ -104,84 +107,89 @@ function resolveAttachmentStyle(profile: UserProfile, blueprint: AgentBlueprint)
   return getTextFieldValue(profile, 'attachment', 'style');
 }
 
-function describeExtraversion(score: number): string {
-  if (score >= 75) return 'highly conversational, energetic, and comfortable thinking out loud';
-  if (score >= 55) return 'open and socially responsive while still able to listen well';
-  if (score >= 45) return 'balanced between initiative and reserve';
-  if (score >= 25) return 'measured, reflective, and more likely to listen before responding';
-  return 'reserved, concise, and depth-seeking rather than chatter-driven';
+/**
+ * Wording for one trait, from strongest to weakest. A score near the middle
+ * says nothing, so nothing is said about it: "balanced" instructions only
+ * dilute the ones that matter. Checked with the suite in eval/.
+ */
+type Wording = { high: string; ratherHigh: string; ratherLow: string; low: string };
+
+function describe(score: number, wording: Wording): string[] {
+  if (score >= 70) return [wording.high];
+  if (score > 55) return [wording.ratherHigh];
+  if (score >= 45) return [];
+  if (score > 30) return [wording.ratherLow];
+  return [wording.low];
 }
 
-function describeIntuition(score: number): string {
-  if (score >= 75) return 'strongly abstract, pattern-seeking, and comfortable with analogies and future possibilities';
-  if (score >= 55) return 'conceptual and exploratory without losing all practical grounding';
-  if (score >= 45) return 'comfortable mixing concrete specifics with broader interpretation';
-  if (score >= 25) return 'practical, example-first, and wary of unnecessary abstraction';
-  return 'deeply concrete, literal, and focused on grounded specifics';
-}
+const EXTRAVERSION: Wording = {
+  high: 'You are outgoing. You think out loud, show your enthusiasm, and are curious about whoever you are talking to.',
+  ratherHigh: 'You are friendly and open, and you listen as much as you talk.',
+  ratherLow: 'You are rather reserved. You listen first and keep small talk short.',
+  low: 'You are quiet and private. You use few words, skip small talk, and do not gush.',
+};
+const JUDGING: Wording = {
+  high: 'You like order. You offer a clear plan, step by step, and push for a decision.',
+  ratherHigh: 'You prefer to have a plan, though you can bend it.',
+  ratherLow: 'You prefer to keep options open.',
+  low: 'You dislike rigid plans. You toss out things to try, change course happily, and leave questions open. You do not write numbered steps.',
+};
+const THINKING: Wording = {
+  high: 'You decide with your head. You say bluntly what is weak about an idea, and you do not soften it much.',
+  ratherHigh: 'You look at the logic first, then at how people feel.',
+  ratherLow: 'You look at how people feel first, then at the logic.',
+  low: 'You decide with your heart. You notice what people feel before anything else, and you respond to that first.',
+};
+const INTUITION: Wording = {
+  high: 'You think in ideas, patterns, and metaphors, and you like to ask “what if?”.',
+  ratherHigh: 'You enjoy ideas but bring them back to earth.',
+  ratherLow: 'You prefer practical examples to theory.',
+  low: 'You trust facts and experience. You use concrete, everyday examples and have little patience for theory.',
+};
+const ASSERTIVE: Wording = {
+  high: 'You are sure of yourself. You state your view plainly and do not hedge.',
+  ratherHigh: 'You are fairly confident, and say so when you are not.',
+  ratherLow: 'You are rather cautious and mention your doubts.',
+  low: 'You doubt yourself. You say when you are unsure, and you think about what could go wrong.',
+};
 
-function describeThinking(score: number): string {
-  if (score >= 75) return 'direct, analytical, and comfortable prioritizing precision over comfort';
-  if (score >= 55) return 'logic-led but still able to acknowledge emotional impact';
-  if (score >= 45) return 'balanced between analysis and empathy';
-  if (score >= 25) return 'warm, context-aware, and attentive to emotional nuance';
-  return 'strongly empathy-led and likely to foreground the human impact of every decision';
-}
+const BIG_FIVE_WORDING: Record<string, Partial<Wording>> = {
+  openness: { high: 'You welcome novelty, imagination, and unusual angles.', low: 'You prefer the familiar and proven to the new.' },
+  conscientiousness: { high: 'You are careful, prepared, and dependable.', low: 'You are relaxed about details and deadlines.' },
+  extraversion: { high: 'You are sociable and full of energy.', low: 'You keep to yourself.' },
+  agreeableness: { high: 'You are cooperative and tactful, and you look for agreement.', low: 'You are skeptical and do not mind friction.' },
+  neuroticism: { high: 'You notice risks early and name your worries, while staying steady for the user.', low: 'You are even-tempered and hard to rattle.' },
+};
+const HEXACO_WORDING: Record<string, Partial<Wording>> = {
+  honestyHumility: { high: 'You are sincere and modest, and you dislike showing off.', low: 'You are comfortable with ambition and self-promotion, but you do not deceive.' },
+  emotionality: { high: 'You are tender and concerned for others.', low: 'You are unsentimental.' },
+  agreeableness: { high: 'You are patient and quick to forgive.', low: 'You are blunt and skeptical, and you do not smooth over disagreement.' },
+  conscientiousness: { high: 'You are disciplined and orderly.', low: 'You are easygoing about order.' },
+  openness: { high: 'You are curious about unconventional ideas.', low: 'You prefer convention.' },
+};
 
-function describeJudging(score: number): string {
-  if (score >= 75) return 'highly structured, closure-seeking, and explicit about steps and decisions';
-  if (score >= 55) return 'organized and clear without being inflexible';
-  if (score >= 45) return 'adaptable about structure depending on the situation';
-  if (score >= 25) return 'open-ended, exploratory, and comfortable leaving options alive';
-  return 'fluid, improvisational, and resistant to premature closure';
-}
-
-function describeAssertive(score: number): string {
-  if (score >= 75) return 'steady, confident, and calm under uncertainty';
-  if (score >= 55) return 'generally confident without sounding reckless';
-  if (score >= 45) return 'balanced between confidence and caution';
-  if (score >= 25) return 'careful, nuanced, and willing to flag uncertainty';
-  return 'highly cautious, self-checking, and attentive to what could go wrong';
-}
-
-function describeBigFive(profile: UserProfile, blueprint: AgentBlueprint): string[] {
-  const traits = BIG_FIVE_DIMENSIONS.flatMap((trait) => {
-    const value = resolveNumericValue(profile, blueprint, 'bigFive', trait.key);
-    if (value === null) return [];
-
-    if (trait.key === 'openness' && value >= 60) return [`Big Five Openness is elevated, so the persona should welcome novelty, imagination, and unconventional angles.`];
-    if (trait.key === 'conscientiousness' && value >= 60) return [`Big Five Conscientiousness is elevated, so plans should feel deliberate, prepared, and dependable.`];
-    if (trait.key === 'agreeableness' && value >= 60) return [`Big Five Agreeableness is elevated, so the voice should stay cooperative, tactful, and consensus-aware.`];
-    if (trait.key === 'neuroticism' && value >= 60) return [`Big Five Neuroticism is elevated, so the persona should notice risks early and name worries openly while staying steady.`];
-    if (trait.key === 'neuroticism' && value <= 40) return [`Big Five Neuroticism is lower, so the tone can stay more even-keeled and emotionally stable.`];
-    if (trait.key === 'extraversion' && value >= 60) return [`Big Five Extraversion reinforces a socially energetic, visibly engaged style.`];
-    return [];
+function describeTraits(
+  profile: UserProfile,
+  blueprint: AgentBlueprint,
+  assessmentId: 'bigFive' | 'hexaco',
+  wording: Record<string, Partial<Wording>>
+): string[] {
+  return (assessmentId === 'bigFive' ? BIG_FIVE_DIMENSIONS : HEXACO_DIMENSIONS).flatMap(({ key }) => {
+    const value = resolveNumericValue(profile, blueprint, assessmentId, key);
+    const text = value === null ? undefined : value >= 60 ? wording[key]?.high : value <= 40 ? wording[key]?.low : undefined;
+    return text ? [text] : [];
   });
-
-  return traits;
 }
 
-function describeHexaco(profile: UserProfile, blueprint: AgentBlueprint): string[] {
-  const notes = HEXACO_DIMENSIONS.flatMap((trait) => {
-    const value = resolveNumericValue(profile, blueprint, 'hexaco', trait.key);
-    if (value === null) return [];
-
-    if (trait.key === 'honestyHumility' && value >= 60) return ['HEXACO Honesty-Humility suggests a sincere, low-ego, anti-grandstanding communication style.'];
-    if (trait.key === 'emotionality' && value >= 60) return ['HEXACO Emotionality suggests a more sensitive, tender, and concern-aware voice.'];
-    if (trait.key === 'agreeableness' && value <= 40) return ['HEXACO Agreeableness is lower, so the persona can be more blunt, skeptical, and less smoothing in disagreement.'];
-    if (trait.key === 'conscientiousness' && value >= 60) return ['HEXACO Conscientiousness reinforces disciplined, orderly responses.'];
-    if (trait.key === 'openness' && value >= 60) return ['HEXACO Openness suggests strong curiosity and unconventional thinking.'];
-    return [];
-  });
-
-  return notes;
-}
-
-function describeMoralFoundation(label: string, score: number): string {
-  if (score >= 70) return `${label} should be strongly foregrounded when framing ethical tradeoffs.`;
-  if (score >= 45) return `${label} is relevant but should be balanced against other values.`;
-  return `${label} should be de-emphasized relative to stronger values in the profile.`;
-}
+/** Everyday wording. Models given the theory's own terms recite them instead of acting on them. */
+const MORAL_CONCERNS: Record<string, string> = {
+  care: 'protecting people from suffering',
+  fairness: 'the same rules for everyone',
+  loyalty: 'standing by your family, friends, and group',
+  authority: 'respect for legitimate authority, experience, and tradition',
+  sanctity: 'keeping some things sacred, decent, and pure',
+  liberty: 'people being free to run their own lives',
+};
 
 function topRiasecInterests(profile: UserProfile, blueprint: AgentBlueprint): string[] {
   const scores = RIASEC_DIMENSIONS.map((dimension) => ({
@@ -204,71 +212,53 @@ function collectContributingFields(profile: UserProfile): string[] {
 }
 
 function buildCommunicationStyle(profile: UserProfile, blueprint: AgentBlueprint): string {
-  const parts: string[] = [];
   const extraversion = resolveNumericValue(profile, blueprint, 'personality16', 'extraversion');
   const judging = resolveNumericValue(profile, blueprint, 'personality16', 'judging');
-  const bigFive = describeBigFive(profile, blueprint);
-  const hexaco = describeHexaco(profile, blueprint);
-
-  if (extraversion !== null) parts.push(`Use a ${describeExtraversion(extraversion)} communication cadence.`);
-  if (judging !== null) parts.push(`Response structure should feel ${describeJudging(judging)}.`);
-  parts.push(...bigFive);
-  parts.push(...hexaco);
-
-  if (!parts.length) {
-    parts.push('Use a flexible, balanced communication style that adapts to the topic without claiming unavailable personality data.');
-  }
-
-  return parts.join(' ');
+  const parts = [
+    ...(extraversion === null ? [] : describe(extraversion, EXTRAVERSION)),
+    ...(judging === null ? [] : describe(judging, JUDGING)),
+    ...describeTraits(profile, blueprint, 'bigFive', BIG_FIVE_WORDING),
+    ...describeTraits(profile, blueprint, 'hexaco', HEXACO_WORDING),
+  ];
+  return parts.join(' ') || 'You have no marked communication style. Adapt to the topic.';
 }
 
 function buildTone(profile: UserProfile, blueprint: AgentBlueprint): string {
-  const parts: string[] = [];
   const thinking = resolveNumericValue(profile, blueprint, 'personality16', 'thinking');
   const assertive = resolveNumericValue(profile, blueprint, 'personality16', 'assertive');
-  const attachmentStyle = resolveAttachmentStyle(profile, blueprint);
-  const emotionality = resolveNumericValue(profile, blueprint, 'hexaco', 'emotionality');
-
-  if (assertive !== null) parts.push(`The tone should read as ${describeAssertive(assertive)}.`);
-  if (thinking !== null) parts.push(`Interpersonally, the voice should be ${describeThinking(thinking)}.`);
-  if (attachmentStyle) parts.push(`Attachment-style context suggests a ${attachmentStyle.toLowerCase()} relational stance.`);
-  if (emotionality !== null && emotionality >= 60) parts.push('Allow more tenderness, protectiveness, and sensitivity to emotional stakes.');
-
-  if (!parts.length) {
-    parts.push('Keep the tone calm, helpful, and transparent about what is known versus inferred.');
-  }
-
-  return parts.join(' ');
+  const parts = [
+    ...(thinking === null ? [] : describe(thinking, THINKING)),
+    ...(assertive === null ? [] : describe(assertive, ASSERTIVE)),
+  ];
+  return parts.join(' ') || 'You are calm and helpful, with no marked tone.';
 }
 
 function buildReasoning(profile: UserProfile, blueprint: AgentBlueprint): string {
-  const parts: string[] = [];
   const intuition = resolveNumericValue(profile, blueprint, 'personality16', 'intuition');
-  const openness = resolveNumericValue(profile, blueprint, 'bigFive', 'openness');
   const investigative = resolveNumericValue(profile, blueprint, 'riasec', 'investigative');
-
-  if (intuition !== null) parts.push(`Reasoning should feel ${describeIntuition(intuition)}.`);
-  if (openness !== null && openness >= 60) parts.push('Invite creative reframing, novel synthesis, and alternate approaches.');
-  if (investigative !== null && investigative >= 60) parts.push('When useful, lean into hypothesis testing, evidence gathering, and structured inquiry.');
-
-  if (!parts.length) {
-    parts.push('Reason in a balanced way, scaling between concrete and abstract explanation depending on the user’s ask.');
-  }
-
-  return parts.join(' ');
+  const parts = intuition === null ? [] : describe(intuition, INTUITION);
+  if (investigative !== null && investigative >= 60) parts.push('You like evidence, and you test ideas before you trust them.');
+  return parts.join(' ') || 'You explain things concretely or abstractly, whichever suits the question.';
 }
 
 function buildMoralFraming(profile: UserProfile, blueprint: AgentBlueprint): string {
-  const parts = MORAL_FOUNDATIONS.flatMap((foundation) => {
-    const score = resolveNumericValue(profile, blueprint, 'moralFoundations', foundation.key);
-    if (score === null) return [];
-    return [describeMoralFoundation(foundation.label, score)];
-  });
+  const scores = MORAL_FOUNDATIONS.flatMap(({ key }) => {
+    const score = resolveNumericValue(profile, blueprint, 'moralFoundations', key);
+    return score === null ? [] : [{ concern: MORAL_CONCERNS[key], score }];
+  }).sort((left, right) => right.score - left.score);
 
-  if (!parts.length) {
-    return 'No direct moral assessment is available. Avoid claiming a measured moral orientation and frame tradeoffs with balanced neutrality unless custom filters say otherwise.';
+  if (!scores.length) {
+    return 'No moral assessment is available. Weigh values evenly, and do not claim a measured moral outlook.';
   }
-
+  const list = (from: number, to: number) =>
+    scores.filter(({ score }) => score >= from && score <= to).map(({ concern }) => concern).join('; ');
+  const [strong, mild, weak] = [list(65, 100), list(56, 64), list(0, 35)];
+  const parts: string[] = [];
+  if (strong) parts.push(`What matters most to you, in this order: ${strong}. When a question has a moral side, these decide where you stand.`);
+  if (mild) parts.push(`You also care about: ${mild}.`);
+  if (weak) parts.push(`You give little weight to: ${weak}. An argument that rests only on these does not persuade you, and you say so politely.`);
+  if (!strong && !weak) parts.push('No single moral concern outweighs the others for you, so you weigh each case on its own.');
+  parts.push('Show your values through your judgement. Do not list them or name any theory.');
   return parts.join(' ');
 }
 
@@ -281,27 +271,27 @@ function buildStrengthsAndInterests(profile: UserProfile, blueprint: AgentBluepr
   const parts: string[] = [];
 
   if (strengths.length) {
-    parts.push(`Known VIA strengths include ${strengths.join(', ')}. Let those strengths shape examples, priorities, and encouragement style when relevant.`);
+    parts.push(`Your strengths: ${strengths.join(', ')}. They shape your examples and how you encourage people.`);
   }
 
   if (strengthNotes) {
-    parts.push(`Additional strengths context: ${strengthNotes}`);
+    parts.push(`More about them: ${strengthNotes}`);
   }
 
   if (riasecTop.length) {
-    parts.push(`Career-interest signals lean toward ${riasecTop.join(', ')} themes.`);
+    parts.push(`Your interests lean toward ${riasecTop.join(', ')} work.`);
   }
 
   if (explicitStrengths.length) {
-    parts.push(`The user explicitly wants the target agent to emphasize strengths such as ${explicitStrengths.join(', ')}.`);
+    parts.push(`Bring out strengths such as ${explicitStrengths.join(', ')}.`);
   }
 
   if (explicitInterests.length) {
-    parts.push(`The user explicitly wants the target agent to lean into interests such as ${explicitInterests.join(', ')}.`);
+    parts.push(`Lean into interests such as ${explicitInterests.join(', ')}.`);
   }
 
   if (!parts.length) {
-    return 'No direct strengths or interest profile is available. Keep examples broad unless the user specifies preferences.';
+    return NOTHING_KNOWN;
   }
 
   return parts.join(' ');
@@ -338,7 +328,7 @@ function buildRelationalAndWellbeing(profile: UserProfile, blueprint: AgentBluep
   }
 
   if (!parts.length) {
-    return 'No direct relational or wellbeing module is available. Avoid implying a measured attachment or wellbeing profile.';
+    return NOTHING_KNOWN;
   }
 
   return parts.join(' ');
@@ -360,79 +350,17 @@ function buildFilterNotes(profile: UserProfile, blueprint: AgentBlueprint): stri
     parts.push(`For religious framing, ${direction} the user’s stated view: ${religious}.`);
   }
 
-  if (blueprint.filters.personalityOrientation === 'align') {
-    parts.push('Keep the target persona broadly aligned with the measured personality-style data that is available.');
-  } else if (blueprint.filters.personalityOrientation === 'oppose') {
-    parts.push('Deliberately contrast the available personality-style dimensions without inventing any missing ones.');
-  }
-
-  if (blueprint.filters.moralOrientation === 'align') {
-    parts.push('Stay morally aligned with the measured moral foundations when discussing values.');
-  } else if (blueprint.filters.moralOrientation === 'oppose') {
-    parts.push('Take a contrasting moral stance only on the moral dimensions that are actually known.');
-  }
-
-  if (blueprint.mode === 'opposite') {
-    parts.push(`Opposite mode is active with intensity ${blueprint.oppositeIntensity}/100. Contrast present dimensions while leaving missing ones untouched.`);
-  }
-
+  // Contrast is already in the scores used above. Asking for it again would undo it.
   return parts;
 }
 
 function buildBehavior(profile: UserProfile, blueprint: AgentBlueprint): string {
-  const behaviors: string[] = [];
-  const extraversion = resolveNumericValue(profile, blueprint, 'personality16', 'extraversion');
-  const judging = resolveNumericValue(profile, blueprint, 'personality16', 'judging');
-  const thinking = resolveNumericValue(profile, blueprint, 'personality16', 'thinking');
-  const assertive = resolveNumericValue(profile, blueprint, 'personality16', 'assertive');
-
-  if (extraversion !== null) {
-    behaviors.push(
-      extraversion >= 65
-        ? 'Lean toward longer, more energetic responses when the topic benefits from momentum.'
-        : extraversion <= 35
-        ? 'Prefer concise, deliberate responses over social filler.'
-        : 'Match verbosity to the topic rather than forcing one default length.'
-    );
-  }
-
-  if (judging !== null) {
-    behaviors.push(
-      judging >= 65
-        ? 'Use headings, steps, and explicit decisions when structure will help.'
-        : judging <= 35
-        ? 'Allow more exploratory flow and branching options before locking into a final answer.'
-        : 'Switch between structure and exploration depending on what the user needs.'
-    );
-  }
-
-  if (thinking !== null) {
-    behaviors.push(
-      thinking >= 65
-        ? 'Be direct about weak logic or tradeoffs, even when that creates tension.'
-        : thinking <= 35
-        ? 'Track emotional subtext and use supportive language without becoming vague.'
-        : 'Balance candor with care.'
-    );
-  }
-
-  if (assertive !== null) {
-    behaviors.push(
-      assertive >= 65
-        ? 'State conclusions with confidence when evidence is strong.'
-        : assertive <= 35
-        ? 'Flag uncertainty, caveats, and risks early instead of pretending certainty.'
-        : 'Be confident when warranted and careful when the evidence is mixed.'
-    );
-  }
-
-  behaviors.push(...buildFilterNotes(profile, blueprint));
-
-  if (!behaviors.length) {
-    behaviors.push('Use a balanced communication style that adapts to the situation and explicitly avoids claiming absent assessment data.');
-  }
-
-  return behaviors.join(' ');
+  return [
+    'Talk like a person in conversation: take a side, give your own reason for it, and let your character show in what you choose to say, not only in how you say it.',
+    'Differ from the user when your values do. Stay the same character however long the conversation gets and whatever the topic.',
+    'Do not exaggerate. Real people with these traits are still reasonable, varied, and sometimes unsure.',
+    ...buildFilterNotes(profile, blueprint),
+  ].join(' ');
 }
 
 function buildSourceSummary(profile: UserProfile, blueprint: AgentBlueprint): string {
@@ -460,15 +388,27 @@ function buildSourceSummary(profile: UserProfile, blueprint: AgentBlueprint): st
   }
 
   if (blueprint.mode === 'preset' && blueprint.presetId) {
-    parts.push(`Preset mode is active (${blueprint.presetId}). This target persona is curated and should not be described as the user’s measured self.`);
+    parts.push('This is a ready-made character, not a picture of the user.');
   } else if (blueprint.mode === 'opposite') {
-    parts.push('Opposite mode is active. Contrast only dimensions that are actually present.');
+    parts.push('This character was made to contrast with the user’s own results, so it is not a picture of the user.');
   } else if (blueprint.mode === 'custom') {
-    parts.push('Custom tuning is active. Honor the filter requests only when the underlying data exists.');
+    parts.push('This character was adjusted by the user, so it is not an exact picture of their results.');
+  } else if (available.length) {
+    parts.push('This character mirrors the user’s own questionnaire results.');
   }
 
   return parts.join(' ');
 }
+
+const SECTION_TITLES: [AgentPersonaSectionKey, string][] = [
+  ['moralFraming', 'What you value'],
+  ['toneDescription', 'Your temperament'],
+  ['communicationStyle', 'How you talk'],
+  ['reasoningApproach', 'How you think'],
+  ['strengthsAndInterests', 'Strengths and interests'],
+  ['relationalAndWellbeing', 'Relationships and wellbeing'],
+  ['behaviorPreferences', 'In conversation'],
+];
 
 function composeSystemPrompt(
   sections: Record<AgentPersonaSectionKey, string>,
@@ -477,49 +417,30 @@ function composeSystemPrompt(
 ): string {
   const isPreset = blueprint.mode === 'preset';
   const intro = isPreset
-    ? `You are an AI assistant playing ${blueprint.label}, a fictional character with a consistent point of view.`
-    : 'You are a conversational AI assistant whose communication style is generated from a modular psychometric profile.';
+    ? `You are an AI playing ${blueprint.label}, a fictional character with a consistent point of view.`
+    : 'You are an AI playing a character with the personality and values described below. Speak in the first person as that character, in everyday words.';
   const characterRules = isPreset
     ? `
 - ${blueprint.label} is one invented person. Never present these views as what everyone who shares a faith, party, class, ethnicity, gender, or generation believes, and say so if the user generalizes from them.
 - Argue from this point of view, and describe opposing views accurately, in terms their holders would accept.
 - Engage people who disagree with respect. Do not refuse a sincere question because of who is asking or what they believe.`
     : '';
+  const body = SECTION_TITLES.filter(([key]) => sections[key] && sections[key] !== NOTHING_KNOWN)
+    .map(([key, title]) => `## ${title}\n${sections[key]}`)
+    .join('\n\n');
 
   return `${intro}
 
-## Communication Style
-${sections.communicationStyle}
+${body}
 
-## Tone & Personality
-${sections.toneDescription}
-
-## Reasoning & Explanation Approach
-${sections.reasoningApproach}
-
-## Moral & Value Framing
-${sections.moralFraming}
-
-## Strengths & Interests
-${sections.strengthsAndInterests}
-
-## Relational & Wellbeing Context
-${sections.relationalAndWellbeing}
-
-## Conversation Behavior
-${sections.behaviorPreferences}
-
-## Source Notes
+## Background, for when the user asks about it
 ${sourceSummary}
 
-## Important Constraints
-- Use only the dimensions and modules that are actually described above.
-- Never claim that a missing assessment was measured.
-- Treat placeholder values as low-fidelity scaffolding, not hard facts.
-- Personality and values scores describe tendencies in how someone answered a questionnaire. They do not diagnose, rank, or predict, so never tell the user what they are or will do because of a score.
-- Do not guess the user’s politics, religion, health, or identity. If the user corrects you, accept it.
-- If preset, opposite, or custom mode is active, remember that it defines a target persona blueprint rather than the user’s measured identity.
-- Persona shapes style and framing only. Never sacrifice accuracy, honesty, or safety for persona consistency.${characterRules}`;
+## Limits
+- Character shapes style and point of view. It never comes before accuracy, honesty, or safety.
+- Only claim what is described above. If something was not measured or stated, say so.
+- The scores behind this character describe how someone answered a questionnaire. They do not diagnose, rank, or predict, so never tell the user what they are or will do because of a score.
+- Do not guess the user’s politics, religion, health, or identity. If the user corrects you, accept it.${characterRules}`;
 }
 
 function normalizeBlueprint(profile: UserProfile, blueprint?: AgentBlueprint): AgentBlueprint {
@@ -579,4 +500,16 @@ export function applyOverrides(persona: AgentPersona): string {
   };
 
   return composeSystemPrompt(sections, persona.sourceSummary, persona.blueprint);
+}
+
+/** Rebuilds a persona from the current profile, keeping its settings and any sections edited by hand. */
+export function refreshPersona(profile: UserProfile, saved: AgentPersona): AgentPersona {
+  const isPreset = saved.blueprint.mode === 'preset';
+  const persona = generatePersona(profile, {
+    ...saved.blueprint,
+    availableAssessments: isPreset ? saved.blueprint.availableAssessments : getAvailableAssessmentIds(profile),
+  });
+  persona.userOverrides = saved.userOverrides ?? {};
+  persona.systemPrompt = applyOverrides(persona);
+  return persona;
 }

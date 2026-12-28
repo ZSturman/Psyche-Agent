@@ -17,6 +17,7 @@ import {
   buildPresetBlueprint,
   generatePersona,
   applyOverrides,
+  refreshPersona,
 } from '@/lib/transformer';
 import {
   deriveTypeCode,
@@ -26,8 +27,12 @@ import {
   downloadJSON,
   downloadText,
   exportAgentBundleJSON,
+  addSavedPersona,
   loadPersona,
   loadProfile,
+  loadSavedPersonas,
+  MAX_SAVED_PERSONAS,
+  removeSavedPersona,
   savePersona,
 } from '@/lib/storage';
 import { track } from '@/lib/analytics';
@@ -56,13 +61,10 @@ function AgentWorkbench() {
     const currentProfile = loadProfile();
     if (!currentProfile) return null;
 
-    const existingPersona = loadPersona();
-    if (existingPersona && existingPersona.profileId === currentProfile.metadata.id) {
-      return existingPersona;
-    }
-
-    return generatePersona(currentProfile, buildDefaultBlueprint(currentProfile));
+    return loadPersona(currentProfile) ?? generatePersona(currentProfile, buildDefaultBlueprint(currentProfile));
   });
+  const [savedCopies, setSavedCopies] = useState(() => loadSavedPersonas());
+  const [copyName, setCopyName] = useState('');
   const [editingSection, setEditingSection] = useState<AgentPersonaSectionKey | null>(null);
   const [editValue, setEditValue] = useState('');
   const [showSystemPrompt, setShowSystemPrompt] = useState(false);
@@ -130,7 +132,8 @@ function AgentWorkbench() {
   }
 
   const regenerate = (nextBlueprint: AgentBlueprint) => {
-    const regenerated = generatePersona(profile, nextBlueprint);
+    // Sections edited by hand are kept; "Discard my edits" is the way to drop them.
+    const regenerated = refreshPersona(profile, { ...persona, blueprint: nextBlueprint });
     setPersona(regenerated);
     savePersona(regenerated);
     track('persona_generated', { mode: nextBlueprint.mode });
@@ -151,6 +154,19 @@ function AgentWorkbench() {
         ...updates,
       },
     }));
+  };
+
+  const discardEdits = () => {
+    const plain = generatePersona(profile, persona.blueprint);
+    setPersona(plain);
+    savePersona(plain);
+    setEditingSection(null);
+  };
+
+  const saveCopy = () => {
+    if (!copyName.trim()) return;
+    setSavedCopies(addSavedPersona(copyName, persona));
+    setCopyName('');
   };
 
   const startEditing = (key: AgentPersonaSectionKey) => {
@@ -444,6 +460,58 @@ function AgentWorkbench() {
         </section>
 
         <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
+          <h2 className="text-xl font-semibold mb-2">Your saved personas</h2>
+          <p className="text-sm text-muted-foreground">
+            Keep a copy of this persona under its own name, then change the settings and save another. Each one appears in chat with its own conversation. A copy stays as it is when your profile changes.
+          </p>
+          <form
+            className="mt-4 flex flex-wrap gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              saveCopy();
+            }}
+          >
+            <input
+              aria-label="Name for this persona"
+              value={copyName}
+              onChange={(event) => setCopyName(event.target.value)}
+              maxLength={40}
+              placeholder="For example: My opposite"
+              className="min-w-0 flex-1 basis-56 rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={!copyName.trim() || savedCopies.length >= MAX_SAVED_PERSONAS}
+              className="rounded-2xl border border-border px-5 py-3 text-sm font-medium hover:bg-muted transition-colors disabled:opacity-50"
+            >
+              Save as a separate persona
+            </button>
+          </form>
+          {savedCopies.length >= MAX_SAVED_PERSONAS ? (
+            <p className="mt-2 text-xs text-muted-foreground">You have {MAX_SAVED_PERSONAS}, which is the most this browser keeps. Delete one to save another.</p>
+          ) : null}
+          {savedCopies.length ? (
+            <ul className="mt-4 space-y-2">
+              {savedCopies.map((copy) => (
+                <li key={copy.id} className="flex items-center justify-between gap-3 rounded-2xl border border-border/70 bg-background/60 px-4 py-3 text-sm">
+                  <span className="min-w-0 truncate">
+                    <span className="font-medium">{copy.name}</span>
+                    <span className="ml-2 text-xs text-muted-foreground">{copy.persona.blueprint.label}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSavedCopies(removeSavedPersona(copy.id))}
+                    className="shrink-0 rounded-full px-3 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                  >
+                    Delete<span className="sr-only"> {copy.name} and its conversation</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+
+        <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
           <h2 className="text-xl font-semibold mb-2">Source summary</h2>
           <p className="text-sm text-muted-foreground">{persona.sourceSummary}</p>
           <div className="mt-4 flex flex-wrap gap-2">
@@ -454,6 +522,15 @@ function AgentWorkbench() {
             ))}
           </div>
         </section>
+
+        {Object.keys(persona.userOverrides).length ? (
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-4 text-sm">
+            <span>Sections marked “customized” keep your wording when anything else changes.</span>
+            <button type="button" onClick={discardEdits} className="rounded-full border border-border px-3 py-1 text-xs font-medium hover:bg-muted">
+              Discard my edits
+            </button>
+          </div>
+        ) : null}
 
         <div className="space-y-4 mt-8">
           {PERSONA_SECTIONS.map(({ key, label, icon }) => {

@@ -7,6 +7,7 @@ import {
   PersonaPersonalityType,
   PRESET_AGENT_DEFINITIONS,
   PRESET_DISCLAIMER,
+  SavedPersona,
   UserProfile,
 } from '@/types/profile';
 
@@ -96,12 +97,27 @@ export function getProfileChatTarget(
 
 export function getChatTargets(
   profile: UserProfile | null,
-  savedPersona: AgentPersona | null
+  savedPersona: AgentPersona | null,
+  savedCopies: SavedPersona[] = []
 ): ChatTargetOption[] {
   const targets = getPremadeChatTargets();
 
   if (profile) {
     targets.push(getProfileChatTarget(profile, savedPersona));
+  }
+  for (const { id, name, persona } of savedCopies) {
+    targets.push({
+      targetId: buildChatTargetId('saved', id),
+      sourceId: id,
+      kind: 'saved',
+      label: name,
+      summaryTag: persona.blueprint.label,
+      description: 'A persona you saved in the workbench.',
+      starterPrompts: ['Help me think through a decision.', 'What matters most to you, and why?'],
+      persona,
+      avatar: null,
+      personalityType: null,
+    });
   }
 
   return targets;

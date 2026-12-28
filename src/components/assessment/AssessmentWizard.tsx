@@ -1,11 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { loadAssessmentDraft, saveAssessmentDraft } from '@/lib/storage';
 import { AssessmentQuestion, AssessmentAnswer } from '@/types/profile';
 
 interface AssessmentWizardProps {
   questions: AssessmentQuestion[];
   title: string;
+  /** Where unfinished answers are kept on this device. */
+  draftKey: string;
   onComplete: (answers: AssessmentAnswer[]) => void;
 }
 
@@ -19,9 +22,17 @@ const LIKERT_LABELS = [
   'Strongly Agree',
 ];
 
-export default function AssessmentWizard({ questions, title, onComplete }: AssessmentWizardProps) {
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, number>>({});
+/** Rendered only after a mode is chosen, so reading storage here cannot differ from the server. */
+export default function AssessmentWizard({ questions, title, draftKey, onComplete }: AssessmentWizardProps) {
+  const [answers, setAnswers] = useState<Record<string, number>>(() => {
+    const draft = loadAssessmentDraft(draftKey);
+    return Object.fromEntries(questions.flatMap((q) => (draft[q.id] >= 1 && draft[q.id] <= 7 ? [[q.id, draft[q.id]]] : [])));
+  });
+  const [resumed, setResumed] = useState(() => Object.keys(answers).length > 0);
+  const [currentIndex, setCurrentIndex] = useState(() => {
+    const lastAnswered = questions.findLastIndex((q) => answers[q.id] !== undefined);
+    return Math.min(lastAnswered + 1, questions.length - 1);
+  });
 
   const question = questions[currentIndex];
   const progress = ((currentIndex + 1) / questions.length) * 100;
@@ -40,13 +51,14 @@ export default function AssessmentWizard({ questions, title, onComplete }: Asses
   }, []);
 
   const handleAnswer = (value: number) => {
-    setAnswers(prev => ({ ...prev, [question.id]: value }));
+    const next = { ...answers, [question.id]: value };
+    setAnswers(next);
+    saveAssessmentDraft(draftKey, next);
     // Auto-advance after a short delay
     if (currentIndex < questions.length - 1) {
       // A second tap restarts the timer, so it cannot skip a question.
       if (advanceTimer.current) clearTimeout(advanceTimer.current);
-      const next = currentIndex + 1;
-      advanceTimer.current = setTimeout(() => setCurrentIndex(next), 200);
+      advanceTimer.current = setTimeout(() => setCurrentIndex(currentIndex + 1), 200);
     }
   };
 
@@ -55,11 +67,28 @@ export default function AssessmentWizard({ questions, title, onComplete }: Asses
     const result: AssessmentAnswer[] = questions
       .filter((q) => answers[q.id] !== undefined)
       .map((q) => ({ questionId: q.id, value: answers[q.id] }));
+    saveAssessmentDraft(draftKey, {});
     onComplete(result);
+  };
+
+  const handleStartOver = () => {
+    setAnswers({});
+    saveAssessmentDraft(draftKey, {});
+    setResumed(false);
+    goTo(0);
   };
 
   return (
     <div className="mx-auto max-w-2xl w-full">
+      {resumed ? (
+        <div role="status" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm">
+          <span>Welcome back. Your earlier answers were kept on this device.</span>
+          <button type="button" onClick={handleStartOver} className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">
+            Start over
+          </button>
+        </div>
+      ) : null}
+
       {/* Progress */}
       <div className="mb-8">
         <div className="flex items-center justify-between mb-2">
@@ -149,21 +178,21 @@ export default function AssessmentWizard({ questions, title, onComplete }: Asses
       ) : null}
 
       {/* Quick navigation dots */}
-      <div className="mt-6 flex flex-wrap gap-1 justify-center">
+      <div className="mt-6 flex flex-wrap justify-center">
         {questions.map((q, i) => (
           <button
             key={q.id}
             onClick={() => goTo(i)}
             aria-label={`Question ${i + 1}${answers[q.id] ? ', answered' : ''}`}
             aria-current={i === currentIndex ? 'step' : undefined}
-            className={`h-2 w-2 rounded-full transition-colors ${
-              i === currentIndex
-                ? 'bg-primary'
-                : answers[q.id]
-                ? 'bg-primary/40'
-                : 'bg-border'
-            }`}
-          />
+            className="group flex h-6 w-6 items-center justify-center"
+          >
+            <span
+              className={`h-2 w-2 rounded-full transition-colors ${
+                i === currentIndex ? 'bg-primary' : answers[q.id] ? 'bg-primary/40' : 'bg-border group-hover:bg-muted-foreground'
+              }`}
+            />
+          </button>
         ))}
       </div>
     </div>

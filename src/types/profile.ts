@@ -151,7 +151,7 @@ export interface AgentPersona {
   userOverrides: Partial<Record<AgentPersonaSectionKey, string>>;
 }
 
-export type ChatTargetKind = 'preset' | 'profile';
+export type ChatTargetKind = 'preset' | 'profile' | 'saved';
 
 export type PersonalityDimension = 'extraversion' | 'intuition' | 'thinking' | 'judging' | 'assertive';
 export type MoralFoundation = 'care' | 'fairness' | 'loyalty' | 'authority' | 'sanctity' | 'liberty';
@@ -924,6 +924,13 @@ export interface AssessmentResult {
   mode: 'short' | 'full';
 }
 
+/** A named copy of a persona, kept alongside the one that follows the profile. */
+export interface SavedPersona {
+  id: string;
+  name: string;
+  persona: AgentPersona;
+}
+
 export type LLMProvider = 'openai' | 'anthropic' | 'groq' | 'mistral' | 'google' | 'customOpenAI';
 export type LLMCredentialMode = 'app' | 'user';
 export type ResponseStyle = 'concise' | 'balanced' | 'verbose';
@@ -952,10 +959,16 @@ export interface LLMRuntimeConfig {
     /** `ready` can be used now. `used_up` has reached its limit. `off` is not configured. */
     status: 'ready' | 'used_up' | 'off';
     requiresCode: boolean;
+    /** This browser has already exchanged a valid code for a session. */
+    hasAccess: boolean;
+    /** The demo is a rehearsal on this computer's own model, with pretend prices. */
+    local: boolean;
     messagesPerDay: number;
   };
   /** True when this server can reach model servers on the user's own network. */
   localProxy: boolean;
+  /** Address of a model server the operator set up on this computer, if any. */
+  localBaseURL?: string;
 }
 
 export interface ChatMessage {

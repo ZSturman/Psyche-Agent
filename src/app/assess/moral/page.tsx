@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowUpRight, Scale } from 'lucide-react';
 import AssessmentWizard from '@/components/assessment/AssessmentWizard';
 import { getMoralQuestions } from '@/data/moral-questions';
-import { scoreMoral } from '@/lib/scoring';
+import { describeContradictions, findContradictions, scoreMoral } from '@/lib/scoring';
 import { loadProfile, saveProfile } from '@/lib/storage';
 import { createEmptyProfile, updateAssessment } from '@/lib/profile';
 import { AssessmentAnswer } from '@/types/profile';
@@ -21,7 +21,7 @@ export default function MoralAssessmentPage() {
     const profile = loadProfile() || createEmptyProfile('My Profile');
 
     const updated = updateAssessment(profile, 'moralFoundations', scores, 'assessment', {
-      summary: `Completed ${mode} Moral Foundations assessment`,
+      summary: `Completed ${mode} Moral Foundations assessment.${describeContradictions(findContradictions('moralFoundations', questions, answers))}`,
       note: mode === 'short'
         ? 'Short assessment completed. This module is measured but lower fidelity than a full questionnaire.'
         : 'Full assessment completed in app.',
@@ -42,7 +42,7 @@ export default function MoralAssessmentPage() {
           </div>
           <h1 className="mt-4 text-3xl font-semibold tracking-tight">Moral Foundations</h1>
           <p className="mt-3 text-sm leading-6 text-muted-foreground sm:text-base">
-            An informal questionnaire adapted from published work on Moral Foundations Theory. It is not the researchers’ official version and has not been validated in this form. It is optional for chat.
+            An informal questionnaire we wrote about the themes of Moral Foundations Theory. It is not the researchers’ Moral Foundations Questionnaire, and it has not been validated. It is optional for chat.
           </p>
 
           <a
@@ -90,6 +90,7 @@ export default function MoralAssessmentPage() {
   return (
     <div className="flex flex-1 flex-col px-4 py-8">
       <AssessmentWizard
+        draftKey={`moralFoundations-${mode}`}
         questions={getMoralQuestions(mode)}
         title={`Moral Foundations - ${mode === 'short' ? 'Short' : 'Full'} Mode`}
         onComplete={handleComplete}

@@ -1,5 +1,6 @@
 import { ensureProfile, refreshWorldviewInferences } from '@/lib/profile';
-import { AgentPersona, ChatMessage, LLMConfig, UserProfile } from '@/types/profile';
+import { refreshPersona } from '@/lib/transformer';
+import { AgentPersona, ChatMessage, LLMConfig, SavedPersona, UserProfile } from '@/types/profile';
 
 const STORAGE_KEYS = {
   PROFILE: 'psyche-agent-profile',
@@ -9,7 +10,8 @@ const STORAGE_KEYS = {
   CHAT_SESSIONS: 'psyche-agent-chat-sessions',
   ACTIVE_CHAT_TARGET: 'psyche-agent-active-chat-target',
   PROFILE_HISTORY: 'psyche-agent-profile-history',
-  DEMO_CODE: 'psyche-agent-demo-code',
+  SAVED_PERSONAS: 'psyche-agent-saved-personas',
+  ASSESSMENT_DRAFTS: 'psyche-agent-assessment-drafts',
 } as const;
 
 function getItem<T>(key: string): T | null {
@@ -129,8 +131,46 @@ export function savePersona(persona: AgentPersona): void {
   setItem(STORAGE_KEYS.PERSONA, persona);
 }
 
-export function loadPersona(): AgentPersona | null {
-  return getItem<AgentPersona>(STORAGE_KEYS.PERSONA);
+/**
+ * The persona for this profile. It is rebuilt from the profile as it is now, so
+ * a corrected score takes effect, and sections the person edited are kept.
+ */
+export function loadPersona(profile: UserProfile): AgentPersona | null {
+  const saved = getItem<AgentPersona>(STORAGE_KEYS.PERSONA);
+  return saved?.blueprint && saved.profileId === profile.metadata.id ? refreshPersona(profile, saved) : null;
+}
+
+export const MAX_SAVED_PERSONAS = 12;
+
+export function loadSavedPersonas(): SavedPersona[] {
+  const saved = getItem<SavedPersona[]>(STORAGE_KEYS.SAVED_PERSONAS);
+  return Array.isArray(saved) ? saved.filter((s) => s?.id && s.name && s.persona?.systemPrompt) : [];
+}
+
+/** Keeps a copy that later profile changes do not affect. */
+export function addSavedPersona(name: string, persona: AgentPersona): SavedPersona[] {
+  const next = [...loadSavedPersonas(), { id: generateId(), name: name.trim().slice(0, 40), persona }].slice(-MAX_SAVED_PERSONAS);
+  setItem(STORAGE_KEYS.SAVED_PERSONAS, next);
+  return next;
+}
+
+export function removeSavedPersona(id: string): SavedPersona[] {
+  const next = loadSavedPersonas().filter((s) => s.id !== id);
+  setItem(STORAGE_KEYS.SAVED_PERSONAS, next);
+  clearChatSession(`saved:${id}`);
+  return next;
+}
+
+/** Answers to a questionnaire that is not finished. */
+export function loadAssessmentDraft(key: string): Record<string, number> {
+  return getItem<Record<string, Record<string, number>>>(STORAGE_KEYS.ASSESSMENT_DRAFTS)?.[key] ?? {};
+}
+
+export function saveAssessmentDraft(key: string, answers: Record<string, number>): void {
+  const drafts = getItem<Record<string, Record<string, number>>>(STORAGE_KEYS.ASSESSMENT_DRAFTS) ?? {};
+  if (Object.keys(answers).length) drafts[key] = answers;
+  else delete drafts[key];
+  setItem(STORAGE_KEYS.ASSESSMENT_DRAFTS, drafts);
 }
 
 export function saveLLMConfig(config: LLMConfig): void {
@@ -143,15 +183,6 @@ export function saveLLMConfig(config: LLMConfig): void {
 
 export function loadLLMConfig(): LLMConfig | null {
   return normalizeLLMConfig(getItem<unknown>(STORAGE_KEYS.LLM_CONFIG));
-}
-
-export function saveDemoCode(code: string): void {
-  setItem(STORAGE_KEYS.DEMO_CODE, code.trim());
-}
-
-export function loadDemoCode(): string {
-  const code = getItem<unknown>(STORAGE_KEYS.DEMO_CODE);
-  return typeof code === 'string' ? code : '';
 }
 
 function loadChatSessions(): Record<string, ChatMessage[]> {
@@ -238,7 +269,12 @@ export function exportAgentBundleJSON(profile: UserProfile, persona: AgentPerson
 }
 
 export function importProfileJSON(json: string): UserProfile {
-  const parsed = JSON.parse(json);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    throw new Error('That is not a complete PsycheAgent file. Copy the whole export, from the first { to the last }.');
+  }
   const normalized = normalizeProfile(parsed);
   if (!normalized) {
     throw new Error('Invalid profile format. Expected a PsycheAgent export or compatible legacy profile.');
@@ -286,6 +322,7 @@ export function clearAllAppData(): void {
     'psyche-agent-onboarding-dismissed-v2',
     'psyche-agent-legal-acknowledged-at-v2',
     'psyche-agent-onboarding-dismissed-v1',
+    'psyche-agent-demo-code', // Saved by an earlier version.
     'psyche-agent-legal-acknowledged-at-v1',
   ];
   for (const key of keys) {

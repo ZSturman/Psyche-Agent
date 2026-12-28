@@ -78,10 +78,11 @@ function ProfileDashboard() {
 
   function handleClearData() {
     const ok = window.confirm(
-      'This permanently deletes your saved profile, chat history, persona, API key, and demo code from this browser. Continue?'
+      'This permanently deletes your saved profile, chat history, personas, unfinished questionnaires, API key, and demo access from this browser. Continue?'
     );
     if (!ok) return;
     clearAllAppData();
+    void fetch('/api/session', { method: 'DELETE' }).catch(() => {});
     router.replace('/');
     router.refresh();
   }

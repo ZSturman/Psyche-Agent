@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowUpRight, Brain } from 'lucide-react';
 import AssessmentWizard from '@/components/assessment/AssessmentWizard';
 import { getPersonalityQuestions } from '@/data/personality-questions';
-import { scorePersonality } from '@/lib/scoring';
+import { describeContradictions, findContradictions, scorePersonality } from '@/lib/scoring';
 import { loadProfile, saveProfile } from '@/lib/storage';
 import { createEmptyProfile, updateAssessment } from '@/lib/profile';
 import { AssessmentAnswer } from '@/types/profile';
@@ -21,7 +21,7 @@ export default function PersonalityAssessmentPage() {
     const profile = loadProfile() || createEmptyProfile('My Profile');
 
     const updated = updateAssessment(profile, 'personality16', scores, 'assessment', {
-      summary: `Completed ${mode} 16-type personality assessment`,
+      summary: `Completed ${mode} 16-type personality assessment.${describeContradictions(findContradictions('personality16', questions, answers))}`,
       note: mode === 'short'
         ? 'Short assessment completed. This module is measured but lower fidelity than a full questionnaire.'
         : 'Full assessment completed in app.',
@@ -90,6 +90,7 @@ export default function PersonalityAssessmentPage() {
   return (
     <div className="flex flex-1 flex-col px-4 py-8">
       <AssessmentWizard
+        draftKey={`personality16-${mode}`}
         questions={getPersonalityQuestions(mode)}
         title={`16-Type Personality - ${mode === 'short' ? 'Short' : 'Full'} Mode`}
         onComplete={handleComplete}
