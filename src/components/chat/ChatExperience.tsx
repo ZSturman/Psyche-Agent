@@ -27,13 +27,12 @@ import {
   generateId,
   loadActiveChatTarget,
   loadChatSession,
-  loadDemoCode,
   loadLLMConfig,
   loadPersona,
   loadProfile,
+  loadSavedPersonas,
   saveActiveChatTarget,
   saveChatSession,
-  saveDemoCode,
   saveLLMConfig,
 } from '@/lib/storage';
 import Link from 'next/link';
@@ -41,7 +40,8 @@ import { SAFETY_DIRECTIVE } from '@/lib/behavior';
 import { ChatError } from '@/lib/chat-errors';
 import { DEMO_MAX_INPUT_CHARS, MAX_MESSAGE_CHARS, trimHistory } from '@/lib/chat-limits';
 import { mentionsCrisis } from '@/lib/crisis';
-import { fetchLLMRuntimeConfig, formatMessages, shouldCallDirectly, streamChat } from '@/lib/llm';
+import { fetchLLMRuntimeConfig, formatMessages, shouldCallDirectly, streamChat, unlockDemo } from '@/lib/llm';
+import type { LocalModel } from '@/lib/local-models';
 import { getDefaultModel, MODEL_CATALOG, PROVIDER_LABELS, resolveModel } from '@/lib/models';
 import { getChatTargets, pickRandomPremadeTargetId } from '@/lib/chat-targets';
 import { track } from '@/lib/analytics';
@@ -57,14 +57,14 @@ const FALLBACK_RUNTIME_CONFIG: LLMRuntimeConfig = {
   defaultModel: getDefaultModel('openai'),
   credentialMode: 'user',
   models: MODEL_CATALOG,
-  demo: { status: 'off', requiresCode: false, messagesPerDay: 0 },
+  demo: { status: 'off', requiresCode: false, hasAccess: false, local: false, messagesPerDay: 0 },
   localProxy: false,
 };
 
 export default function ChatExperience() {
   const [profile] = useState<UserProfile | null>(() => loadProfile());
-  const [savedPersona] = useState(() => loadPersona());
-  const initialTargets = getChatTargets(profile, savedPersona);
+  const [savedPersona] = useState(() => (profile ? loadPersona(profile) : null));
+  const initialTargets = getChatTargets(profile, savedPersona, loadSavedPersonas());
   const initialTargetId = (() => {
     const saved = loadActiveChatTarget();
     if (saved && initialTargets.some((t) => t.targetId === saved)) return saved;
@@ -83,7 +83,8 @@ export default function ChatExperience() {
   /** Until this is true we do not know which route a message should take. */
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [demoCode, setDemoCode] = useState(() => loadDemoCode());
+  const [demoCode, setDemoCode] = useState('');
+  const [codeError, setCodeError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showPromptModal, setShowPromptModal] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
@@ -95,11 +96,13 @@ export default function ChatExperience() {
   const [baseURL, setBaseURL] = useState<string>(() => savedConfig?.baseURL ?? LM_STUDIO_DEFAULT_BASE_URL);
   const [responseStyle, setResponseStyle] = useState<ResponseStyle>(() => savedConfig?.responseStyle ?? 'concise');
   const [debateMode, setDebateMode] = useState<boolean>(() => savedConfig?.debateMode ?? false);
-  const [discoveredModels, setDiscoveredModels] = useState<string[]>([]);
+  const [discoveredModels, setDiscoveredModels] = useState<LocalModel[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const byokTrackedRef = useRef(false);
+  /** Local model names cannot be guessed, so remember the last one when switching away. */
+  const localModelRef = useRef(savedConfig?.provider === 'customOpenAI' ? savedConfig.model : '');
 
   const activeTarget = targets.find((t) => t.targetId === activeTargetId) ?? targets[0];
   const appHostedAvailable = Object.values(runtimeConfig.availability).some(Boolean);
@@ -135,17 +138,18 @@ export default function ChatExperience() {
         // Keep saved settings only if they can still be used.
         const canKeep =
           savedConfig !== null &&
-          (savedConfig.provider === 'customOpenAI' ||
+          ((savedConfig.provider === 'customOpenAI' && savedConfig.credentialMode === 'user') ||
             (savedConfig.credentialMode === 'user'
               ? Boolean(savedConfig.apiKey)
               : config.availability[savedConfig.provider]));
         const nextProvider: LLMProvider = canKeep ? savedConfig.provider : (config.defaultProvider ?? 'openai');
         const nextMode: LLMCredentialMode =
-          nextProvider === 'customOpenAI' ? 'user' : canKeep ? savedConfig.credentialMode : config.credentialMode;
+          canKeep ? savedConfig.credentialMode : config.credentialMode;
         const nextModel = resolveModel(nextProvider, canKeep ? savedConfig.model : config.defaultModel, config.models);
         setCredentialMode(nextMode);
         setProvider(nextProvider);
         setModel(nextModel.id);
+        if (!canKeep && config.localBaseURL) setBaseURL(config.localBaseURL);
         if (nextModel.replaced && nextMode === 'user') {
           const label = config.models[nextProvider].find((m) => m.id === nextModel.id)?.label ?? nextModel.id;
           setNotice(`${nextModel.replaced} is no longer available, so you are now using ${label}. You can change this in Chat Setup.`);
@@ -164,8 +168,6 @@ export default function ChatExperience() {
   }, [savedConfig]);
 
   useEffect(() => { saveActiveChatTarget(activeTargetId); }, [activeTargetId]);
-
-  useEffect(() => { saveDemoCode(demoCode); }, [demoCode]);
 
   useEffect(() => {
     saveLLMConfig({
@@ -190,11 +192,13 @@ export default function ChatExperience() {
   }, [apiKey, baseURL, credentialMode, model, provider, responseStyle, debateMode]);
 
   function handleProviderChange(next: LLMProvider) {
+    if (provider === 'customOpenAI' && !isDemo) localModelRef.current = model;
     setProvider(next);
-    setModel(resolveModel(next, null, runtimeConfig.models).id);
+    const localDefault = runtimeConfig.defaultProvider === 'customOpenAI' ? runtimeConfig.defaultModel : null;
+    setModel(resolveModel(next, next === 'customOpenAI' ? localModelRef.current || localDefault : null, runtimeConfig.models).id);
     setNotice(null);
-    // customOpenAI is always user-credentialed.
-    if (next === 'customOpenAI') setCredentialMode('user');
+    // A local server belongs to the visitor, except in the demo rehearsal.
+    if (next === 'customOpenAI' && !runtimeConfig.demo.local) setCredentialMode('user');
   }
 
   function handleCredentialModeChange(next: LLMCredentialMode) {
@@ -203,6 +207,15 @@ export default function ChatExperience() {
       handleProviderChange(runtimeConfig.defaultProvider);
       setCredentialMode('app');
     }
+  }
+
+  async function handleUnlock() {
+    const problem = await unlockDemo(demoCode);
+    setCodeError(problem);
+    if (problem) return;
+    setDemoCode('');
+    setError(null);
+    setRuntimeConfig((current) => ({ ...current, demo: { ...current.demo, hasAccess: true } }));
   }
 
   function handleTargetSelect(targetId: string) {
@@ -221,7 +234,7 @@ export default function ChatExperience() {
   /** Explains what is missing before a message can be sent, or returns null. */
   function findSetupProblem(): ChatProblem | null {
     if (isDemo) {
-      if (runtimeConfig.demo.requiresCode && !demoCode.trim()) {
+      if (runtimeConfig.demo.requiresCode && !runtimeConfig.demo.hasAccess) {
         return { code: 'demo_code_required', message: 'Enter the access code from your invitation in Chat Setup to use the free demo.' };
       }
       return providerIsAppHosted
@@ -288,9 +301,8 @@ export default function ChatExperience() {
           provider,
           model: useModel,
           apiKey: isDemo ? undefined : apiKey.trim() || undefined,
-          demoCode: isDemo ? demoCode.trim() || undefined : undefined,
           messages: formatMessages(activeTarget.persona.systemPrompt, conversation),
-          baseURL: provider === 'customOpenAI' ? baseURL.trim() : undefined,
+          baseURL: provider === 'customOpenAI' && !isDemo ? baseURL.trim() : undefined,
           direct: isDirect,
           responseStyle,
           debateMode,
@@ -312,7 +324,15 @@ export default function ChatExperience() {
     } catch (caught) {
       if ((caught as Error)?.name === 'AbortError') return; // handleStop has already tidied up.
       const isKnown = caught instanceof ChatError;
-      const suggested = isKnown && !isDemo ? models.find((m) => m.id === caught.suggestedModel) : undefined;
+      const suggested =
+        !isKnown || isDemo || !caught.suggestedModel
+          ? undefined
+          : provider === 'customOpenAI'
+            ? { id: caught.suggestedModel, label: caught.suggestedModel }
+            : models.find((m) => m.id === caught.suggestedModel);
+      if (isKnown && isDemo && caught.code === 'demo_code_required') {
+        setRuntimeConfig((current) => ({ ...current, demo: { ...current.demo, hasAccess: false } }));
+      }
       setError({
         code: isKnown ? caught.code : undefined,
         message: isKnown ? caught.message : 'Something went wrong. Try again in a moment.',
@@ -562,8 +582,8 @@ export default function ChatExperience() {
                 />
                 {discoveredModels.length > 0 ? (
                   <datalist id="custom-models-list">
-                    {discoveredModels.map((id) => (
-                      <option key={id} value={id} />
+                    {discoveredModels.map((m) => (
+                      <option key={m.id} value={m.id} label={m.loaded ? `${m.id} (ready)` : m.id} />
                     ))}
                   </datalist>
                 ) : null}
@@ -598,33 +618,48 @@ export default function ChatExperience() {
             baseURL={baseURL}
             onBaseURLChange={setBaseURL}
             direct={isDirect}
-            onCustomModelsDiscovered={(ids) => {
-              setDiscoveredModels(ids);
-              if (ids.length > 0 && (!model.trim() || !ids.includes(model))) {
-                setModel(ids[0]);
-              }
+            onCustomModelsDiscovered={(found, best) => {
+              setDiscoveredModels(found);
+              if (best && !found.some((m) => m.id === model)) setModel(best);
             }}
           />
         ) : (
           <div className="space-y-3 text-sm text-muted-foreground">
             <p>
-              The free demo uses this site’s own {PROVIDER_LABELS[provider]} account, so you do not need a key. You can send up
-              to {runtimeConfig.demo.messagesPerDay} messages a day while the demo’s shared budget lasts. Demo messages are
-              processed by {PROVIDER_LABELS[provider]}.{' '}
+              {runtimeConfig.demo.local
+                ? 'This is a rehearsal of the free demo. A model on this computer answers, and spending is counted with pretend prices. '
+                : `The free demo uses this site’s own ${PROVIDER_LABELS[provider]} account, so you do not need a key. Demo messages are processed by ${PROVIDER_LABELS[provider]}. `}
+              You can send up to {runtimeConfig.demo.messagesPerDay} messages a day while the demo’s shared budget lasts.{' '}
               <Link href="/legal/privacy" className="underline hover:text-foreground">Privacy</Link>
             </p>
-            {runtimeConfig.demo.requiresCode ? (
-              <label className="block max-w-xs">
-                <span className="mb-1 block text-xs font-medium text-foreground">Access code from your invitation</span>
-                <input
-                  type="text"
-                  value={demoCode}
-                  onChange={(e) => setDemoCode(e.target.value)}
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono text-sm focus:border-primary focus:outline-none"
-                />
-              </label>
+            {runtimeConfig.demo.requiresCode && runtimeConfig.demo.hasAccess ? (
+              <p>Your access code was accepted on this browser.</p>
+            ) : runtimeConfig.demo.requiresCode ? (
+              <form
+                className="max-w-sm"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleUnlock();
+                }}
+              >
+                <label htmlFor="demo-code" className="mb-1 block text-xs font-medium text-foreground">Access code from your invitation</label>
+                <div className="flex gap-2">
+                  <input
+                    id="demo-code"
+                    type="text"
+                    value={demoCode}
+                    onChange={(e) => setDemoCode(e.target.value)}
+                    aria-describedby={codeError ? 'demo-code-error' : undefined}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 font-mono text-sm focus:border-primary focus:outline-none"
+                  />
+                  <button type="submit" disabled={!demoCode.trim()} className="rounded-xl bg-primary px-3 py-2 text-xs font-medium text-primary-foreground disabled:opacity-40">
+                    Unlock
+                  </button>
+                </div>
+                {codeError ? <p id="demo-code-error" role="alert" className="mt-1.5 text-xs text-destructive">{codeError}</p> : null}
+              </form>
             ) : null}
           </div>
         )}

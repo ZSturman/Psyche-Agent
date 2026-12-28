@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ExternalLink, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 import { LLMProvider, LM_STUDIO_DEFAULT_BASE_URL } from '@/types/profile';
 import { probeCustomEndpoint } from '@/lib/llm';
+import type { LocalModel } from '@/lib/local-models';
 
 interface ProviderInfo {
   name: string;
@@ -83,7 +84,7 @@ interface SetupPanelProps {
   onApiKeyChange: (key: string) => void;
   baseURL?: string;
   onBaseURLChange?: (url: string) => void;
-  onCustomModelsDiscovered?: (models: string[]) => void;
+  onCustomModelsDiscovered?: (models: LocalModel[], best?: string) => void;
   /** The browser contacts the local server itself, because this copy of PsycheAgent is hosted. */
   direct?: boolean;
 }
@@ -117,7 +118,7 @@ export default function SetupPanel({
             : 'Connected. No models reported — enter a model id manually.',
         });
         if (result.models?.length && onCustomModelsDiscovered) {
-          onCustomModelsDiscovered(result.models);
+          onCustomModelsDiscovered(result.models, result.best);
         }
       } else {
         setProbeResult({

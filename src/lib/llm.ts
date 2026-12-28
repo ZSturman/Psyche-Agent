@@ -1,6 +1,7 @@
 import { applyBehavior } from '@/lib/behavior';
 import { ChatError, type ChatErrorBody } from '@/lib/chat-errors';
 import { trimHistory } from '@/lib/chat-limits';
+import { listLocalModels, localChatOptions, pickLocalModel, planLocalChat, type LocalModel } from '@/lib/local-models';
 import { isLocalHost } from '@/lib/local-hosts';
 import { createSSEParser } from '@/lib/sse';
 import { ChatMessage, LLMProvider, LLMRuntimeConfig, ResponseStyle } from '@/types/profile';
@@ -10,8 +11,6 @@ export interface StreamChatRequest {
   model: string;
   /** The visitor's own key. Leave out to use the shared demo key. */
   apiKey?: string;
-  /** Access code for the shared demo key, when the site asks for one. */
-  demoCode?: string;
   messages: { role: string; content: string }[];
   /** Required only for provider=customOpenAI. */
   baseURL?: string;
@@ -90,15 +89,11 @@ export async function streamChat(
 }
 
 async function callApi(request: StreamChatRequest, signal?: AbortSignal): Promise<Response> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  // Header values must be plain ASCII; anything else could never match a code anyway.
-  if (request.demoCode && /^[\x20-\x7e]+$/.test(request.demoCode)) headers['x-demo-code'] = request.demoCode;
-
   let response: Response;
   try {
     response = await fetch('/api/chat', {
       method: 'POST',
-      headers,
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         provider: request.provider,
         model: request.model,
@@ -131,18 +126,29 @@ async function callLocalServer(request: StreamChatRequest, signal?: AbortSignal)
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (request.apiKey) headers.Authorization = `Bearer ${request.apiKey}`;
 
-  let response: Response;
-  try {
-    response = await fetch(`${(request.baseURL ?? '').replace(/\/$/, '')}/chat/completions`, {
+  const baseURL = (request.baseURL ?? '').replace(/\/$/, '');
+  const plan = await planLocalChat({ baseURL, apiKey: request.apiKey, model: request.model, messages: request.messages, maxTokens: 2048 });
+  if (!plan.ok) {
+    throw new ChatError('model_unavailable', 'That model is not installed on your model server.', plan.suggestedModel);
+  }
+  const post = (options: object) =>
+    fetch(`${baseURL}/chat/completions`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
         model: request.model,
-        messages: applyBehavior(request.messages, request.responseStyle ?? 'concise', request.debateMode ?? false),
+        messages: applyBehavior(plan.messages, request.responseStyle ?? 'concise', request.debateMode ?? false),
         stream: true,
+        ...options,
       }),
       signal,
     });
+
+  let response: Response;
+  try {
+    response = await post(localChatOptions(plan.maxTokens));
+    // Some local servers reject settings they do not know.
+    if (response.status === 400) response = await post({});
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') throw err;
     throw new ChatError('local_unreachable', LOCAL_HELP);
@@ -185,7 +191,9 @@ export async function fetchLLMRuntimeConfig(signal?: AbortSignal): Promise<LLMRu
 
 export interface CustomEndpointProbeResult {
   ok: boolean;
-  models?: string[];
+  models?: LocalModel[];
+  /** The model to suggest first. */
+  best?: string;
   error?: string;
 }
 
@@ -205,17 +213,26 @@ export async function probeCustomEndpoint(
       });
       return (await response.json()) as CustomEndpointProbeResult;
     }
-    const response = await fetch(`${baseURL.replace(/\/$/, '')}/models`, {
-      headers: key ? { Authorization: `Bearer ${key}` } : {},
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) return { ok: false, error: `HTTP ${response.status}` };
-    const data = (await response.json()) as { data?: { id?: string }[] };
-    const models = Array.isArray(data?.data)
-      ? data.data.map((m) => m?.id).filter((id): id is string => Boolean(id))
-      : [];
-    return { ok: true, models };
-  } catch {
+    const { models } = await listLocalModels(baseURL, key);
+    return { ok: true, models, best: pickLocalModel(models)?.id };
+  } catch (err) {
+    if (/^HTTP \d+$/.test((err as Error).message)) return { ok: false, error: (err as Error).message };
     return { ok: false, error: direct ? LOCAL_HELP : 'No answer from that address' };
+  }
+}
+
+/** Exchanges an access code for a session cookie. Returns an error to show, or null. */
+export async function unlockDemo(code: string): Promise<string | null> {
+  try {
+    const response = await fetch('/api/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    });
+    if (response.ok) return null;
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    return body?.error ?? 'That did not work. Try again in a moment.';
+  } catch {
+    return 'Could not reach PsycheAgent. Check your connection and try again.';
   }
 }

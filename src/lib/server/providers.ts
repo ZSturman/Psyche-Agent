@@ -5,6 +5,7 @@
  * `src/lib/models.ts`.
  */
 
+import { localChatOptions } from '@/lib/local-models';
 import { PROVIDER_LABELS } from '@/lib/models';
 import type { ChatErrorCode } from '@/lib/chat-errors';
 import type { LLMProvider } from '@/types/profile';
@@ -16,6 +17,8 @@ export interface ProviderRequest {
   /** Includes any hidden reasoning tokens. */
   maxOutputTokens: number;
   baseURL?: string;
+  /** Leave out optional settings, for local servers that reject ones they do not know. */
+  plain?: boolean;
 }
 
 export interface StreamEvent {
@@ -151,7 +154,7 @@ export const PROVIDER_ADAPTERS: Record<LLMProvider, ProviderAdapter> = {
     ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low', include_reasoning: false } : {}),
   })),
   mistral: openAICompatible('https://api.mistral.ai/v1', ({ maxOutputTokens }) => ({ max_tokens: maxOutputTokens })),
-  customOpenAI: openAICompatible('', () => ({})),
+  customOpenAI: openAICompatible('', ({ maxOutputTokens, plain }) => (plain ? {} : localChatOptions(maxOutputTokens))),
   anthropic,
   google,
 };

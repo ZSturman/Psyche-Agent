@@ -2,6 +2,7 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET, POST } from '@/app/api/chat/route';
+import { POST as openSession } from '@/app/api/session/route';
 import { POST as probe } from '@/app/api/probe/route';
 import { resetDemoMemory } from '@/lib/server/demo-budget';
 
@@ -21,7 +22,16 @@ function call(body: unknown, headers: Record<string, string> = {}) {
 }
 const chat = (extra: object = {}) => ({ provider: 'groq', model: 'openai/gpt-oss-120b', messages: [{ role: 'user', content: 'private words' }], ...extra });
 const sse = (...events: object[]) => new Response(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('') + 'data: [DONE]\n\n');
+const config = async (cookie = '') => (await GET(new NextRequest('http://app.test/api/chat', { headers: { cookie } }))).json();
 const okReply = () => sse({ choices: [{ delta: { content: 'Hello' } }] }, { choices: [], usage: { prompt_tokens: 100, completion_tokens: 10 } });
+const enter = (code: string) =>
+  openSession(
+    new NextRequest('http://app.test/api/session', {
+      method: 'POST',
+      headers: { host: 'app.test', origin: 'http://app.test', 'x-forwarded-for': `10.9.${visitor}.1` },
+      body: JSON.stringify({ code }),
+    })
+  );
 const errorCode = async (r: Response) => (await r.json()).error.code;
 
 beforeEach(() => {
@@ -109,13 +119,13 @@ describe('free demo', () => {
   it('is off without a server key and never falls back to someone else’s', async () => {
     vi.stubEnv('GROQ_API_KEY', '');
     expect(await errorCode(await call(chat()))).toBe('missing_key');
-    expect((await (await GET()).json()).demo.status).toBe('off');
+    expect((await config()).demo.status).toBe('off');
   });
 
   it('is on with a key, uses the configured model, and caps the reply', async () => {
-    const config = await (await GET()).json();
-    expect(config).toMatchObject({ credentialMode: 'app', defaultProvider: 'groq', demo: { status: 'ready' } });
-    expect(JSON.stringify(config)).not.toContain('gsk-server');
+    const settings = await config();
+    expect(settings).toMatchObject({ credentialMode: 'app', defaultProvider: 'groq', demo: { status: 'ready' } });
+    expect(JSON.stringify(settings)).not.toContain('gsk-server');
     await (await call(chat({ responseStyle: 'verbose', model: 'openai/gpt-oss-20b' }))).text();
     expect(JSON.parse(String(upstream.mock.calls[0][1]?.body))).toMatchObject({ model: 'openai/gpt-oss-120b', max_completion_tokens: 1500 });
   });
@@ -125,15 +135,28 @@ describe('free demo', () => {
     expect(await errorCode(await call(chat()))).toBe('demo_used_up');
     expect(upstream).not.toHaveBeenCalled();
     vi.stubEnv('DEMO_DAILY_USD_LIMIT', '0');
-    expect((await (await GET()).json()).demo.status).toBe('used_up');
+    expect((await config()).demo.status).toBe('used_up');
   });
 
-  it('requires the access code when one is set', async () => {
+  it('requires the access code when one is set, and forgets sessions when it changes', async () => {
     vi.stubEnv('DEMO_ACCESS_CODE', 'letmein');
     expect(await errorCode(await call(chat()))).toBe('demo_code_required');
-    expect(await errorCode(await call(chat(), { 'x-demo-code': 'wrong' }))).toBe('demo_code_required');
-    expect((await call(chat(), { 'x-demo-code': 'letmein' })).status).toBe(200);
+    expect((await enter('wrong')).status).toBe(401);
+    const opened = await enter('letmein');
+    const header = opened.headers.get('set-cookie')!;
+    expect(header).toMatch(/HttpOnly; SameSite=Strict/);
+    const cookie = header.split(';')[0];
+    expect(await config(cookie)).toMatchObject({ demo: { requiresCode: true, hasAccess: true } });
+    expect((await call(chat(), { cookie })).status).toBe(200);
+    vi.stubEnv('DEMO_ACCESS_CODE', 'changed');
+    expect(await errorCode(await call(chat(), { cookie }))).toBe('demo_code_required');
     expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it('limits guesses at the code', async () => {
+    vi.stubEnv('DEMO_ACCESS_CODE', 'letmein');
+    for (let i = 0; i < 10; i++) await enter('guess');
+    expect((await enter('letmein')).status).toBe(429);
   });
 
   it('is closed in production without Redis, and to requests without an Origin', async () => {

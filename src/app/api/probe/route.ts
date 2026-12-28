@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { listLocalModels, pickLocalModel } from '@/lib/local-models';
 import { validateCustomBaseURL } from '@/lib/server/chat-policy';
 import { isRequestOriginAllowed } from '@/lib/server/origin';
 import { checkRateLimit, extractClientIp, hashIp } from '@/lib/server/rate-limit';
@@ -40,20 +41,10 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
   try {
-    const response = await fetch(`${validation.url.toString().replace(/\/$/, '')}/models`, {
-      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
-      signal: AbortSignal.timeout(5000),
-      redirect: 'error',
-      cache: 'no-store',
-    });
-    if (!response.ok) return Response.json({ ok: false, error: `HTTP ${response.status}` });
-
-    const data = (await response.json()) as { data?: { id?: unknown }[] };
-    const models = Array.isArray(data?.data)
-      ? data.data.map((m) => m?.id).filter((id): id is string => typeof id === 'string').slice(0, 200)
-      : [];
-    return Response.json({ ok: true, models });
-  } catch {
-    return Response.json({ ok: false, error: 'No answer from that address' });
+    const { models } = await listLocalModels(validation.url.toString(), apiKey || undefined);
+    return Response.json({ ok: true, models, best: pickLocalModel(models)?.id });
+  } catch (err) {
+    const message = (err as Error).message;
+    return Response.json({ ok: false, error: /^HTTP \d+$/.test(message) ? message : 'No answer from that address' });
   }
 }

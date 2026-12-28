@@ -1,8 +1,8 @@
-import { timingSafeEqual } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { applyBehavior } from '@/lib/behavior';
 import type { ChatErrorBody, ChatErrorCode } from '@/lib/chat-errors';
 import { DEMO_MAX_INPUT_CHARS, trimHistory } from '@/lib/chat-limits';
+import { listLocalModels, pickLocalModel, planLocalChat } from '@/lib/local-models';
 import { getDefaultModel, isRetiredModel, PROVIDER_LABELS, resolveModel, type ModelInfo } from '@/lib/models';
 import {
   MAX_BODY_BYTES,
@@ -23,7 +23,8 @@ import {
   reserveDemoSpend,
   type DemoReservation,
 } from '@/lib/server/demo-budget';
-import { getDemoModel, getDemoProviderOrder, getModelCatalog } from '@/lib/server/model-config';
+import { checkAccess, isAccessRestricted, SESSION_COOKIE } from '@/lib/server/invites';
+import { getDemoModel, getDemoProviderOrder, getLocalDemo, getModelCatalog } from '@/lib/server/model-config';
 import { isRequestOriginAllowed } from '@/lib/server/origin';
 import {
   describeUpstreamFailure,
@@ -61,19 +62,8 @@ function getEnvKey(provider: LLMProvider): string | undefined {
   return keys[provider]?.trim() || undefined;
 }
 
-function getDemoCode(): string | undefined {
-  return process.env.DEMO_ACCESS_CODE?.trim() || undefined;
-}
-
-function isDemoCodeValid(given: string | null): boolean {
-  const expected = getDemoCode();
-  if (!expected) return true;
-  const a = Buffer.from(given?.trim() ?? '');
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
-
 function isDemoConfigured(provider: LLMProvider): boolean {
+  if (provider === 'customOpenAI') return getLocalDemo() !== null && isDemoStoreReady();
   return (
     Boolean(getEnvKey(provider)) &&
     getAppKeyAllowedProviders().has(provider) &&
@@ -107,11 +97,24 @@ function logChat(level: 'info' | 'warn', event: string, ctx: ChatLogContext, ext
   else console.info(line);
 }
 
-export async function GET() {
+/** A model server the operator set up beside this one, and the best model on it. */
+async function findLocalAI(): Promise<{ baseURL: string; model: string } | null> {
+  const baseURL = process.env.LOCAL_AI_BASE_URL?.trim();
+  if (!baseURL || !isLocalProxyEnabled()) return null;
+  try {
+    const model = pickLocalModel((await listLocalModels(baseURL, undefined, 1500)).models);
+    return model ? { baseURL, model: model.id } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function GET(req: NextRequest) {
   const catalog = getModelCatalog();
   const configured = isChatDisabled() ? [] : getDemoProviderOrder().filter(isDemoConfigured);
   const ready = configured.length > 0 && (await isDemoBudgetLeft());
   const demoProvider = ready ? configured[0] : undefined;
+  const localAI = await findLocalAI();
 
   const config: LLMRuntimeConfig = {
     availability: {
@@ -123,18 +126,23 @@ export async function GET() {
       customOpenAI: false,
       ...Object.fromEntries((ready ? configured : []).map((p) => [p, true])),
     },
-    defaultProvider: demoProvider ?? 'openai',
-    defaultModel: demoProvider ? (getDemoModel(demoProvider, catalog)?.id ?? null) : getDefaultModel('openai', catalog),
+    defaultProvider: demoProvider ?? (localAI ? 'customOpenAI' : 'openai'),
+    defaultModel: demoProvider
+      ? (getDemoModel(demoProvider, catalog)?.id ?? null)
+      : (localAI?.model ?? getDefaultModel('openai', catalog)),
     credentialMode: demoProvider ? 'app' : 'user',
     models: Object.fromEntries(
       Object.entries(catalog).map(([provider, models]) => [provider, models.map(({ id, label }) => ({ id, label }))])
     ) as LLMRuntimeConfig['models'],
     demo: {
       status: ready ? 'ready' : configured.length > 0 ? 'used_up' : 'off',
-      requiresCode: Boolean(getDemoCode()),
+      requiresCode: isAccessRestricted(),
+      hasAccess: (await checkAccess(req.cookies.get(SESSION_COOKIE)?.value).catch(() => null)) !== null,
+      local: demoProvider === 'customOpenAI',
       messagesPerDay: getDemoLimits().dailyRequestsPerVisitor,
     },
     localProxy: isLocalProxyEnabled(),
+    localBaseURL: localAI?.baseURL,
   };
   return Response.json(config, { headers: { 'Cache-Control': 'no-store' } });
 }
@@ -164,7 +172,8 @@ export async function POST(req: NextRequest) {
   }
   const provider: LLMProvider = body.provider;
   const ownKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
-  const isDemo = provider !== 'customOpenAI' && !ownKey;
+  // A local server needs no key. Leaving out its address asks for the local demo rehearsal.
+  const isDemo = !ownKey && (provider !== 'customOpenAI' || body.baseURL === undefined);
 
   if (typeof body.model !== 'string' || !body.model.trim()) {
     return fail(400, 'invalid_request', 'Model is required.');
@@ -180,7 +189,9 @@ export async function POST(req: NextRequest) {
   }
 
   let baseURL: string | undefined;
-  if (provider === 'customOpenAI') {
+  if (provider === 'customOpenAI' && isDemo) {
+    baseURL = getLocalDemo()?.baseURL;
+  } else if (provider === 'customOpenAI') {
     const check = validateCustomBaseURL(body.baseURL);
     if (!check.ok || !check.url) return fail(400, 'invalid_request', check.reason ?? 'Invalid base URL.');
     baseURL = check.url.toString();
@@ -201,7 +212,9 @@ export async function POST(req: NextRequest) {
     messageCount: validation.messages.length,
   };
 
-  for (const [config, event, message] of [
+  // Someone using their own computer's model through their own copy costs nobody anything.
+  const isOwnComputer = provider === 'customOpenAI' && !isDemo && isLocalProxyEnabled();
+  for (const [config, event, message] of isOwnComputer ? [] : [
     [RATE_LIMIT_BURST, 'rate_limit_burst', 'Too many messages in a short time. Wait a few minutes and try again.'],
     [RATE_LIMIT_DAILY, 'rate_limit_daily', 'You have reached the daily message limit for this network.'],
   ] as const) {
@@ -218,20 +231,28 @@ export async function POST(req: NextRequest) {
   let maxOutputTokens = MAX_OUTPUT_TOKENS[style];
   let conversation = validation.messages;
   let reservation: DemoReservation | undefined;
+  let demoVisitor = ipHash;
 
   if (isDemo) {
-    const envKey = getEnvKey(provider);
-    if (!envKey || !isDemoConfigured(provider)) {
+    const envKey = getEnvKey(provider) ?? '';
+    if (!isDemoConfigured(provider)) {
       return fail(400, 'missing_key', `Add your own ${PROVIDER_LABELS[provider]} API key in Chat Setup.`);
     }
     // Browsers always send Origin on a POST, so its absence means a script.
     if (process.env.NODE_ENV === 'production' && !req.headers.get('origin')) {
       return fail(403, 'origin_not_allowed', 'The free demo can only be used from this website.');
     }
-    if (!isDemoCodeValid(req.headers.get('x-demo-code'))) {
+    let access: Awaited<ReturnType<typeof checkAccess>>;
+    try {
+      access = await checkAccess(req.cookies.get(SESSION_COOKIE)?.value);
+    } catch {
+      return fail(503, 'demo_unavailable', 'The free demo is unavailable right now. Try again later or use your own key.');
+    }
+    if (!access) {
       logChat('warn', 'demo_code_rejected', logCtx);
       return fail(401, 'demo_code_required', 'The free demo needs the access code from your invitation. Enter it in Chat Setup.');
     }
+    demoVisitor = access.countAs ?? ipHash;
 
     apiKey = envKey;
     maxOutputTokens = Math.min(maxOutputTokens, DEMO_MAX_OUTPUT_TOKENS);
@@ -249,11 +270,20 @@ export async function POST(req: NextRequest) {
     logCtx.model = primary.id;
   }
 
+  if (provider === 'customOpenAI' && baseURL) {
+    const plan = await planLocalChat({ baseURL, apiKey, model: candidates[0].id, messages: conversation, maxTokens: maxOutputTokens });
+    if (!plan.ok) {
+      return fail(409, 'model_unavailable', 'That model is not installed on your model server.', { suggestedModel: plan.suggestedModel });
+    }
+    conversation = plan.messages;
+    maxOutputTokens = plan.maxTokens;
+  }
+
   const messages = applyBehavior(conversation, style, body.debateMode === true);
 
   if (isDemo) {
     const worstCase = costMicros(candidates[0], estimateInputTokens(messages), maxOutputTokens);
-    const reserved = await reserveDemoSpend(ipHash, worstCase);
+    const reserved = await reserveDemoSpend(demoVisitor, worstCase);
     if (!reserved.ok) {
       logChat('warn', `demo_denied_${reserved.reason}`, logCtx);
       if (reserved.reason === 'visitor_limit') {
@@ -281,7 +311,13 @@ export async function POST(req: NextRequest) {
   try {
     for (const candidate of candidates) {
       used = candidate;
-      upstream = await callProvider(provider, { model: candidate.id, apiKey, messages, maxOutputTokens, baseURL }, upstreamAbort.signal);
+      const input = { model: candidate.id, apiKey, messages, maxOutputTokens, baseURL };
+      upstream = await callProvider(provider, input, upstreamAbort.signal);
+      if (provider === 'customOpenAI' && upstream.status === 400) {
+        // Some local servers reject settings they do not know.
+        await upstream.body?.cancel();
+        upstream = await callProvider(provider, { ...input, plain: true }, upstreamAbort.signal);
+      }
       if (upstream.ok) {
         failure = undefined;
         break;
@@ -298,7 +334,9 @@ export async function POST(req: NextRequest) {
       return new Response(null, { status: 499 });
     }
     logChat('warn', 'chat_upstream_error', logCtx, { ms: Date.now() - started, error: (err as Error)?.name ?? 'unknown' });
-    return fail(502, 'provider_error', `Could not reach ${provider === 'customOpenAI' ? 'your model server' : PROVIDER_LABELS[provider]}. Try again in a moment.`);
+    return provider === 'customOpenAI'
+      ? fail(502, 'local_unreachable', 'Could not reach your model server. Check that it is running (in LM Studio: Developer, then Start server) and that the address in Chat Setup is right.')
+      : fail(502, 'provider_error', `Could not reach ${PROVIDER_LABELS[provider]}. Try again in a moment.`);
   }
 
   if (failure || !upstream?.body) {

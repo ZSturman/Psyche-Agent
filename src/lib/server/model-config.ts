@@ -1,5 +1,5 @@
 import { MODEL_CATALOG, type ModelCatalog, type ModelInfo } from '@/lib/models';
-import { VALID_PROVIDERS } from '@/lib/server/chat-policy';
+import { isLocalProxyEnabled, VALID_PROVIDERS } from '@/lib/server/chat-policy';
 import type { LLMProvider } from '@/types/profile';
 
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/;
@@ -43,6 +43,7 @@ const DEMO_PROVIDER_ORDER: LLMProvider[] = ['groq', 'openai', 'anthropic', 'mist
 
 /** Model the shared demo key uses for a provider: DEMO_MODEL if it is priced, else the first priced model. */
 export function getDemoModel(provider: LLMProvider, catalog = getModelCatalog()): ModelInfo | undefined {
+  if (provider === 'customOpenAI') return getLocalDemo()?.model;
   const priced = catalog[provider].filter(
     (m) => m.inputPerMillion !== undefined && m.outputPerMillion !== undefined
   );
@@ -51,5 +52,19 @@ export function getDemoModel(provider: LLMProvider, catalog = getModelCatalog())
 }
 
 export function getDemoProviderOrder(): LLMProvider[] {
-  return DEMO_PROVIDER_ORDER;
+  return getLocalDemo() ? ['customOpenAI', ...DEMO_PROVIDER_ORDER] : DEMO_PROVIDER_ORDER;
+}
+
+/**
+ * Rehearses the hosted demo for free: a model on this computer stands in for the
+ * provider, and pretend prices exercise the spending limits. Only possible where
+ * the server may contact local addresses, so never on a hosted copy.
+ */
+export function getLocalDemo(): { baseURL: string; model: ModelInfo } | null {
+  const id = process.env.DEMO_LOCAL_MODEL?.trim();
+  const baseURL = process.env.LOCAL_AI_BASE_URL?.trim();
+  if (!id || !baseURL || !isLocalProxyEnabled()) return null;
+  const [input, output] = (process.env.DEMO_LOCAL_PRICES || '0.33|0.71').split('|').map(Number);
+  if (!(input >= 0 && output >= 0)) return null;
+  return { baseURL, model: { id, label: id, inputPerMillion: input, outputPerMillion: output } };
 }

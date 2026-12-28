@@ -71,8 +71,8 @@ describe('streamChat', () => {
     const fetchMock = vi.fn<typeof fetch>(async () => streamOf(token('ok')));
     vi.stubGlobal('fetch', fetchMock);
     await streamChat({ ...request, provider: 'customOpenAI', baseURL: 'http://localhost:1234/v1/', direct: true }, () => {});
-    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:1234/v1/chat/completions');
-    expect(String(fetchMock.mock.calls[0][1]?.body)).toContain('findahelpline.com');
+    const chat = fetchMock.mock.calls.find(([url]) => url === 'http://localhost:1234/v1/chat/completions');
+    expect(String(chat?.[1]?.body)).toContain('findahelpline.com');
   });
 });
 
