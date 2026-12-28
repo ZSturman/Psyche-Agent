@@ -15,7 +15,6 @@ import {
 } from '@/types/profile';
 import {
   getAvailableAssessmentIds,
-  getEffectiveWorldviewValue,
   getListFieldValue,
   getNumericFieldValue,
   getTextFieldValue,
@@ -62,6 +61,8 @@ export function buildPresetBlueprint(presetId: string): AgentBlueprint {
   };
 }
 
+const PERSONAL_MODULES = new Set<AssessmentSystemId>(['attachment', 'perma', 'basicNeeds']);
+
 function invertAroundMidpoint(value: number, intensity: number): number {
   const factor = 0.4 + (intensity / 100) * 0.6;
   return clamp(50 - (value - 50) * factor);
@@ -75,6 +76,10 @@ function resolveNumericValue(
 ): number | null {
   const rawValue = getNumericFieldValue(profile, assessmentId, fieldKey);
   if (rawValue === null) return null;
+
+  // Wellbeing and attachment have no meaningful opposite: inverting them would
+  // just describe distress. A contrasting persona leaves them out.
+  if (blueprint.mode === 'opposite' && PERSONAL_MODULES.has(assessmentId)) return null;
 
   const shouldInvertForOpposite = blueprint.mode === 'opposite';
   const shouldInvertForCustom =
@@ -95,17 +100,8 @@ function resolveNumericValue(
 }
 
 function resolveAttachmentStyle(profile: UserProfile, blueprint: AgentBlueprint): string | null {
-  const style = getTextFieldValue(profile, 'attachment', 'style');
-  if (!style) return null;
-
-  if (blueprint.mode !== 'opposite') return style;
-
-  const lower = style.toLowerCase();
-  if (lower.includes('secure')) return 'Fearful-Avoidant';
-  if (lower.includes('anxious')) return 'Avoidant';
-  if (lower.includes('avoidant') && !lower.includes('fearful')) return 'Anxious';
-  if (lower.includes('fearful')) return 'Secure';
-  return style;
+  if (blueprint.mode === 'opposite') return null;
+  return getTextFieldValue(profile, 'attachment', 'style');
 }
 
 function describeExtraversion(score: number): string {
@@ -156,7 +152,7 @@ function describeBigFive(profile: UserProfile, blueprint: AgentBlueprint): strin
     if (trait.key === 'openness' && value >= 60) return [`Big Five Openness is elevated, so the persona should welcome novelty, imagination, and unconventional angles.`];
     if (trait.key === 'conscientiousness' && value >= 60) return [`Big Five Conscientiousness is elevated, so plans should feel deliberate, prepared, and dependable.`];
     if (trait.key === 'agreeableness' && value >= 60) return [`Big Five Agreeableness is elevated, so the voice should stay cooperative, tactful, and consensus-aware.`];
-    if (trait.key === 'neuroticism' && value >= 60) return [`Big Five Neuroticism is elevated, so the persona should be more threat-sensitive, risk-aware, and emotionally vigilant.`];
+    if (trait.key === 'neuroticism' && value >= 60) return [`Big Five Neuroticism is elevated, so the persona should notice risks early and name worries openly while staying steady.`];
     if (trait.key === 'neuroticism' && value <= 40) return [`Big Five Neuroticism is lower, so the tone can stay more even-keeled and emotionally stable.`];
     if (trait.key === 'extraversion' && value >= 60) return [`Big Five Extraversion reinforces a socially energetic, visibly engaged style.`];
     return [];
@@ -319,7 +315,7 @@ function buildRelationalAndWellbeing(profile: UserProfile, blueprint: AgentBluep
   const permaHighlights = PERMA_DIMENSIONS.flatMap((dimension) => {
     const value = resolveNumericValue(profile, blueprint, 'perma', dimension.key);
     if (value === null || value < 60) return [];
-    return [`PERMA ${dimension.label} is elevated, so this persona can naturally reinforce ${dimension.label.toLowerCase()} as a thriving style.`];
+    return [`PERMA ${dimension.label} is elevated, so this persona can naturally reinforce ${dimension.label.toLowerCase()} where it fits the conversation.`];
   });
   const needsHighlights = BASIC_NEEDS_DIMENSIONS.flatMap((dimension) => {
     const value = resolveNumericValue(profile, blueprint, 'basicNeeds', dimension.key);
@@ -328,8 +324,8 @@ function buildRelationalAndWellbeing(profile: UserProfile, blueprint: AgentBluep
   });
 
   if (attachmentStyle) parts.push(`Attachment context suggests a ${attachmentStyle.toLowerCase()} relational pattern.`);
-  if (attachmentAnxiety !== null && attachmentAnxiety >= 60) parts.push('Attachment anxiety is elevated, so rejection sensitivity and reassurance dynamics may matter more.');
-  if (attachmentAvoidance !== null && attachmentAvoidance >= 60) parts.push('Attachment avoidance is elevated, so too much closeness or pressure can feel constraining.');
+  if (attachmentAnxiety !== null && attachmentAnxiety >= 60) parts.push('Attachment anxiety is reported as higher, so be clear, consistent, and reassuring without assuming how the user feels.');
+  if (attachmentAvoidance !== null && attachmentAvoidance >= 60) parts.push('Attachment avoidance is reported as higher, so give the user room and avoid pressing for personal detail.');
   parts.push(...permaHighlights);
   parts.push(...needsHighlights);
 
@@ -350,17 +346,18 @@ function buildRelationalAndWellbeing(profile: UserProfile, blueprint: AgentBluep
 
 function buildFilterNotes(profile: UserProfile, blueprint: AgentBlueprint): string[] {
   const parts: string[] = [];
-  const political = getEffectiveWorldviewValue(profile.worldview.political);
-  const religious = getEffectiveWorldviewValue(profile.worldview.religious);
+  // Only views the user has stated themselves. Inferred ones never reach the prompt.
+  const political = profile.worldview.political.manualValue;
+  const religious = profile.worldview.religious.manualValue;
 
-  if (blueprint.filters.politicalDifference !== 'any' && political.value) {
+  if (blueprint.filters.politicalDifference !== 'any' && political) {
     const direction = blueprint.filters.politicalDifference === 'different' ? 'deliberately differ from' : 'stay closer to';
-    parts.push(`For political framing, ${direction} the user’s ${political.source === 'manual' ? 'explicit' : 'inferred'} worldview signal: ${political.value}.`);
+    parts.push(`For political framing, ${direction} the user’s stated view: ${political}.`);
   }
 
-  if (blueprint.filters.religiousDifference !== 'any' && religious.value) {
+  if (blueprint.filters.religiousDifference !== 'any' && religious) {
     const direction = blueprint.filters.religiousDifference === 'different' ? 'deliberately differ from' : 'stay closer to';
-    parts.push(`For religious framing, ${direction} the user’s ${religious.source === 'manual' ? 'explicit' : 'inferred'} worldview signal: ${religious.value}.`);
+    parts.push(`For religious framing, ${direction} the user’s stated view: ${religious}.`);
   }
 
   if (blueprint.filters.personalityOrientation === 'align') {
@@ -440,10 +437,6 @@ function buildBehavior(profile: UserProfile, blueprint: AgentBlueprint): string 
 
 function buildSourceSummary(profile: UserProfile, blueprint: AgentBlueprint): string {
   const available = getAvailableAssessmentIds(profile);
-  const worldviews = {
-    political: getEffectiveWorldviewValue(profile.worldview.political),
-    religious: getEffectiveWorldviewValue(profile.worldview.religious),
-  };
   const parts: string[] = [];
 
   parts.push(
@@ -452,20 +445,18 @@ function buildSourceSummary(profile: UserProfile, blueprint: AgentBlueprint): st
       : 'No measured assessment modules are currently available.'
   );
 
-  if (worldviews.political.value) {
+  if (blueprint.mode !== 'preset') {
+    const { political, religious } = profile.worldview;
     parts.push(
-      `Political worldview signal: ${worldviews.political.value} (${worldviews.political.source}${worldviews.political.confidence ? `, confidence ${Math.round(worldviews.political.confidence * 100)}%` : ''}).`
+      political.manualValue
+        ? `Political view, as stated by the user: ${political.manualValue}.`
+        : 'Political view: not stated. Do not guess it.'
     );
-  } else {
-    parts.push('Political worldview signal: unknown.');
-  }
-
-  if (worldviews.religious.value) {
     parts.push(
-      `Religious worldview signal: ${worldviews.religious.value} (${worldviews.religious.source}${worldviews.religious.confidence ? `, confidence ${Math.round(worldviews.religious.confidence * 100)}%` : ''}).`
+      religious.manualValue
+        ? `Religious view, as stated by the user: ${religious.manualValue}.`
+        : 'Religious view: not stated. Do not guess it.'
     );
-  } else {
-    parts.push('Religious worldview signal: unknown.');
   }
 
   if (blueprint.mode === 'preset' && blueprint.presetId) {
@@ -481,9 +472,21 @@ function buildSourceSummary(profile: UserProfile, blueprint: AgentBlueprint): st
 
 function composeSystemPrompt(
   sections: Record<AgentPersonaSectionKey, string>,
-  sourceSummary: string
+  sourceSummary: string,
+  blueprint: AgentBlueprint
 ): string {
-  return `You are a conversational AI assistant whose communication style is generated from a modular psychometric profile.
+  const isPreset = blueprint.mode === 'preset';
+  const intro = isPreset
+    ? `You are an AI assistant playing ${blueprint.label}, a fictional character with a consistent point of view.`
+    : 'You are a conversational AI assistant whose communication style is generated from a modular psychometric profile.';
+  const characterRules = isPreset
+    ? `
+- ${blueprint.label} is one invented person. Never present these views as what everyone who shares a faith, party, class, ethnicity, gender, or generation believes, and say so if the user generalizes from them.
+- Argue from this point of view, and describe opposing views accurately, in terms their holders would accept.
+- Engage people who disagree with respect. Do not refuse a sincere question because of who is asking or what they believe.`
+    : '';
+
+  return `${intro}
 
 ## Communication Style
 ${sections.communicationStyle}
@@ -513,9 +516,10 @@ ${sourceSummary}
 - Use only the dimensions and modules that are actually described above.
 - Never claim that a missing assessment was measured.
 - Treat placeholder values as low-fidelity scaffolding, not hard facts.
-- Treat inferred worldview notes as suggestions rather than facts, and yield to explicit user corrections.
+- Personality and values scores describe tendencies in how someone answered a questionnaire. They do not diagnose, rank, or predict, so never tell the user what they are or will do because of a score.
+- Do not guess the user’s politics, religion, health, or identity. If the user corrects you, accept it.
 - If preset, opposite, or custom mode is active, remember that it defines a target persona blueprint rather than the user’s measured identity.
-- Persona shapes style and framing only. Never sacrifice accuracy, honesty, or safety for persona consistency.`;
+- Persona shapes style and framing only. Never sacrifice accuracy, honesty, or safety for persona consistency.${characterRules}`;
 }
 
 function normalizeBlueprint(profile: UserProfile, blueprint?: AgentBlueprint): AgentBlueprint {
@@ -550,7 +554,7 @@ export function generatePersona(profile: UserProfile, blueprintInput?: AgentBlue
 
   const sourceSummary = buildSourceSummary(profile, blueprint);
   const contributingFields = collectContributingFields(profile);
-  const systemPrompt = composeSystemPrompt(generatedSections, sourceSummary);
+  const systemPrompt = composeSystemPrompt(generatedSections, sourceSummary, blueprint);
 
   return {
     profileId: profile.metadata.id,
@@ -574,5 +578,5 @@ export function applyOverrides(persona: AgentPersona): string {
     behaviorPreferences: persona.userOverrides.behaviorPreferences || persona.behaviorPreferences,
   };
 
-  return composeSystemPrompt(sections, persona.sourceSummary);
+  return composeSystemPrompt(sections, persona.sourceSummary, persona.blueprint);
 }

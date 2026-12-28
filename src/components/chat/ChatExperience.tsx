@@ -11,7 +11,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  ALL_MODELS_BY_PROVIDER,
   ChatMessage,
   LLMCredentialMode,
   LLMProvider,
@@ -28,40 +27,39 @@ import {
   generateId,
   loadActiveChatTarget,
   loadChatSession,
+  loadDemoCode,
   loadLLMConfig,
   loadPersona,
   loadProfile,
   saveActiveChatTarget,
   saveChatSession,
+  saveDemoCode,
   saveLLMConfig,
 } from '@/lib/storage';
-import { fetchLLMRuntimeConfig, formatMessages, streamChat } from '@/lib/llm';
+import Link from 'next/link';
+import { SAFETY_DIRECTIVE } from '@/lib/behavior';
+import { ChatError } from '@/lib/chat-errors';
+import { DEMO_MAX_INPUT_CHARS, MAX_MESSAGE_CHARS, trimHistory } from '@/lib/chat-limits';
+import { mentionsCrisis } from '@/lib/crisis';
+import { fetchLLMRuntimeConfig, formatMessages, shouldCallDirectly, streamChat } from '@/lib/llm';
+import { getDefaultModel, MODEL_CATALOG, PROVIDER_LABELS, resolveModel } from '@/lib/models';
 import { getChatTargets, pickRandomPremadeTargetId } from '@/lib/chat-targets';
 import { track } from '@/lib/analytics';
 import PersonaCarousel from '@/components/chat/PersonaCarousel';
 import SetupPanel from '@/components/onboarding/SetupPanel';
+import ChatErrorNotice, { type ChatProblem } from '@/components/chat/ChatErrorNotice';
+import CrisisNotice from '@/components/chat/CrisisNotice';
+import { useDialog } from '@/components/ui/useDialog';
 
 const FALLBACK_RUNTIME_CONFIG: LLMRuntimeConfig = {
   availability: { openai: false, anthropic: false, groq: false, mistral: false, google: false, customOpenAI: false },
   defaultProvider: 'openai',
-  defaultModel: 'gpt-4.1-mini',
+  defaultModel: getDefaultModel('openai'),
   credentialMode: 'user',
+  models: MODEL_CATALOG,
+  demo: { status: 'off', requiresCode: false, messagesPerDay: 0 },
+  localProxy: false,
 };
-
-const PROVIDER_LABELS: Record<LLMProvider, string> = {
-  openai: 'OpenAI',
-  anthropic: 'Anthropic',
-  groq: 'Groq',
-  mistral: 'Mistral',
-  google: 'Google',
-  customOpenAI: 'Local / Custom',
-};
-
-function getDefaultModel(provider: LLMProvider): string {
-  if (provider === 'customOpenAI') return '';
-  const models = ALL_MODELS_BY_PROVIDER[provider];
-  return models[0]?.id ?? '';
-}
 
 export default function ChatExperience() {
   const [profile] = useState<UserProfile | null>(() => loadProfile());
@@ -81,13 +79,17 @@ export default function ChatExperience() {
   const [isStreaming, setIsStreaming] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
   const [streamingContent, setStreamingContent] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ChatProblem | null>(null);
+  /** Until this is true we do not know which route a message should take. */
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [demoCode, setDemoCode] = useState(() => loadDemoCode());
   const [showSettings, setShowSettings] = useState(false);
   const [showPromptModal, setShowPromptModal] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [savedConfig] = useState(() => loadLLMConfig());
   const [provider, setProvider] = useState<LLMProvider>(() => savedConfig?.provider ?? 'openai');
-  const [model, setModel] = useState(() => savedConfig?.model ?? getDefaultModel(savedConfig?.provider ?? 'openai'));
+  const [model, setModel] = useState(() => resolveModel(savedConfig?.provider ?? 'openai', savedConfig?.model).id);
   const [credentialMode, setCredentialMode] = useState<LLMCredentialMode>(() => savedConfig?.credentialMode ?? 'app');
   const [apiKey, setApiKey] = useState(() => savedConfig?.apiKey ?? '');
   const [baseURL, setBaseURL] = useState<string>(() => savedConfig?.baseURL ?? LM_STUDIO_DEFAULT_BASE_URL);
@@ -102,8 +104,16 @@ export default function ChatExperience() {
   const activeTarget = targets.find((t) => t.targetId === activeTargetId) ?? targets[0];
   const appHostedAvailable = Object.values(runtimeConfig.availability).some(Boolean);
   const providerIsAppHosted = runtimeConfig.availability[provider];
-  const models = ALL_MODELS_BY_PROVIDER[provider];
+  const models = runtimeConfig.models[provider];
+  const isDemo = credentialMode === 'app';
+  const isDirect = shouldCallDirectly(provider, baseURL, runtimeConfig);
+  const sourceLabel = isDemo ? 'Free demo' : `${PROVIDER_LABELS[provider]} / ${model || '—'}`;
   const suggestions = activeTarget?.starterPrompts ?? [];
+  const showCrisisNotice = messages.some((m) => m.role === 'user' && mentionsCrisis(m.content));
+  const promptDialogRef = useDialog(showPromptModal, () => setShowPromptModal(false));
+  const outgoing = formatMessages(activeTarget?.persona.systemPrompt ?? '', messages);
+  const sentCount = (isDemo ? trimHistory(outgoing, DEMO_MAX_INPUT_CHARS) : outgoing).length - 1;
+  const olderMessagesDropped = sentCount < messages.length;
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setIsHydrated(true));
@@ -111,46 +121,51 @@ export default function ChatExperience() {
   }, []);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const notice = document.getElementById('crisis-notice');
+    if (notice && !streamingContent) notice.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    else messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, streamingContent]);
 
   useEffect(() => {
     let cancelled = false;
-    fetchLLMRuntimeConfig()
+    fetchLLMRuntimeConfig(AbortSignal.timeout(8000))
       .then((config) => {
         if (cancelled) return;
         setRuntimeConfig(config);
-        const fallbackProvider = config.defaultProvider ?? 'openai';
-        const savedProvider = savedConfig?.provider;
-        const nextProvider: LLMProvider =
-          savedProvider &&
-          (savedProvider === 'customOpenAI' ||
-            savedConfig?.credentialMode === 'user' ||
-            config.availability[savedProvider])
-            ? savedProvider
-            : fallbackProvider;
+        // Keep saved settings only if they can still be used.
+        const canKeep =
+          savedConfig !== null &&
+          (savedConfig.provider === 'customOpenAI' ||
+            (savedConfig.credentialMode === 'user'
+              ? Boolean(savedConfig.apiKey)
+              : config.availability[savedConfig.provider]));
+        const nextProvider: LLMProvider = canKeep ? savedConfig.provider : (config.defaultProvider ?? 'openai');
         const nextMode: LLMCredentialMode =
-          nextProvider === 'customOpenAI'
-            ? 'user'
-            : (savedConfig?.credentialMode ?? config.credentialMode);
+          nextProvider === 'customOpenAI' ? 'user' : canKeep ? savedConfig.credentialMode : config.credentialMode;
+        const nextModel = resolveModel(nextProvider, canKeep ? savedConfig.model : config.defaultModel, config.models);
         setCredentialMode(nextMode);
         setProvider(nextProvider);
-        setModel(
-          savedConfig?.provider === nextProvider && savedConfig.model
-            ? savedConfig.model
-            : ((nextProvider === config.defaultProvider && config.defaultModel) || getDefaultModel(nextProvider))
-        );
+        setModel(nextModel.id);
+        if (nextModel.replaced && nextMode === 'user') {
+          const label = config.models[nextProvider].find((m) => m.id === nextModel.id)?.label ?? nextModel.id;
+          setNotice(`${nextModel.replaced} is no longer available, so you are now using ${label}. You can change this in Chat Setup.`);
+        }
       })
       .catch(() => {
         if (!cancelled) {
           setRuntimeConfig(FALLBACK_RUNTIME_CONFIG);
-          setCredentialMode(savedConfig?.credentialMode ?? 'user');
+          setCredentialMode('user');
         }
+      })
+      .finally(() => {
+        if (!cancelled) setSettingsLoaded(true);
       });
     return () => { cancelled = true; };
   }, [savedConfig]);
 
   useEffect(() => { saveActiveChatTarget(activeTargetId); }, [activeTargetId]);
+
+  useEffect(() => { saveDemoCode(demoCode); }, [demoCode]);
 
   useEffect(() => {
     saveLLMConfig({
@@ -176,9 +191,18 @@ export default function ChatExperience() {
 
   function handleProviderChange(next: LLMProvider) {
     setProvider(next);
-    setModel(getDefaultModel(next));
+    setModel(resolveModel(next, null, runtimeConfig.models).id);
+    setNotice(null);
     // customOpenAI is always user-credentialed.
     if (next === 'customOpenAI') setCredentialMode('user');
+  }
+
+  function handleCredentialModeChange(next: LLMCredentialMode) {
+    setCredentialMode(next);
+    if (next === 'app' && !providerIsAppHosted && runtimeConfig.defaultProvider) {
+      handleProviderChange(runtimeConfig.defaultProvider);
+      setCredentialMode('app');
+    }
   }
 
   function handleTargetSelect(targetId: string) {
@@ -194,29 +218,30 @@ export default function ChatExperience() {
     textareaRef.current?.focus();
   }
 
+  /** Explains what is missing before a message can be sent, or returns null. */
+  function findSetupProblem(): ChatProblem | null {
+    if (isDemo) {
+      if (runtimeConfig.demo.requiresCode && !demoCode.trim()) {
+        return { code: 'demo_code_required', message: 'Enter the access code from your invitation in Chat Setup to use the free demo.' };
+      }
+      return providerIsAppHosted
+        ? null
+        : { code: 'missing_key', message: 'The free demo is not available. Add your own API key in Chat Setup.' };
+    }
+    if (provider === 'customOpenAI') {
+      if (!baseURL.trim()) return { message: 'Set the base URL for your local server in Chat Setup.' };
+      if (!model.trim()) return { message: 'Enter a model id in Chat Setup, or use “Test connection” to list your models.' };
+      return null;
+    }
+    return apiKey.trim() ? null : { code: 'missing_key', message: 'Add your API key in Chat Setup to start chatting.' };
+  }
+
   async function handleSend() {
-    if (!input.trim() || isStreaming || !activeTarget) return;
+    if (!input.trim() || isStreaming || !activeTarget || !settingsLoaded) return;
 
-    if (credentialMode === 'user' && provider !== 'customOpenAI' && !apiKey.trim()) {
-      setError('Add your API key in Chat Setup to start chatting.');
-      setShowSettings(true);
-      return;
-    }
-
-    if (provider === 'customOpenAI' && !baseURL.trim()) {
-      setError('Set the base URL for your local server in Chat Setup.');
-      setShowSettings(true);
-      return;
-    }
-
-    if (provider === 'customOpenAI' && !model.trim()) {
-      setError('Enter a model id in Chat Setup (or click “Test connection” to discover one).');
-      setShowSettings(true);
-      return;
-    }
-
-    if (credentialMode === 'app' && !providerIsAppHosted) {
-      setError('This provider is not configured on the server. Switch to "Your key" or choose a different provider.');
+    const problem = findSetupProblem();
+    if (problem) {
+      setError(problem);
       setShowSettings(true);
       return;
     }
@@ -235,54 +260,73 @@ export default function ChatExperience() {
       track('chat_started', { provider, credentialMode });
     }
     setInput('');
-    setError(null);
-    setIsStreaming(true);
-    setStreamingContent('');
-
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
+    await requestReply(updatedMessages);
+  }
 
+  /** Asks for a reply to a conversation that ends with a user message. */
+  async function requestReply(conversation: ChatMessage[], useModel = model) {
+    if (!activeTarget || isStreaming) return;
+    const problem = findSetupProblem();
+    if (problem) {
+      setError(problem);
+      setShowSettings(true);
+      return;
+    }
+
+    setError(null);
+    setIsStreaming(true);
+    setStreamingContent('');
     const controller = new AbortController();
     abortRef.current = controller;
-    const llmMessages = formatMessages(activeTarget.persona.systemPrompt, updatedMessages);
-    let fullContent = '';
 
     try {
-      await streamChat(
-        provider,
-        model,
-        credentialMode === 'user' ? apiKey.trim() : undefined,
-        llmMessages,
+      const reply = await streamChat(
         {
-          onToken: (token) => { fullContent += token; setStreamingContent(fullContent); },
-          onDone: () => {
-            const assistantMessage: ChatMessage = {
-              id: generateId(),
-              role: 'assistant',
-              content: fullContent,
-              timestamp: new Date().toISOString(),
-            };
-            const finalMessages = [...updatedMessages, assistantMessage];
-            setMessages(finalMessages);
-            saveChatSession(activeTarget.targetId, finalMessages);
-            setStreamingContent('');
-            setIsStreaming(false);
-          },
-          onError: (err) => { setError(err.message); setIsStreaming(false); setStreamingContent(''); },
-        },
-        controller.signal,
-        {
+          provider,
+          model: useModel,
+          apiKey: isDemo ? undefined : apiKey.trim() || undefined,
+          demoCode: isDemo ? demoCode.trim() || undefined : undefined,
+          messages: formatMessages(activeTarget.persona.systemPrompt, conversation),
           baseURL: provider === 'customOpenAI' ? baseURL.trim() : undefined,
+          direct: isDirect,
           responseStyle,
           debateMode,
-        }
+        },
+        setStreamingContent,
+        controller.signal
       );
+      const finalMessages: ChatMessage[] = [
+        ...conversation,
+        {
+          id: generateId(),
+          role: 'assistant',
+          content: reply.truncated ? `${reply.text}\n\n[Reply cut off at the length limit. Ask to continue.]` : reply.text,
+          timestamp: new Date().toISOString(),
+        },
+      ];
+      setMessages(finalMessages);
+      saveChatSession(activeTarget.targetId, finalMessages);
     } catch (caught) {
-      if (caught instanceof Error && caught.name !== 'AbortError') setError(caught.message);
-      setIsStreaming(false);
-      setStreamingContent('');
+      if ((caught as Error)?.name === 'AbortError') return; // handleStop has already tidied up.
+      const isKnown = caught instanceof ChatError;
+      const suggested = isKnown && !isDemo ? models.find((m) => m.id === caught.suggestedModel) : undefined;
+      setError({
+        code: isKnown ? caught.code : undefined,
+        message: isKnown ? caught.message : 'Something went wrong. Try again in a moment.',
+        suggestedModel: suggested,
+      });
     }
+    setIsStreaming(false);
+    setStreamingContent('');
+  }
+
+  function handleUseModel(id: string) {
+    setModel(id);
+    setError(null);
+    if (messages.at(-1)?.role === 'user') void requestReply(messages, id);
   }
 
   function handleStop() {
@@ -306,6 +350,7 @@ export default function ChatExperience() {
     if (!activeTarget) return;
     setMessages([]);
     clearChatSession(activeTarget.targetId);
+    setError(null);
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -332,6 +377,33 @@ export default function ChatExperience() {
 
   const hasMessages = messages.length > 0 || isStreaming;
 
+  const errorNotice = error ? (
+    <ChatErrorNotice
+      problem={error}
+      canRetry={messages.at(-1)?.role === 'user'}
+      onRetry={() => void requestReply(messages)}
+      onUseModel={handleUseModel}
+      onOpenSetup={() => setShowSettings(true)}
+      onDismiss={() => setError(null)}
+    />
+  ) : null;
+
+  const modelNotice = notice ? (
+    <div role="status" className="flex items-start justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2 text-sm">
+      <p>{notice}</p>
+      <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss notice" className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted">
+        <X className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  ) : null;
+
+  const wellbeingNote = (
+    <p className="mt-2 text-center text-xs text-muted-foreground">
+      An AI playing a character, not a professional. It can be wrong.{' '}
+      <Link href="/support" className="underline hover:text-foreground">In crisis? Get help now</Link>
+    </p>
+  );
+
   // ── Settings panel (shared between both layouts) ────────────────────────
   const settingsPanel = showSettings ? (
     <div className="border-t border-border bg-muted/40 px-4 py-5 sm:px-6">
@@ -340,6 +412,7 @@ export default function ChatExperience() {
           <h2 className="text-sm font-semibold text-foreground">Chat Setup</h2>
           <button
             onClick={() => setShowSettings(false)}
+            aria-label="Close chat setup"
             className="rounded-lg p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             <X className="h-4 w-4" />
@@ -352,7 +425,7 @@ export default function ChatExperience() {
             <h3 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
               Conversation behavior
             </h3>
-            <span className="text-[10px] text-muted-foreground/70">how the persona talks back</span>
+            <span className="text-[11px] text-muted-foreground">how the persona talks back</span>
           </div>
 
           <div className="mb-4">
@@ -361,6 +434,7 @@ export default function ChatExperience() {
               {(['concise', 'balanced', 'verbose'] as ResponseStyle[]).map((opt) => (
                 <button
                   key={opt}
+                  aria-pressed={responseStyle === opt}
                   onClick={() => setResponseStyle(opt)}
                   className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize transition-colors ${
                     responseStyle === opt
@@ -381,11 +455,12 @@ export default function ChatExperience() {
             </p>
           </div>
 
-          <label className="flex cursor-pointer items-start gap-3">
+          <div className="flex items-start gap-3">
             <button
               type="button"
               role="switch"
               aria-checked={debateMode}
+              aria-label="Debate me"
               onClick={() => setDebateMode((v) => !v)}
               className={`mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
                 debateMode ? 'bg-primary' : 'bg-muted-foreground/30'
@@ -404,7 +479,7 @@ export default function ChatExperience() {
                 clarifying questions. Off by default.
               </p>
             </div>
-          </label>
+          </div>
         </section>
 
         {/* ── Model section ────────────────────────────────────────── */}
@@ -420,7 +495,8 @@ export default function ChatExperience() {
             </div>
             <div className="flex gap-2">
               <button
-                onClick={() => setCredentialMode('app')}
+                aria-pressed={isDemo}
+                onClick={() => handleCredentialModeChange('app')}
                 disabled={!appHostedAvailable}
                 className={`rounded-xl px-3 py-2 text-xs font-medium transition-colors disabled:opacity-40 ${
                   credentialMode === 'app'
@@ -428,10 +504,11 @@ export default function ChatExperience() {
                     : 'border border-border bg-background text-foreground hover:bg-muted'
                 }`}
               >
-                App key
+                Free demo
               </button>
               <button
-                onClick={() => setCredentialMode('user')}
+                aria-pressed={!isDemo}
+                onClick={() => handleCredentialModeChange('user')}
                 className={`rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
                   credentialMode === 'user'
                     ? 'bg-primary text-primary-foreground'
@@ -444,10 +521,11 @@ export default function ChatExperience() {
           </div>
 
           <div>
-            <label className="mb-2 block text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+            <label htmlFor="chat-provider" className="mb-2 block text-xs font-semibold uppercase tracking-widest text-muted-foreground">
               Provider
             </label>
             <select
+              id="chat-provider"
               value={provider}
               onChange={(e) => handleProviderChange(e.target.value as LLMProvider)}
               className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
@@ -459,19 +537,20 @@ export default function ChatExperience() {
                   disabled={credentialMode === 'app' && !runtimeConfig.availability[p]}
                 >
                   {PROVIDER_LABELS[p]}
-                  {credentialMode === 'app' && !runtimeConfig.availability[p] ? ' (no server key)' : ''}
+                  {credentialMode === 'app' && !runtimeConfig.availability[p] ? ' (not in the demo)' : ''}
                 </option>
               ))}
             </select>
           </div>
 
           <div>
-            <label className="mb-2 block text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+            <label htmlFor="chat-model" className="mb-2 block text-xs font-semibold uppercase tracking-widest text-muted-foreground">
               Model
             </label>
             {provider === 'customOpenAI' ? (
               <>
                 <input
+                  id="chat-model"
                   type="text"
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
@@ -491,19 +570,26 @@ export default function ChatExperience() {
               </>
             ) : (
               <select
+                id="chat-model"
                 value={model}
+                disabled={isDemo}
                 onChange={(e) => setModel(e.target.value)}
                 className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm focus:border-primary focus:outline-none"
               >
-                {models.map((m) => (
-                  <option key={m.id} value={m.id}>{m.label}</option>
-                ))}
+                {isDemo ? (
+                  <option value={model}>Chosen by the demo</option>
+                ) : (
+                  models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)
+                )}
               </select>
             )}
           </div>
         </div>
 
-        {credentialMode === 'user' || provider === 'customOpenAI' ? (
+        {!isDemo && runtimeConfig.demo.status === 'used_up' ? (
+          <p className="mb-4 text-sm text-muted-foreground">The free demo has reached its limit for now. You can keep chatting with your own key.</p>
+        ) : null}
+        {!isDemo ? (
           <SetupPanel
             selectedProvider={provider}
             onProviderChange={handleProviderChange}
@@ -511,6 +597,7 @@ export default function ChatExperience() {
             onApiKeyChange={setApiKey}
             baseURL={baseURL}
             onBaseURLChange={setBaseURL}
+            direct={isDirect}
             onCustomModelsDiscovered={(ids) => {
               setDiscoveredModels(ids);
               if (ids.length > 0 && (!model.trim() || !ids.includes(model))) {
@@ -519,11 +606,27 @@ export default function ChatExperience() {
             }}
           />
         ) : (
-          <p className="text-xs text-muted-foreground">
-            {appHostedAvailable
-              ? `Using the app-hosted key for ${PROVIDER_LABELS[provider]}. No personal key required.`
-              : 'No server keys are configured. Switch to "Your key" to add your own API key.'}
-          </p>
+          <div className="space-y-3 text-sm text-muted-foreground">
+            <p>
+              The free demo uses this site’s own {PROVIDER_LABELS[provider]} account, so you do not need a key. You can send up
+              to {runtimeConfig.demo.messagesPerDay} messages a day while the demo’s shared budget lasts. Demo messages are
+              processed by {PROVIDER_LABELS[provider]}.{' '}
+              <Link href="/legal/privacy" className="underline hover:text-foreground">Privacy</Link>
+            </p>
+            {runtimeConfig.demo.requiresCode ? (
+              <label className="block max-w-xs">
+                <span className="mb-1 block text-xs font-medium text-foreground">Access code from your invitation</span>
+                <input
+                  type="text"
+                  value={demoCode}
+                  onChange={(e) => setDemoCode(e.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 font-mono text-sm focus:border-primary focus:outline-none"
+                />
+              </label>
+            ) : null}
+          </div>
         )}
         </section>
       </div>
@@ -542,10 +645,10 @@ export default function ChatExperience() {
         ) : null}
 
         {/* Centered content */}
-        <div className="flex flex-1 flex-col items-center justify-center px-4 pb-8">
+        <div className="flex flex-1 flex-col items-center justify-center px-4 py-8">
           <div className="flex w-full max-w-2xl flex-col items-center">
             {/* Eyebrow */}
-            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground/70">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
               You&rsquo;re talking to
             </p>
 
@@ -560,14 +663,14 @@ export default function ChatExperience() {
               {activeTarget?.summaryTag}
             </p>
             {activeTarget?.disclaimer ? (
-              <p className="mt-1 text-[10px] uppercase tracking-widest text-muted-foreground/60">
+              <p className="mt-1 text-center text-[11px] uppercase tracking-widest text-muted-foreground">
                 {activeTarget.disclaimer}
               </p>
             ) : null}
 
             {/* Persona carousel — the focal point */}
             <div className="mt-6 w-full">
-              <p className="mb-1 text-center text-[11px] text-muted-foreground/70">
+              <p className="mb-1 text-center text-[11px] text-muted-foreground">
                 ← Swipe or use arrow keys to switch personas →
               </p>
               <PersonaCarousel
@@ -581,14 +684,7 @@ export default function ChatExperience() {
 
             {/* Composer area */}
             <div className="mt-10 w-full max-w-xl">
-              {error ? (
-                <div className="mb-3 flex items-start justify-between gap-3 rounded-xl bg-destructive/5 px-3 py-2">
-                  <p className="text-xs text-destructive">{error}</p>
-                  <button onClick={() => setError(null)} className="shrink-0 text-destructive/60 hover:text-destructive">
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ) : null}
+              {errorNotice || modelNotice ? <div className="mb-3 space-y-2">{errorNotice}{modelNotice}</div> : null}
 
               <div className="flex gap-3">
                 <textarea
@@ -597,6 +693,8 @@ export default function ChatExperience() {
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder={`Message ${activeTarget?.label ?? 'this persona'}…`}
+                  aria-label={`Message ${activeTarget?.label ?? 'this persona'}`}
+                  maxLength={MAX_MESSAGE_CHARS}
                   rows={1}
                   className="min-h-12 flex-1 resize-none rounded-2xl border border-border bg-card px-4 py-3 text-sm shadow-sm focus:border-primary focus:outline-none"
                   style={{ maxHeight: '160px' }}
@@ -608,12 +706,14 @@ export default function ChatExperience() {
                 />
                 <button
                   onClick={() => void handleSend()}
-                  disabled={!input.trim()}
+                  disabled={!input.trim() || !settingsLoaded}
                   className="rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
                 >
                   Send
                 </button>
               </div>
+
+              {wellbeingNote}
 
               {/* Subtle starter prompts */}
               {suggestions.length > 0 ? (
@@ -622,7 +722,7 @@ export default function ChatExperience() {
                     <button
                       key={s}
                       onClick={() => handleSuggestionClick(s)}
-                      className="text-xs text-muted-foreground/60 transition-colors hover:text-foreground"
+                      className="rounded px-1 py-1 text-xs text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
                     >
                       {s.length > 60 ? s.slice(0, 57) + '…' : s}
                     </button>
@@ -639,9 +739,9 @@ export default function ChatExperience() {
                 title="Change model or credentials"
               >
                 <span className="text-muted-foreground">Model:</span>
-                <span>{PROVIDER_LABELS[provider]} / {model || '—'}</span>
+                <span>{sourceLabel}</span>
                 {credentialMode === 'user' ? (
-                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-muted-foreground">
+                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] uppercase tracking-wider text-muted-foreground">
                     your key
                   </span>
                 ) : null}
@@ -660,6 +760,7 @@ export default function ChatExperience() {
               </button>
               <button
                 onClick={() => setDebateMode((v) => !v)}
+                aria-pressed={debateMode}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium shadow-sm transition-colors ${
                   debateMode
                     ? 'border-accent/60 bg-accent/15 text-foreground hover:bg-accent/20'
@@ -694,12 +795,12 @@ export default function ChatExperience() {
     <div className="flex flex-1 flex-col">
 
       {/* ── Top bar ─────────────────────────────────────────────────────── */}
-      <div className="sticky top-16 z-30 border-b border-border bg-card/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <div className="sticky top-14 z-30 border-b border-border bg-card/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 sm:px-6">
           <div className="min-w-0">
-            <span className="truncate text-sm font-semibold text-foreground">
+            <h1 className="inline truncate text-sm font-semibold text-foreground">
               {activeTarget?.label}
-            </span>
+            </h1>
             <span className="ml-2 text-xs text-muted-foreground">
               {activeTarget?.summaryTag}
             </span>
@@ -725,6 +826,7 @@ export default function ChatExperience() {
             <div className="relative">
               <button
                 onClick={() => setShowExportMenu((s) => !s)}
+                aria-expanded={showExportMenu}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
               >
                 <Download className="h-3.5 w-3.5" />
@@ -814,7 +916,7 @@ export default function ChatExperience() {
           </div>
         </div>
 
-        {settingsPanel}
+        {settingsPanel ? <div className="max-h-[70vh] overflow-y-auto">{settingsPanel}</div> : null}
       </div>
 
       {/* ── Scrollable main area ─────────────────────────────────────────── */}
@@ -837,8 +939,15 @@ export default function ChatExperience() {
               aria-live="polite"
               aria-atomic="false"
               aria-label="Chat conversation"
+              aria-busy={isStreaming}
+              tabIndex={0}
               className="space-y-4"
             >
+              {olderMessagesDropped ? (
+                <p className="text-center text-xs text-muted-foreground">
+                  This chat is long, so only the most recent messages are sent to the model.
+                </p>
+              ) : null}
               {messages.map((msg) => (
                 <div
                   key={msg.id}
@@ -892,6 +1001,8 @@ export default function ChatExperience() {
                 </div>
               ) : null}
 
+              {showCrisisNotice ? <CrisisNotice /> : null}
+
               <div ref={messagesEndRef} />
             </div>
           </div>
@@ -900,15 +1011,8 @@ export default function ChatExperience() {
 
       {/* ── Sticky input bar ────────────────────────────────────────────── */}
       <div className="sticky bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur-sm">
-        {error ? (
-          <div className="border-b border-destructive/20 bg-destructive/5 px-4 py-2 sm:px-6">
-            <div className="mx-auto flex max-w-3xl items-start justify-between gap-3">
-              <p className="text-xs text-destructive">{error}</p>
-              <button onClick={() => setError(null)} className="shrink-0 text-destructive/60 hover:text-destructive">
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
+        {errorNotice || modelNotice ? (
+          <div className="mx-auto max-w-3xl space-y-2 px-4 pt-3 sm:px-6">{errorNotice}{modelNotice}</div>
         ) : null}
 
         <div className="mx-auto max-w-3xl px-4 py-3 sm:px-6">
@@ -933,6 +1037,8 @@ export default function ChatExperience() {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder={`Message ${activeTarget?.label ?? 'this persona'}…`}
+              aria-label={`Message ${activeTarget?.label ?? 'this persona'}`}
+              maxLength={MAX_MESSAGE_CHARS}
               rows={1}
               disabled={isStreaming && !streamingContent}
               className="min-h-12 flex-1 resize-none rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none disabled:opacity-50"
@@ -946,14 +1052,14 @@ export default function ChatExperience() {
             {isStreaming ? (
               <button
                 onClick={handleStop}
-                className="rounded-2xl bg-destructive px-5 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+                className="rounded-2xl bg-destructive px-5 py-3 text-sm font-semibold text-white dark:text-black transition-opacity hover:opacity-90"
               >
                 Stop
               </button>
             ) : (
               <button
                 onClick={() => void handleSend()}
-                disabled={!input.trim()}
+                disabled={!input.trim() || !settingsLoaded}
                 className="rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
               >
                 Send
@@ -961,12 +1067,12 @@ export default function ChatExperience() {
             )}
           </div>
 
-          <p className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[10px] text-muted-foreground/60">
-            <span>{PROVIDER_LABELS[provider]} · {model}{credentialMode === 'user' ? ' · your key' : ''}</span>
+          <p className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
+            <span>{sourceLabel}{credentialMode === 'user' && provider !== 'customOpenAI' ? ' · your key' : ''}</span>
             <span className="text-muted-foreground/30">·</span>
             <button
               onClick={() => setShowSettings((s) => !s)}
-              className="rounded-full px-1.5 py-0.5 text-[10px] capitalize text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="rounded-full px-1.5 py-0.5 text-[11px] capitalize text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               {responseStyle}
             </button>
@@ -975,28 +1081,33 @@ export default function ChatExperience() {
                 <span className="text-muted-foreground/30">·</span>
                 <button
                   onClick={() => setDebateMode(false)}
-                  className="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-foreground hover:bg-accent/25"
+                  className="rounded-full bg-accent/15 px-1.5 py-0.5 text-[11px] font-medium text-foreground hover:bg-accent/25"
                 >
                   debate on
                 </button>
               </>
             ) : null}
           </p>
+          {wellbeingNote}
         </div>
       </div>
 
       {showPromptModal && activeTarget ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4"
           onClick={() => setShowPromptModal(false)}
         >
           <div
+            ref={promptDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="psyche-prompt-title"
             className="flex max-h-[80vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
               <div>
-                <h3 className="text-sm font-semibold">System prompt</h3>
+                <h2 id="psyche-prompt-title" className="text-sm font-semibold">System prompt</h2>
                 <p className="text-xs text-muted-foreground">{activeTarget.label}</p>
               </div>
               <div className="flex items-center gap-2">
@@ -1022,14 +1133,16 @@ export default function ChatExperience() {
                 </button>
                 <button
                   onClick={() => setShowPromptModal(false)}
+                  aria-label="Close system prompt"
                   className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
             </div>
-            <pre className="flex-1 overflow-auto whitespace-pre-wrap px-4 py-3 font-mono text-[11px] leading-5 text-foreground">
+            <pre tabIndex={0} className="flex-1 overflow-auto whitespace-pre-wrap px-4 py-3 font-mono text-[11px] leading-5 text-foreground">
               {activeTarget.persona.systemPrompt}
+              {`\n\n--- Added to every message by PsycheAgent, after your reply-length and debate settings ---\n${SAFETY_DIRECTIVE}`}
             </pre>
           </div>
         </div>

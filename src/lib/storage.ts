@@ -9,6 +9,7 @@ const STORAGE_KEYS = {
   CHAT_SESSIONS: 'psyche-agent-chat-sessions',
   ACTIVE_CHAT_TARGET: 'psyche-agent-active-chat-target',
   PROFILE_HISTORY: 'psyche-agent-profile-history',
+  DEMO_CODE: 'psyche-agent-demo-code',
 } as const;
 
 function getItem<T>(key: string): T | null {
@@ -24,7 +25,12 @@ function getItem<T>(key: string): T | null {
 
 function setItem<T>(key: string, value: T): void {
   if (typeof window === 'undefined') return;
-  localStorage.setItem(key, JSON.stringify(value));
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage is full or blocked. Keep working from memory rather than crashing.
+    console.warn('[psyche-agent] could not save to this browser’s storage');
+  }
 }
 
 function normalizeLLMConfig(config: unknown): LLMConfig | null {
@@ -139,6 +145,15 @@ export function loadLLMConfig(): LLMConfig | null {
   return normalizeLLMConfig(getItem<unknown>(STORAGE_KEYS.LLM_CONFIG));
 }
 
+export function saveDemoCode(code: string): void {
+  setItem(STORAGE_KEYS.DEMO_CODE, code.trim());
+}
+
+export function loadDemoCode(): string {
+  const code = getItem<unknown>(STORAGE_KEYS.DEMO_CODE);
+  return typeof code === 'string' ? code : '';
+}
+
 function loadChatSessions(): Record<string, ChatMessage[]> {
   return getItem<Record<string, ChatMessage[]>>(STORAGE_KEYS.CHAT_SESSIONS) || {};
 }
@@ -185,12 +200,20 @@ export function clearChatSession(targetId: string): void {
 
 export function saveActiveChatTarget(targetId: string): void {
   if (typeof window === 'undefined') return;
-  localStorage.setItem(STORAGE_KEYS.ACTIVE_CHAT_TARGET, targetId);
+  try {
+    localStorage.setItem(STORAGE_KEYS.ACTIVE_CHAT_TARGET, targetId);
+  } catch {
+    // Not worth interrupting anyone for.
+  }
 }
 
 export function loadActiveChatTarget(): string | null {
   if (typeof window === 'undefined') return null;
-  return localStorage.getItem(STORAGE_KEYS.ACTIVE_CHAT_TARGET);
+  try {
+    return localStorage.getItem(STORAGE_KEYS.ACTIVE_CHAT_TARGET);
+  } catch {
+    return null;
+  }
 }
 
 export function clearActiveChatTarget(): void {
@@ -260,6 +283,8 @@ export function clearAllAppData(): void {
     ...Object.values(STORAGE_KEYS),
     // Onboarding and legal-acknowledgment flags live outside STORAGE_KEYS but
     // are still PsycheAgent-owned client-side state.
+    'psyche-agent-onboarding-dismissed-v2',
+    'psyche-agent-legal-acknowledged-at-v2',
     'psyche-agent-onboarding-dismissed-v1',
     'psyche-agent-legal-acknowledged-at-v1',
   ];

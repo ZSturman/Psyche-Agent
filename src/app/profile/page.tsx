@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import ClientOnly from '@/components/ui/ClientOnly';
 import {
   ASSESSMENT_DEFINITIONS_ARRAY,
   AssessmentFieldRecord,
@@ -19,8 +21,8 @@ import { downloadJSON, exportProfileJSON, loadProfile, clearAllAppData } from '@
 import { track } from '@/lib/analytics';
 
 function statusBadgeClass(status: AssessmentFieldRecord['provenance']['status']) {
-  if (status === 'measured') return 'bg-emerald-500/10 text-emerald-700';
-  if (status === 'placeholder') return 'bg-amber-500/10 text-amber-700';
+  if (status === 'measured') return 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300';
+  if (status === 'placeholder') return 'bg-amber-500/10 text-amber-800 dark:text-amber-300';
   return 'bg-muted text-muted-foreground';
 }
 
@@ -70,13 +72,13 @@ function NumericField({ field, left, right }: { field: AssessmentFieldRecord; le
   );
 }
 
-export default function ProfilePage() {
+function ProfileDashboard() {
   const router = useRouter();
   const [profile] = useState<UserProfile | null>(() => loadProfile());
 
   function handleClearData() {
     const ok = window.confirm(
-      'This permanently deletes your saved profile, chat history, persona, and API key from this browser. Continue?'
+      'This permanently deletes your saved profile, chat history, persona, API key, and demo code from this browser. Continue?'
     );
     if (!ok) return;
     clearAllAppData();
@@ -129,6 +131,10 @@ export default function ProfilePage() {
             <h1 className="text-3xl font-bold sm:text-4xl">Measured, placeholder, and missing stay distinct</h1>
             <p className="text-muted-foreground mt-3 text-base sm:text-lg">
               Type code: <span className="font-mono font-semibold text-foreground">{typeCode}</span>. This dashboard shows every supported module without fabricating the ones you have not taken.
+            </p>
+            <p className="mt-3 text-sm text-muted-foreground">
+              Scores describe how you answered some questions. They are not a diagnosis or a prediction, and wellbeing scores are not a mental-health check. If you are struggling, see{' '}
+              <Link href="/support" className="underline">where to find support</Link>.
             </p>
           </div>
 
@@ -184,7 +190,7 @@ export default function ProfilePage() {
         <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
           <h2 className="text-xl font-semibold mb-2">Worldview layer</h2>
           <p className="text-sm text-muted-foreground mb-5">
-            Political and religious difference are handled separately from assessment results so inference never masquerades as measured test output.
+            Only views you state yourself are used in prompts. Suggestions come from weak patterns in group surveys, are often wrong for one person, and are never sent anywhere.
           </p>
           <div className="grid gap-4 lg:grid-cols-2">
             {([
@@ -196,16 +202,16 @@ export default function ProfilePage() {
                   <div className="font-medium">{label}</div>
                   <span className={`rounded-full px-3 py-1 text-xs font-medium ${
                     signal.source === 'manual'
-                      ? 'bg-emerald-500/10 text-emerald-700'
+                      ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
                       : signal.source === 'inferred'
-                      ? 'bg-sky-500/10 text-sky-700'
+                      ? 'bg-sky-500/10 text-sky-800 dark:text-sky-300'
                       : 'bg-muted text-muted-foreground'
                   }`}>
-                    {signal.source}
+                    {signal.source === 'manual' ? 'stated by you' : signal.source === 'inferred' ? 'suggestion, not used' : 'not stated'}
                   </span>
                 </div>
                 <p className="text-sm text-muted-foreground mt-3">
-                  {signal.value ?? 'Unknown'}
+                  {signal.value ?? 'Not stated'}
                 </p>
                 {signal.reason ? (
                   <p className="text-xs text-muted-foreground mt-2">{signal.reason}</p>
@@ -283,5 +289,13 @@ export default function ProfilePage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <ClientOnly>
+      <ProfileDashboard />
+    </ClientOnly>
   );
 }

@@ -1,6 +1,8 @@
 import { AssessmentQuestion } from '@/types/profile';
 
-// Moral Foundations Questionnaire
+// Several items adapt wording from the Moral Foundations Questionnaire (MFQ-30) by
+// Graham, Haidt, and Nosek (moralfoundations.org). This version is not the official
+// questionnaire and has not been validated.
 // 6 foundations × 6 questions each = 36 total (short mode uses first 3 per foundation)
 // Two question types per foundation: relevance + judgment
 // 7-point Likert: 1 = Strongly Disagree / Not at all relevant, 7 = Strongly Agree / Extremely relevant

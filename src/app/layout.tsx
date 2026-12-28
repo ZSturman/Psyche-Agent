@@ -2,14 +2,23 @@ import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
+import { getSiteUrl, isIndexable } from "@/lib/site";
 import Navigation from "@/components/ui/Navigation";
 import FeedbackWidget from "@/components/ui/FeedbackWidget";
 import VersionFooter from "@/components/ui/VersionFooter";
 import OnboardingOverlay from "@/components/onboarding/OnboardingOverlay";
 
+const title = "PsycheAgent: AI characters from personality and values profiles";
+const description =
+  "Chat with AI characters who hold different values, or build one from your own personality and moral-values data. No account needed.";
+
 export const metadata: Metadata = {
-  title: "PsycheAgent — Modular LLM Persona Builder",
-  description: "Build an AI persona from modular psychometric inputs such as 16 Personalities, Moral Foundations, Big Five, HEXACO, VIA, RIASEC, Attachment, PERMA, and Basic Needs.",
+  metadataBase: new URL(getSiteUrl()),
+  title: { default: title, template: "%s | PsycheAgent" },
+  description,
+  openGraph: { title, description, siteName: "PsycheAgent", type: "website" },
+  twitter: { card: "summary_large_image" },
+  robots: isIndexable() ? undefined : { index: false, follow: false },
 };
 
 export default function RootLayout({

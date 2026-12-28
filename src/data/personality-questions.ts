@@ -1,6 +1,6 @@
 import { AssessmentQuestion } from '@/types/profile';
 
-// 16 Personalities Assessment Questions
+// 16-type personality questions. Not a validated instrument.
 // Organized by dimension, 15 questions each (short mode uses first 5 per dimension)
 // 7-point Likert scale: 1 = Strongly Disagree, 7 = Strongly Agree
 // direction: 'positive' means agreement → higher score on that dimension

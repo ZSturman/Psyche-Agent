@@ -1,177 +1,96 @@
+import { timingSafeEqual } from 'node:crypto';
 import { NextRequest } from 'next/server';
+import { applyBehavior } from '@/lib/behavior';
+import type { ChatErrorBody, ChatErrorCode } from '@/lib/chat-errors';
+import { DEMO_MAX_INPUT_CHARS, trimHistory } from '@/lib/chat-limits';
+import { getDefaultModel, isRetiredModel, PROVIDER_LABELS, resolveModel, type ModelInfo } from '@/lib/models';
 import {
-  ANTHROPIC_MODELS,
-  GOOGLE_MODELS,
-  GROQ_MODELS,
-  LLMProvider,
-  LLMRuntimeConfig,
-  MISTRAL_MODELS,
-  OPENAI_MODELS,
-  ResponseStyle,
-} from '@/types/profile';
-import {
-  ChatRequestMessage,
   MAX_BODY_BYTES,
   getAppKeyAllowedProviders,
   isChatDisabled,
+  isLocalProxyEnabled,
   isModelAllowed,
   isProvider,
   validateCustomBaseURL,
   validateMessages,
 } from '@/lib/server/chat-policy';
 import {
-  checkRateLimit,
-  extractClientIp,
-  hashIp,
-  incrementDailyCounter,
-} from '@/lib/server/rate-limit';
-import { isAllowedOrigin, isSameOrigin } from '@/lib/server/origin';
+  costMicros,
+  estimateInputTokens,
+  getDemoLimits,
+  isDemoBudgetLeft,
+  isDemoStoreReady,
+  reserveDemoSpend,
+  type DemoReservation,
+} from '@/lib/server/demo-budget';
+import { getDemoModel, getDemoProviderOrder, getModelCatalog } from '@/lib/server/model-config';
+import { isRequestOriginAllowed } from '@/lib/server/origin';
+import {
+  describeUpstreamFailure,
+  PROVIDER_ADAPTERS,
+  type ProviderRequest,
+  type StreamEvent,
+  type UpstreamFailure,
+} from '@/lib/server/providers';
+import { checkRateLimit, extractClientIp, hashIp } from '@/lib/server/rate-limit';
+import { readBodyWithLimit } from '@/lib/server/read-body';
+import { createSSEParser } from '@/lib/sse';
+import type { LLMProvider, LLMRuntimeConfig, ResponseStyle } from '@/types/profile';
 
-const OPENAI_COMPATIBLE_BASE_URLS: Partial<Record<LLMProvider, string>> = {
-  openai: 'https://api.openai.com/v1',
-  groq: 'https://api.groq.com/openai/v1',
-  mistral: 'https://api.mistral.ai/v1',
-};
-
-/** Per-IP rate limits for /api/chat POST. Tuned for soft-launch scale. */
+/** Per-visitor limits on every request, including those using the visitor's own key. */
 const RATE_LIMIT_BURST = { windowSeconds: 5 * 60, max: 20, prefix: 'psyche:chat:burst' };
 const RATE_LIMIT_DAILY = { windowSeconds: 24 * 60 * 60, max: 100, prefix: 'psyche:chat:day' };
 
-/**
- * Daily ceiling on calls that consume the operator's server-held provider
- * keys. BYOK calls do NOT count against this. When exceeded, app-key calls
- * return 429 but BYOK still flows.
- */
-const APP_KEY_DAILY_CEILING = Number(process.env.APP_KEY_DAILY_CEILING ?? 1000);
+/** Demo replies are kept short, as is the history sent with them. */
+const DEMO_MAX_OUTPUT_TOKENS = 1_500;
 
-function getEnvKey(provider: LLMProvider): string | undefined {
-  switch (provider) {
-    case 'openai': return process.env.OPENAI_API_KEY;
-    case 'anthropic': return process.env.ANTHROPIC_API_KEY;
-    case 'groq': return process.env.GROQ_API_KEY;
-    case 'mistral': return process.env.MISTRAL_API_KEY;
-    case 'google': return process.env.GOOGLE_API_KEY;
-    case 'customOpenAI': return undefined; // user-supplied, no server env
-  }
-}
-
-function getProviderAvailability(): Record<LLMProvider, boolean> {
-  const allowed = getAppKeyAllowedProviders();
-  const has = (p: LLMProvider) => Boolean(getEnvKey(p)?.trim()) && allowed.has(p);
-  return {
-    openai: has('openai'),
-    anthropic: has('anthropic'),
-    groq: has('groq'),
-    mistral: has('mistral'),
-    google: has('google'),
-    customOpenAI: false, // never an app-keyed provider
-  };
-}
-
-function getDefaultRuntimeConfig(): LLMRuntimeConfig {
-  const availability = getProviderAvailability();
-
-  const preferredOrder: LLMProvider[] = ['groq', 'openai', 'anthropic', 'mistral', 'google'];
-  const defaultModels: Partial<Record<LLMProvider, string>> = {
-    openai: OPENAI_MODELS.find((m) => m.id === 'gpt-4.1-mini')?.id ?? OPENAI_MODELS[0].id,
-    groq: GROQ_MODELS[0].id,
-    anthropic: ANTHROPIC_MODELS.find((m) => m.id === 'claude-haiku-4-20250414')?.id ?? ANTHROPIC_MODELS[0].id,
-    mistral: MISTRAL_MODELS[0].id,
-    google: GOOGLE_MODELS[0].id,
-  };
-
-  for (const provider of preferredOrder) {
-    if (availability[provider]) {
-      return {
-        availability,
-        defaultProvider: provider,
-        defaultModel: defaultModels[provider] ?? null,
-        credentialMode: 'app',
-      };
-    }
-  }
-
-  return {
-    availability,
-    defaultProvider: 'openai',
-    defaultModel: defaultModels.openai ?? null,
-    credentialMode: 'user',
-  };
-}
-
-function resolveApiKey(provider: LLMProvider, requestKey?: string): string | null {
-  if (requestKey?.trim()) return requestKey.trim();
-  return getEnvKey(provider)?.trim() || null;
-}
-
-function buildMissingCredentialMessage(provider: LLMProvider): string {
-  const names: Record<LLMProvider, string> = {
-    openai: 'OpenAI',
-    anthropic: 'Anthropic',
-    groq: 'Groq',
-    mistral: 'Mistral',
-    google: 'Google',
-    customOpenAI: 'your local model server',
-  };
-  return `No ${names[provider]} credentials are configured. Add your own API key in Chat Setup.`;
-}
-
-async function hashSystemPrompt(messages: ChatRequestMessage[]): Promise<string | null> {
-  const sys = messages.find((m) => m.role === 'system')?.content;
-  if (!sys) return null;
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sys));
-  return Array.from(new Uint8Array(buf))
-    .slice(0, 6)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
+/** Room for the reply plus the short hidden reasoning current models do first. */
+const MAX_OUTPUT_TOKENS: Record<ResponseStyle, number> = { concise: 2048, balanced: 4096, verbose: 8192 };
 
 const VALID_RESPONSE_STYLES: ResponseStyle[] = ['concise', 'balanced', 'verbose'];
 
-function buildBehaviorDirective(style: ResponseStyle, debate: boolean): string {
-  const parts: string[] = [];
-  if (style === 'concise') {
-    parts.push(
-      'Response length: Be concise. Default to 1–3 short paragraphs or a tight bullet list. ' +
-        'Skip throat-clearing, do not restate the question, and avoid filler. ' +
-        'Only expand if the user explicitly asks for more depth.'
-    );
-  } else if (style === 'verbose') {
-    parts.push(
-      'Response length: Be thorough. Provide multi-layered responses with examples, ' +
-        'nuance, and elaboration where it serves the user.'
-    );
-  } else {
-    parts.push(
-      'Response length: Balanced. Match length to the topic — be brief when a short answer suffices, ' +
-        'thorough only when the topic warrants it.'
-    );
-  }
-  if (debate) {
-    parts.push(
-      'Debate mode: Treat this as a Socratic dialogue. Do not simply validate the user. ' +
-        'Push back on weak premises, surface hidden assumptions, ask the user to justify their reasoning, ' +
-        'and steelman the strongest opposing view. End each reply with a pointed clarifying question ' +
-        'that advances the dialogue. Disagree respectfully when warranted; never be sycophantic.'
-    );
-  }
-  return parts.join('\n\n');
+function getEnvKey(provider: LLMProvider): string | undefined {
+  const keys: Record<LLMProvider, string | undefined> = {
+    openai: process.env.OPENAI_API_KEY,
+    anthropic: process.env.ANTHROPIC_API_KEY,
+    groq: process.env.GROQ_API_KEY,
+    mistral: process.env.MISTRAL_API_KEY,
+    google: process.env.GOOGLE_API_KEY,
+    customOpenAI: undefined, // always supplied by the visitor
+  };
+  return keys[provider]?.trim() || undefined;
 }
 
-function applyBehaviorToMessages(
-  messages: ChatRequestMessage[],
-  style: ResponseStyle,
-  debate: boolean
-): ChatRequestMessage[] {
-  const directive = buildBehaviorDirective(style, debate);
-  const block = `\n\n--- Conversation behavior ---\n${directive}`;
-  const sysIndex = messages.findIndex((m) => m.role === 'system');
-  if (sysIndex >= 0) {
-    const next = messages.slice();
-    next[sysIndex] = { ...next[sysIndex], content: `${next[sysIndex].content}${block}` };
-    return next;
-  }
-  return [{ role: 'system', content: directive }, ...messages];
+function getDemoCode(): string | undefined {
+  return process.env.DEMO_ACCESS_CODE?.trim() || undefined;
+}
+
+function isDemoCodeValid(given: string | null): boolean {
+  const expected = getDemoCode();
+  if (!expected) return true;
+  const a = Buffer.from(given?.trim() ?? '');
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function isDemoConfigured(provider: LLMProvider): boolean {
+  return (
+    Boolean(getEnvKey(provider)) &&
+    getAppKeyAllowedProviders().has(provider) &&
+    isDemoStoreReady() &&
+    getDemoModel(provider) !== undefined
+  );
+}
+
+function fail(
+  status: number,
+  code: ChatErrorCode,
+  message: string,
+  extra?: { suggestedModel?: string; headers?: Record<string, string> }
+): Response {
+  const body: ChatErrorBody = { error: { code, message } };
+  if (extra?.suggestedModel) body.error.suggestedModel = extra.suggestedModel;
+  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...extra?.headers } });
 }
 
 type ChatLogContext = {
@@ -180,369 +99,346 @@ type ChatLogContext = {
   model: string;
   byok: boolean;
   messageCount: number;
-  systemHash: string | null;
 };
 
 function logChat(level: 'info' | 'warn', event: string, ctx: ChatLogContext, extra?: Record<string, unknown>) {
-  const payload = {
-    event,
-    level,
-    ...ctx,
-    ...extra,
-    ts: new Date().toISOString(),
+  const line = JSON.stringify({ event, level, ...ctx, ...extra, ts: new Date().toISOString() });
+  if (level === 'warn') console.warn(line);
+  else console.info(line);
+}
+
+export async function GET() {
+  const catalog = getModelCatalog();
+  const configured = isChatDisabled() ? [] : getDemoProviderOrder().filter(isDemoConfigured);
+  const ready = configured.length > 0 && (await isDemoBudgetLeft());
+  const demoProvider = ready ? configured[0] : undefined;
+
+  const config: LLMRuntimeConfig = {
+    availability: {
+      openai: false,
+      anthropic: false,
+      groq: false,
+      mistral: false,
+      google: false,
+      customOpenAI: false,
+      ...Object.fromEntries((ready ? configured : []).map((p) => [p, true])),
+    },
+    defaultProvider: demoProvider ?? 'openai',
+    defaultModel: demoProvider ? (getDemoModel(demoProvider, catalog)?.id ?? null) : getDefaultModel('openai', catalog),
+    credentialMode: demoProvider ? 'app' : 'user',
+    models: Object.fromEntries(
+      Object.entries(catalog).map(([provider, models]) => [provider, models.map(({ id, label }) => ({ id, label }))])
+    ) as LLMRuntimeConfig['models'],
+    demo: {
+      status: ready ? 'ready' : configured.length > 0 ? 'used_up' : 'off',
+      requiresCode: Boolean(getDemoCode()),
+      messagesPerDay: getDemoLimits().dailyRequestsPerVisitor,
+    },
+    localProxy: isLocalProxyEnabled(),
   };
-  if (level === 'warn') console.warn(JSON.stringify(payload));
-  else console.info(JSON.stringify(payload));
+  return Response.json(config, { headers: { 'Cache-Control': 'no-store' } });
 }
 
-async function proxyOpenAICompatibleResponse(
-  provider: LLMProvider,
-  model: string,
-  apiKey: string,
-  messages: ChatRequestMessage[],
-  signal: AbortSignal,
-  baseUrlOverride?: string
-): Promise<Response> {
-  const baseUrl = baseUrlOverride ?? OPENAI_COMPATIBLE_BASE_URLS[provider];
-  if (!baseUrl) {
-    return new Response(`Internal error: no base URL for provider ${provider}`, { status: 500 });
+export async function POST(req: NextRequest) {
+  if (isChatDisabled()) {
+    return fail(503, 'chat_disabled', 'Chat is temporarily turned off. Please try again later.');
+  }
+  if (!isRequestOriginAllowed(req.headers)) {
+    return fail(403, 'origin_not_allowed', 'Origin not allowed.');
   }
 
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  // Local servers (LM Studio, Ollama) typically ignore the key but still want
-  // the Authorization header present. Send a placeholder when none was provided.
-  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-  else if (provider === 'customOpenAI') headers.Authorization = 'Bearer local';
+  const read = await readBodyWithLimit(req, MAX_BODY_BYTES);
+  if (!read.ok) return fail(413, 'too_large', 'Request body too large.');
 
-  const response = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ model, messages, stream: true }),
-    signal,
-  });
-
-  if (!response.ok) {
-    const error = await response.text();
-    return new Response(error, { status: response.status });
+  let body: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(read.text);
+    if (!parsed || typeof parsed !== 'object') throw new Error('not an object');
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return fail(400, 'invalid_request', 'Invalid JSON body.');
   }
 
-  return new Response(response.body, {
-    headers: {
-      'Content-Type': response.headers.get('content-type') || 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      Connection: 'keep-alive',
-    },
-  });
-}
+  if (!isProvider(body.provider)) {
+    return fail(400, 'invalid_request', 'Unsupported provider requested.');
+  }
+  const provider: LLMProvider = body.provider;
+  const ownKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+  const isDemo = provider !== 'customOpenAI' && !ownKey;
 
-async function proxyAnthropicResponse(
-  model: string,
-  apiKey: string,
-  messages: ChatRequestMessage[],
-  signal: AbortSignal,
-  maxTokens: number = 4096
-): Promise<Response> {
-  const system = messages.find((m) => m.role === 'system')?.content || '';
-  const conversation = messages
-    .filter((m) => m.role !== 'system')
-    .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }));
-
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: maxTokens,
-      system: system || undefined,
-      messages: conversation,
-      stream: true,
-    }),
-    signal,
-  });
-
-  if (!response.ok) {
-    const error = await response.text();
-    return new Response(error, { status: response.status });
+  if (typeof body.model !== 'string' || !body.model.trim()) {
+    return fail(400, 'invalid_request', 'Model is required.');
+  }
+  const catalog = getModelCatalog();
+  const requested = body.model.trim();
+  // A retired id is swapped for its replacement; an id we never offered is rejected.
+  const resolved = resolveModel(provider, requested, catalog);
+  if (!isModelAllowed(provider, requested, catalog) && !isRetiredModel(provider, requested)) {
+    return fail(400, 'model_unavailable', 'That model is not available here. Choose another in Chat Setup.', {
+      suggestedModel: getDefaultModel(provider, catalog) || undefined,
+    });
   }
 
-  return new Response(response.body, {
-    headers: {
-      'Content-Type': response.headers.get('content-type') || 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      Connection: 'keep-alive',
-    },
-  });
-}
-
-async function proxyGoogleResponse(
-  model: string,
-  apiKey: string,
-  messages: ChatRequestMessage[],
-  signal: AbortSignal
-): Promise<Response> {
-  const systemMsg = messages.find((m) => m.role === 'system')?.content ?? '';
-
-  const contents = messages
-    .filter((m) => m.role !== 'system')
-    .map((m) => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content }],
-    }));
-
-  const body: Record<string, unknown> = { contents };
-  if (systemMsg) {
-    body.system_instruction = { parts: [{ text: systemMsg }] };
+  let baseURL: string | undefined;
+  if (provider === 'customOpenAI') {
+    const check = validateCustomBaseURL(body.baseURL);
+    if (!check.ok || !check.url) return fail(400, 'invalid_request', check.reason ?? 'Invalid base URL.');
+    baseURL = check.url.toString();
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${apiKey}`;
+  const validation = validateMessages(body.messages);
+  if (!validation.ok) {
+    return fail(validation.status, validation.status === 413 ? 'too_large' : 'invalid_request', validation.reason);
+  }
+  const style = VALID_RESPONSE_STYLES.find((s) => s === body.responseStyle) ?? 'concise';
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal,
-  });
+  const ipHash = await hashIp(extractClientIp(req.headers));
+  const logCtx: ChatLogContext = {
+    ipHash,
+    provider,
+    model: resolved.id,
+    byok: !isDemo,
+    messageCount: validation.messages.length,
+  };
 
-  if (!response.ok) {
-    const error = await response.text();
-    return new Response(error, { status: response.status });
+  for (const [config, event, message] of [
+    [RATE_LIMIT_BURST, 'rate_limit_burst', 'Too many messages in a short time. Wait a few minutes and try again.'],
+    [RATE_LIMIT_DAILY, 'rate_limit_daily', 'You have reached the daily message limit for this network.'],
+  ] as const) {
+    const decision = await checkRateLimit(ipHash, config);
+    if (!decision.allowed) {
+      logChat('warn', event, logCtx);
+      return fail(429, 'rate_limited', message, { headers: rateLimitHeaders(decision) });
+    }
   }
 
-  // Transform Google's SSE format into OpenAI-compatible delta format
-  const reader = response.body?.getReader();
-  if (!reader) return new Response('No response body', { status: 500 });
+  // Models to try, in order. A visitor's own key never switches model without asking.
+  let candidates: ModelInfo[] = [{ id: resolved.id, label: resolved.id }];
+  let apiKey = ownKey;
+  let maxOutputTokens = MAX_OUTPUT_TOKENS[style];
+  let conversation = validation.messages;
+  let reservation: DemoReservation | undefined;
 
-  const decoder = new TextDecoder();
-  const encoder = new TextEncoder();
+  if (isDemo) {
+    const envKey = getEnvKey(provider);
+    if (!envKey || !isDemoConfigured(provider)) {
+      return fail(400, 'missing_key', `Add your own ${PROVIDER_LABELS[provider]} API key in Chat Setup.`);
+    }
+    // Browsers always send Origin on a POST, so its absence means a script.
+    if (process.env.NODE_ENV === 'production' && !req.headers.get('origin')) {
+      return fail(403, 'origin_not_allowed', 'The free demo can only be used from this website.');
+    }
+    if (!isDemoCodeValid(req.headers.get('x-demo-code'))) {
+      logChat('warn', 'demo_code_rejected', logCtx);
+      return fail(401, 'demo_code_required', 'The free demo needs the access code from your invitation. Enter it in Chat Setup.');
+    }
 
-  const stream = new ReadableStream({
-    async start(controller) {
-      const onAbort = () => {
-        reader.cancel().catch(() => {});
-        try { controller.close(); } catch { /* already closed */ }
-      };
-      signal.addEventListener('abort', onAbort, { once: true });
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          const chunk = decoder.decode(value, { stream: true });
-          for (const line of chunk.split('\n')) {
-            if (!line.startsWith('data: ')) continue;
-            const data = line.slice(6).trim();
-            if (!data || data === '[DONE]') continue;
-            try {
-              const parsed = JSON.parse(data) as {
-                candidates?: { content?: { parts?: { text?: string }[] } }[];
-              };
-              const text = parsed.candidates?.[0]?.content?.parts?.[0]?.text;
-              if (text) {
-                const delta = JSON.stringify({ choices: [{ delta: { content: text } }] });
-                controller.enqueue(encoder.encode(`data: ${delta}\n\n`));
-              }
-            } catch {
-              // skip malformed chunks
-            }
-          }
-        }
-        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
-      } catch (err) {
-        if ((err as { name?: string })?.name !== 'AbortError') {
-          controller.error(err);
-          return;
-        }
-      } finally {
-        signal.removeEventListener('abort', onAbort);
-        reader.releaseLock();
-        try { controller.close(); } catch { /* already closed */ }
+    apiKey = envKey;
+    maxOutputTokens = Math.min(maxOutputTokens, DEMO_MAX_OUTPUT_TOKENS);
+    conversation = trimHistory(conversation, DEMO_MAX_INPUT_CHARS);
+    const primary = getDemoModel(provider, catalog)!;
+    candidates = [
+      primary,
+      ...catalog[provider].filter(
+        (m) =>
+          m.id !== primary.id &&
+          (m.inputPerMillion ?? Infinity) <= primary.inputPerMillion! &&
+          (m.outputPerMillion ?? Infinity) <= primary.outputPerMillion!
+      ),
+    ].slice(0, 2);
+    logCtx.model = primary.id;
+  }
+
+  const messages = applyBehavior(conversation, style, body.debateMode === true);
+
+  if (isDemo) {
+    const worstCase = costMicros(candidates[0], estimateInputTokens(messages), maxOutputTokens);
+    const reserved = await reserveDemoSpend(ipHash, worstCase);
+    if (!reserved.ok) {
+      logChat('warn', `demo_denied_${reserved.reason}`, logCtx);
+      if (reserved.reason === 'visitor_limit') {
+        return fail(429, 'demo_visitor_limit', 'You have used today’s free demo messages. Come back tomorrow, or add your own API key in Chat Setup to keep going.');
       }
+      if (reserved.reason === 'budget') {
+        return fail(429, 'demo_used_up', 'The free demo has reached its limit for now. Add your own API key in Chat Setup to keep going.');
+      }
+      return fail(503, 'demo_unavailable', 'The free demo is unavailable right now. Try again later or use your own key.');
+    }
+    reservation = reserved.reservation;
+  }
+
+  const started = Date.now();
+  const upstreamAbort = new AbortController();
+  const abortUpstream = () => upstreamAbort.abort();
+  if (req.signal.aborted) abortUpstream();
+  else req.signal.addEventListener('abort', abortUpstream, { once: true });
+
+  let upstream: Response | undefined;
+  let failure: UpstreamFailure | undefined;
+  let used = candidates[0];
+  logChat('info', 'chat_request', logCtx);
+
+  try {
+    for (const candidate of candidates) {
+      used = candidate;
+      upstream = await callProvider(provider, { model: candidate.id, apiKey, messages, maxOutputTokens, baseURL }, upstreamAbort.signal);
+      if (upstream.ok) {
+        failure = undefined;
+        break;
+      }
+      const text = (await upstream.text().catch(() => '')).slice(0, 4000);
+      failure = describeUpstreamFailure(provider, upstream.status, text, !isDemo);
+      logChat('warn', 'chat_upstream_status', { ...logCtx, model: candidate.id }, { upstreamStatus: upstream.status, code: failure.code });
+      if (failure.code !== 'model_unavailable') break;
+    }
+  } catch (err) {
+    // Keep the demo reservation: the provider may have started work we will be billed for.
+    if (req.signal.aborted) {
+      logChat('info', 'chat_aborted', logCtx, { ms: Date.now() - started });
+      return new Response(null, { status: 499 });
+    }
+    logChat('warn', 'chat_upstream_error', logCtx, { ms: Date.now() - started, error: (err as Error)?.name ?? 'unknown' });
+    return fail(502, 'provider_error', `Could not reach ${provider === 'customOpenAI' ? 'your model server' : PROVIDER_LABELS[provider]}. Try again in a moment.`);
+  }
+
+  if (failure || !upstream?.body) {
+    await reservation?.settle(0); // Rejected before any work was done.
+    const problem = failure ?? { status: 502, code: 'provider_error' as const, message: 'The provider sent an empty response.' };
+    const suggestion = catalog[provider].find((m) => m.id !== used.id)?.id;
+    if (isDemo && problem.code === 'model_unavailable') {
+      return fail(503, 'demo_unavailable', 'The free demo is unavailable right now. Try again later or use your own key.');
+    }
+    return fail(problem.status, problem.code, problem.message, {
+      suggestedModel: problem.code === 'model_unavailable' ? suggestion : undefined,
+    });
+  }
+
+  const stream = relayStream(upstream.body, PROVIDER_ADAPTERS[provider].read, {
+    cancel: abortUpstream,
+    async finish(outcome) {
+      if (reservation && outcome.inputTokens !== undefined && outcome.outputTokens !== undefined) {
+        await reservation.settle(costMicros(used, outcome.inputTokens, outcome.outputTokens));
+      }
+      logChat(outcome.error ? 'warn' : 'info', 'chat_response', { ...logCtx, model: used.id }, {
+        ms: Date.now() - started,
+        inputTokens: outcome.inputTokens,
+        outputTokens: outcome.outputTokens,
+        outcome: outcome.error ?? 'ok',
+      });
     },
   });
 
   return new Response(stream, {
     headers: {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      Connection: 'keep-alive',
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-store, no-transform',
+      'X-Accel-Buffering': 'no',
+      'X-Chat-Model': encodeURIComponent(used.id),
     },
   });
 }
 
-export async function GET() {
-  return Response.json(getDefaultRuntimeConfig());
+async function callProvider(provider: LLMProvider, input: ProviderRequest, signal: AbortSignal): Promise<Response> {
+  const { url, headers, body } = PROVIDER_ADAPTERS[provider].request(input);
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+    signal,
+    // A redirect could carry the key, or a request to a local server, somewhere unexpected.
+    redirect: 'error',
+    cache: 'no-store',
+  });
 }
 
-export async function POST(req: NextRequest) {
-  if (isChatDisabled()) {
-    return new Response('Chat is temporarily disabled. Please try again later.', { status: 503 });
-  }
+type StreamOutcome = {
+  inputTokens?: number;
+  outputTokens?: number;
+  error?: ChatErrorCode;
+};
 
-  // Origin guard: block cross-origin browser requests from unexpected origins.
-  const origin = req.headers.get('origin');
-  if (origin && !(isAllowedOrigin(origin) || isSameOrigin(req.headers))) {
-    return new Response('Origin not allowed.', { status: 403 });
-  }
+/**
+ * Re-emits any provider's stream in one format: `{choices:[{delta:{content}}]}`
+ * events, an optional `{error}` or `{truncated}` event, then `[DONE]`.
+ */
+function relayStream(
+  source: ReadableStream<Uint8Array>,
+  read: (event: Record<string, unknown>) => StreamEvent,
+  hooks: { cancel: () => void; finish: (outcome: StreamOutcome) => Promise<void> }
+): ReadableStream<Uint8Array> {
+  const reader = source.getReader();
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  const outcome: StreamOutcome = {};
+  let sawText = false;
+  let truncated = false;
+  let cancelled = false;
+  let queue: string[] = [];
 
-  // Body size guard (defense in depth; serverless platforms also enforce limits).
-  const contentLength = Number(req.headers.get('content-length') ?? 0);
-  if (contentLength > MAX_BODY_BYTES) {
-    return new Response('Request body too large.', { status: 413 });
-  }
-
-  let raw: unknown;
-  try {
-    raw = await req.json();
-  } catch {
-    return new Response('Invalid JSON body.', { status: 400 });
-  }
-
-  const body = raw as {
-    provider?: unknown;
-    model?: unknown;
-    apiKey?: unknown;
-    baseURL?: unknown;
-    messages?: unknown;
-    responseStyle?: unknown;
-    debateMode?: unknown;
-  };
-
-  if (!isProvider(body.provider)) {
-    return new Response('Unsupported provider requested.', { status: 400 });
-  }
-  const provider: LLMProvider = body.provider;
-
-  if (typeof body.model !== 'string' || !body.model.trim()) {
-    return new Response('Model is required.', { status: 400 });
-  }
-  const model = body.model.trim();
-  if (!isModelAllowed(provider, model)) {
-    return new Response('Model is not in the allowed list for this provider.', { status: 400 });
-  }
-
-  // Validate baseURL for the customOpenAI provider (SSRF guard).
-  let customBaseURL: string | undefined;
-  if (provider === 'customOpenAI') {
-    const baseValidation = validateCustomBaseURL(body.baseURL);
-    if (!baseValidation.ok || !baseValidation.url) {
-      return new Response(baseValidation.reason || 'Invalid baseURL.', { status: 400 });
+  const send = (payload: unknown) => queue.push(`data: ${JSON.stringify(payload)}\n\n`);
+  const parser = createSSEParser((data) => {
+    if (data === '[DONE]') return;
+    let event: StreamEvent;
+    try {
+      event = read(JSON.parse(data));
+    } catch {
+      return; // A keep-alive or malformed event; the rest of the reply is still usable.
     }
-    customBaseURL = baseValidation.url.toString().replace(/\/$/, '');
-  }
-
-  const validation = validateMessages(body.messages);
-  if (!validation.ok) {
-    return new Response(validation.reason, { status: validation.status });
-  }
-  const responseStyle: ResponseStyle =
-    typeof body.responseStyle === 'string' && (VALID_RESPONSE_STYLES as string[]).includes(body.responseStyle)
-      ? (body.responseStyle as ResponseStyle)
-      : 'concise';
-  const debateMode = body.debateMode === true;
-  const messages = applyBehaviorToMessages(validation.messages, responseStyle, debateMode);
-
-  const requestApiKey = typeof body.apiKey === 'string' ? body.apiKey : undefined;
-  const usingByok = Boolean(requestApiKey?.trim());
-
-  // Per-IP rate limiting. Applies to BYOK as well — abuse is abuse.
-  const ip = extractClientIp(req.headers);
-  const ipHash = await hashIp(ip);
-  const systemHash = await hashSystemPrompt(messages);
-  const logCtx: ChatLogContext = {
-    ipHash,
-    provider,
-    model,
-    byok: usingByok,
-    messageCount: messages.length,
-    systemHash,
-  };
-
-  const burst = await checkRateLimit(ipHash, RATE_LIMIT_BURST);
-  if (!burst.allowed) {
-    logChat('warn', 'rate_limit_burst', logCtx);
-    return new Response('Too many requests. Please slow down.', {
-      status: 429,
-      headers: rateLimitHeaders(burst),
-    });
-  }
-  const day = await checkRateLimit(ipHash, RATE_LIMIT_DAILY);
-  if (!day.allowed) {
-    logChat('warn', 'rate_limit_daily', logCtx);
-    return new Response('Daily request limit reached for this network.', {
-      status: 429,
-      headers: rateLimitHeaders(day),
-    });
-  }
-
-  // Resolve credentials. App keys are restricted by APP_KEY_PROVIDERS allow-list.
-  // customOpenAI is always user-supplied and the key is optional (local servers
-  // typically don't require one).
-  let resolvedApiKey: string | null;
-  if (provider === 'customOpenAI') {
-    resolvedApiKey = typeof requestApiKey === 'string' ? requestApiKey.trim() : '';
-    // Empty string is allowed for local endpoints — proxy will send a placeholder.
-  } else if (usingByok) {
-    resolvedApiKey = resolveApiKey(provider, requestApiKey);
-  } else {
-    if (!getAppKeyAllowedProviders().has(provider)) {
-      return new Response(buildMissingCredentialMessage(provider), { status: 400 });
+    if (event.text) {
+      sawText = true;
+      send({ choices: [{ delta: { content: event.text } }] });
     }
-    // Daily ceiling for app-key calls only.
-    const usage = await incrementDailyCounter('app_key_calls');
-    if (usage > APP_KEY_DAILY_CEILING) {
-      logChat('warn', 'app_key_daily_ceiling', logCtx, { usage });
-      return new Response(
-        'The free demo credits for today are exhausted. Add your own API key in Chat Setup to keep going.',
-        { status: 429 }
-      );
-    }
-    resolvedApiKey = resolveApiKey(provider, undefined);
-  }
-  if (resolvedApiKey === null) {
-    return new Response(buildMissingCredentialMessage(provider), { status: 400 });
-  }
-
-  logChat('info', 'chat_request', logCtx);
-
-  const started = Date.now();
-  let proxied: Response;
-  try {
-    if (provider === 'anthropic') {
-      const maxTokens = responseStyle === 'concise' ? 1024 : responseStyle === 'balanced' ? 2048 : 4096;
-      proxied = await proxyAnthropicResponse(model, resolvedApiKey, messages, req.signal, maxTokens);
-    } else if (provider === 'google') {
-      proxied = await proxyGoogleResponse(model, resolvedApiKey, messages, req.signal);
-    } else {
-      proxied = await proxyOpenAICompatibleResponse(
-        provider,
-        model,
-        resolvedApiKey,
-        messages,
-        req.signal,
-        customBaseURL
-      );
-    }
-  } catch (err) {
-    if ((err as { name?: string })?.name === 'AbortError') {
-      logChat('info', 'chat_aborted', logCtx, { ms: Date.now() - started });
-      return new Response('Client disconnected.', { status: 499 });
-    }
-    logChat('warn', 'chat_upstream_error', logCtx, {
-      ms: Date.now() - started,
-      error: (err as Error)?.message ?? 'unknown',
-    });
-    return new Response('Upstream provider error.', { status: 502 });
-  }
-
-  logChat('info', 'chat_response', logCtx, {
-    ms: Date.now() - started,
-    upstreamStatus: proxied.status,
+    outcome.inputTokens = event.inputTokens ?? outcome.inputTokens;
+    outcome.outputTokens = event.outputTokens ?? outcome.outputTokens;
+    truncated ||= Boolean(event.truncated);
+    if (event.blocked) outcome.error = 'blocked';
+    else if (event.failed) outcome.error = 'provider_error';
   });
 
-  return proxied;
+  const errorText: Partial<Record<ChatErrorCode, string>> = {
+    blocked: 'The provider declined to answer that message. Try rephrasing it.',
+    provider_error: 'The provider stopped before finishing. Try again.',
+    empty_response: 'The model returned an empty reply. Try again, or choose another model.',
+  };
+
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        while (queue.length === 0) {
+          const { done, value } = await reader.read();
+          if (!done) {
+            parser.push(decoder.decode(value, { stream: true }));
+            continue;
+          }
+          parser.flush();
+          if (!sawText && !outcome.error) outcome.error = 'empty_response';
+          if (outcome.error) send({ error: { code: outcome.error, message: errorText[outcome.error] } });
+          else if (truncated) send({ truncated: true });
+          queue.push('data: [DONE]\n\n');
+          controller.enqueue(encoder.encode(queue.join('')));
+          queue = [];
+          // Before closing: the platform may stop this function once the response ends.
+          await hooks.finish(outcome);
+          controller.close();
+          return;
+        }
+        controller.enqueue(encoder.encode(queue.join('')));
+        queue = [];
+      } catch {
+        if (cancelled) return;
+        outcome.error = 'provider_error';
+        await hooks.finish(outcome);
+        send({ error: { code: 'provider_error', message: errorText.provider_error } });
+        controller.enqueue(encoder.encode(`${queue.join('')}data: [DONE]\n\n`));
+        controller.close();
+      }
+    },
+    async cancel() {
+      cancelled = true;
+      hooks.cancel();
+      await reader.cancel().catch(() => {});
+    },
+  });
 }
 
 function rateLimitHeaders(decision: { limit: number; remaining: number; resetAt: number }) {

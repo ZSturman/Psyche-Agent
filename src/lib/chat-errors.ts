@@ -1,0 +1,35 @@
+/** Error codes /api/chat returns, so the UI can react without parsing provider text. */
+export type ChatErrorCode =
+  | 'invalid_request'
+  | 'too_large'
+  | 'origin_not_allowed'
+  | 'chat_disabled'
+  | 'rate_limited'
+  | 'demo_visitor_limit'
+  | 'demo_used_up'
+  | 'demo_unavailable'
+  | 'demo_code_required'
+  | 'missing_key'
+  | 'invalid_key'
+  | 'provider_billing'
+  | 'provider_rate_limited'
+  | 'model_unavailable'
+  | 'blocked'
+  | 'empty_response'
+  | 'provider_error'
+  | 'local_unreachable';
+
+export interface ChatErrorBody {
+  error: { code: ChatErrorCode; message: string; suggestedModel?: string };
+}
+
+export class ChatError extends Error {
+  constructor(
+    readonly code: ChatErrorCode,
+    message: string,
+    readonly suggestedModel?: string
+  ) {
+    super(message);
+    this.name = 'ChatError';
+  }
+}

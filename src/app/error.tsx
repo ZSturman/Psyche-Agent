@@ -17,15 +17,15 @@ export default function GlobalError({
   return (
     <div className="flex flex-1 items-center justify-center px-6 py-16">
       <div className="max-w-md text-center">
-        <p className="text-xs uppercase tracking-widest text-neutral-500">Something broke</p>
+        <p className="text-xs uppercase tracking-widest text-neutral-600 dark:text-neutral-400">Something broke</p>
         <h1 className="mt-3 text-2xl font-semibold text-neutral-900 dark:text-neutral-100">
           This page hit an unexpected error
         </h1>
         <p className="mt-3 text-sm text-neutral-600 dark:text-neutral-400">
-          The error has been logged. You can try again, or head back to the home page.
+          Your saved data has not been changed. You can try again, or go back to the home page.
         </p>
         {error?.digest ? (
-          <p className="mt-4 font-mono text-[11px] text-neutral-400">ref: {error.digest}</p>
+          <p className="mt-4 font-mono text-[11px] text-neutral-600 dark:text-neutral-400">ref: {error.digest}</p>
         ) : null}
         <div className="mt-6 flex items-center justify-center gap-3">
           <button

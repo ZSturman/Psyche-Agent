@@ -1,52 +1,42 @@
 /**
- * Phase 1 chat origin guard.
+ * Origin guard for the API routes, which exist to serve this app's own pages.
  *
- * /api/chat is meant to be invoked from this app's own pages. We accept
- * requests with no Origin header (server-to-server, curl during dev) but
- * reject cross-origin browser requests from unexpected origins to make it
- * harder to embed our app-key endpoint elsewhere.
+ * Accepted origins:
+ *   - the request's own host (same origin)
+ *   - exact matches in ALLOWED_ORIGINS (comma separated)
+ *   - this deployment's own Vercel URLs (never all of *.vercel.app, which
+ *     anyone can deploy to)
+ *   - localhost, outside production
  *
- * Allowed origins:
- *   - exact match against ALLOWED_ORIGINS env var (comma separated)
- *   - any origin under *.vercel.app  (preview deploys)
- *   - localhost / 127.0.0.1 on any port (dev)
+ * This stops other websites from using the API through a visitor's browser. It
+ * is not authentication: a script can send any Origin it likes. The demo budget
+ * and rate limits are what bound that.
  */
 
-function parseAllowList(): string[] {
-  const raw = process.env.ALLOWED_ORIGINS?.trim();
-  if (!raw) return [];
-  return raw
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+function allowedOrigins(): Set<string> {
+  const fromList = (process.env.ALLOWED_ORIGINS ?? '').split(',');
+  const fromVercel = [
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  ].map((host) => (host ? `https://${host}` : ''));
+  return new Set([...fromList, ...fromVercel].map((s) => s.trim().replace(/\/$/, '')).filter(Boolean));
 }
 
 export function isAllowedOrigin(origin: string | null | undefined): boolean {
-  if (!origin) return true; // no Origin header → not a browser cross-origin request
+  if (!origin) return true; // Not a cross-origin browser request.
   let url: URL;
   try {
     url = new URL(origin);
   } catch {
     return false;
   }
-  const host = url.hostname;
-  if (host === 'localhost' || host === '127.0.0.1') return true;
-  if (host.endsWith('.vercel.app')) return true;
-
-  const allow = parseAllowList();
-  if (allow.length === 0) {
-    // No allow-list configured: in production this means "same-origin only,"
-    // which we approximate by checking that the host matches the request's
-    // own Host header. The route does that comparison directly.
-    return false;
+  if (process.env.NODE_ENV !== 'production' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')) {
+    return true;
   }
-  return allow.includes(origin);
+  return allowedOrigins().has(origin);
 }
 
-/**
- * Same-origin check using the request's own Host header. This is the
- * fallback when ALLOWED_ORIGINS is not configured.
- */
 export function isSameOrigin(headers: Headers): boolean {
   const origin = headers.get('origin');
   if (!origin) return true;
@@ -57,4 +47,8 @@ export function isSameOrigin(headers: Headers): boolean {
   } catch {
     return false;
   }
+}
+
+export function isRequestOriginAllowed(headers: Headers): boolean {
+  return isAllowedOrigin(headers.get('origin')) || isSameOrigin(headers);
 }

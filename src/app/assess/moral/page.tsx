@@ -42,7 +42,7 @@ export default function MoralAssessmentPage() {
           </div>
           <h1 className="mt-4 text-3xl font-semibold tracking-tight">Moral Foundations</h1>
           <p className="mt-3 text-sm leading-6 text-muted-foreground sm:text-base">
-            Use the in-app version for a lightweight native result, or open the external questionnaire resources if you prefer a source outside the app. Neither path is required to begin chatting.
+            An informal questionnaire adapted from published work on Moral Foundations Theory. It is not the researchers’ official version and has not been validated in this form. It is optional for chat.
           </p>
 
           <a

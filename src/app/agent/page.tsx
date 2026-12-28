@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import ClientOnly from '@/components/ui/ClientOnly';
+import DraftField from '@/components/ui/DraftField';
 import {
   AgentBlueprint,
   AgentFilterConfig,
@@ -19,7 +21,6 @@ import {
 import {
   deriveTypeCode,
   getAvailableAssessmentIds,
-  getEffectiveWorldviewValue,
 } from '@/lib/profile';
 import {
   downloadJSON,
@@ -48,7 +49,7 @@ function toCommaList(value: string): string[] {
     .filter(Boolean);
 }
 
-export default function AgentPage() {
+function AgentWorkbench() {
   const router = useRouter();
   const [profile] = useState<UserProfile | null>(() => loadProfile());
   const [persona, setPersona] = useState<AgentPersona | null>(() => {
@@ -95,7 +96,7 @@ export default function AgentPage() {
               <div className="mb-3 text-2xl">📝</div>
               <div className="font-semibold">Take a quick assessment</div>
               <p className="mt-2 text-sm text-muted-foreground">
-                Short in-app questionnaires for 16 Personalities and Moral Foundations.
+                Short in-app questionnaires for 16-type personality and Moral Foundations.
               </p>
             </button>
             <button
@@ -212,12 +213,12 @@ export default function AgentPage() {
       label: 'Custom Agent',
       oppositeIntensity: persona.blueprint.oppositeIntensity,
       filters: { ...persona.blueprint.filters },
-      notes: ['Custom tuning applies only to known dimensions and worldview hints.'],
+      notes: ['Custom tuning applies only to known dimensions and views you have stated.'],
     });
   };
 
-  const politicalSignal = getEffectiveWorldviewValue(profile.worldview.political);
-  const religiousSignal = getEffectiveWorldviewValue(profile.worldview.religious);
+  const politicalSignal = profile.worldview.political.manualValue;
+  const religiousSignal = profile.worldview.religious.manualValue;
   const typeCode = deriveTypeCode(profile);
 
   return (
@@ -228,7 +229,7 @@ export default function AgentPage() {
             <p className="text-sm uppercase tracking-[0.25em] text-primary mb-3">Agent Workbench</p>
             <h1 className="text-3xl font-bold sm:text-4xl">Build from any known modules</h1>
             <p className="text-muted-foreground mt-3 text-base sm:text-lg">
-              Current 16P type code: <span className="font-mono text-foreground">{typeCode}</span>. The target persona is generated from whatever modules exist right now, without inventing the ones that do not.
+              Current type code: <span className="font-mono text-foreground">{typeCode}</span>. The target persona is generated from whatever modules exist right now, without inventing the ones that do not.
             </p>
           </div>
 
@@ -277,6 +278,7 @@ export default function AgentPage() {
             {(['self', 'preset', 'opposite', 'custom'] as const).map((mode) => (
               <button
                 key={mode}
+                aria-pressed={persona.blueprint.mode === mode}
                 onClick={() => handleModeChange(mode)}
                 className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${
                   persona.blueprint.mode === mode
@@ -318,6 +320,7 @@ export default function AgentPage() {
                 </p>
                 <input
                   type="range"
+                  aria-label="Opposite intensity"
                   min={0}
                   max={100}
                   value={persona.blueprint.oppositeIntensity}
@@ -332,6 +335,7 @@ export default function AgentPage() {
                   <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
                     <div className="font-medium mb-2">Personality orientation</div>
                     <select
+                      aria-label="Personality orientation"
                       value={persona.blueprint.filters.personalityOrientation}
                       onChange={(event) => updateFilters({ personalityOrientation: event.target.value as AgentFilterConfig['personalityOrientation'] })}
                       className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none"
@@ -345,6 +349,7 @@ export default function AgentPage() {
                   <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
                     <div className="font-medium mb-2">Moral orientation</div>
                     <select
+                      aria-label="Moral orientation"
                       value={persona.blueprint.filters.moralOrientation}
                       onChange={(event) => updateFilters({ moralOrientation: event.target.value as AgentFilterConfig['moralOrientation'] })}
                       className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none"
@@ -358,8 +363,9 @@ export default function AgentPage() {
                   <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
                     <div className="font-medium mb-2">Political difference</div>
                     <select
+                      aria-label="Political difference"
                       value={persona.blueprint.filters.politicalDifference}
-                      disabled={!politicalSignal.value}
+                      disabled={!politicalSignal}
                       onChange={(event) => updateFilters({ politicalDifference: event.target.value as AgentFilterConfig['politicalDifference'] })}
                       className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none disabled:opacity-50"
                     >
@@ -367,14 +373,15 @@ export default function AgentPage() {
                       <option value="similar">Stay closer</option>
                       <option value="different">Deliberately different</option>
                     </select>
-                    <p className="text-xs text-muted-foreground mt-2">{politicalSignal.value ?? 'No political worldview signal is currently available.'}</p>
+                    <p className="text-xs text-muted-foreground mt-2">{politicalSignal ?? 'Enter your own political view on the Import page to use this.'}</p>
                   </div>
 
                   <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
                     <div className="font-medium mb-2">Religious difference</div>
                     <select
+                      aria-label="Religious difference"
                       value={persona.blueprint.filters.religiousDifference}
-                      disabled={!religiousSignal.value}
+                      disabled={!religiousSignal}
                       onChange={(event) => updateFilters({ religiousDifference: event.target.value as AgentFilterConfig['religiousDifference'] })}
                       className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none disabled:opacity-50"
                     >
@@ -382,15 +389,15 @@ export default function AgentPage() {
                       <option value="similar">Stay closer</option>
                       <option value="different">Deliberately different</option>
                     </select>
-                    <p className="text-xs text-muted-foreground mt-2">{religiousSignal.value ?? 'No religious worldview signal is currently available.'}</p>
+                    <p className="text-xs text-muted-foreground mt-2">{religiousSignal ?? 'Enter your own religious view on the Import page to use this.'}</p>
                   </div>
 
                   <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
                     <div className="font-medium mb-2">Strengths emphasis</div>
-                    <input
-                      type="text"
-                      value={persona.blueprint.filters.preferredStrengths.join(', ')}
-                      onChange={(event) => updateFilters({ preferredStrengths: toCommaList(event.target.value) })}
+                    <DraftField
+                      label="Strengths emphasis"
+                      value={persona.blueprint.filters.preferredStrengths}
+                      onChange={(text) => updateFilters({ preferredStrengths: toCommaList(text) })}
                       placeholder="Curiosity, Perspective, Humor"
                       className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none"
                     />
@@ -398,10 +405,10 @@ export default function AgentPage() {
 
                   <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
                     <div className="font-medium mb-2">Interests emphasis</div>
-                    <input
-                      type="text"
-                      value={persona.blueprint.filters.preferredInterests.join(', ')}
-                      onChange={(event) => updateFilters({ preferredInterests: toCommaList(event.target.value) })}
+                    <DraftField
+                      label="Interests emphasis"
+                      value={persona.blueprint.filters.preferredInterests}
+                      onChange={(text) => updateFilters({ preferredInterests: toCommaList(text) })}
                       placeholder="Investigative, Artistic, Social"
                       className="w-full rounded-2xl border border-border bg-background px-4 py-3 text-sm focus:border-primary focus:outline-none"
                     />
@@ -410,6 +417,7 @@ export default function AgentPage() {
                   <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
                     <div className="font-medium mb-2">Attachment tendency</div>
                     <input
+                      aria-label="Attachment tendency"
                       type="text"
                       value={persona.blueprint.filters.attachmentPreference}
                       onChange={(event) => updateFilters({ attachmentPreference: event.target.value })}
@@ -421,6 +429,7 @@ export default function AgentPage() {
                   <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
                     <div className="font-medium mb-2">Wellbeing style</div>
                     <input
+                      aria-label="Wellbeing style"
                       type="text"
                       value={persona.blueprint.filters.wellbeingPreference}
                       onChange={(event) => updateFilters({ wellbeingPreference: event.target.value })}
@@ -476,7 +485,7 @@ export default function AgentPage() {
                       onClick={() => startEditing(key)}
                       className="rounded-full border border-border px-3 py-1 text-xs font-medium hover:bg-muted transition-colors"
                     >
-                      Edit
+                      Edit<span className="sr-only"> {label}</span>
                     </button>
                   </div>
                 </div>
@@ -484,6 +493,7 @@ export default function AgentPage() {
                 {editingSection === key ? (
                   <div className="mt-4">
                     <textarea
+                      aria-label={label}
                       value={editValue}
                       onChange={(event) => setEditValue(event.target.value)}
                       rows={5}
@@ -528,11 +538,19 @@ export default function AgentPage() {
             </pre>
           ) : (
             <p className="text-sm text-muted-foreground mt-4">
-              The prompt includes only known assessment signals, clearly marked worldview hints, and any preset/opposite/custom blueprint instructions.
+              The prompt includes only known assessment signals, views you have stated yourself, and any preset/opposite/custom blueprint instructions.
             </p>
           )}
         </section>
       </div>
     </div>
+  );
+}
+
+export default function AgentPage() {
+  return (
+    <ClientOnly>
+      <AgentWorkbench />
+    </ClientOnly>
   );
 }

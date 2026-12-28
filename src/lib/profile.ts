@@ -302,6 +302,13 @@ export function getEffectiveWorldviewValue(signal: WorldviewSignal): {
   };
 }
 
+/*
+ * These inferences are suggestions for the user to accept, edit, or ignore. They
+ * rest on weak, group-level survey patterns that say little about one person, so
+ * they carry no confidence figure and are never sent to a model unless the user
+ * adopts them as their own stated view.
+ */
+
 function inferPoliticalWorldview(profile: UserProfile): {
   value: string | null;
   confidence: number | null;
@@ -321,8 +328,8 @@ function inferPoliticalWorldview(profile: UserProfile): {
   ) {
     return {
       value: 'anti-authoritarian / liberty-first',
-      confidence: 0.71,
-      reason: 'High liberty with low authority suggests a strong preference for autonomy and resistance to coercion.',
+      confidence: null,
+      reason: 'In surveys, people with high liberty and low authority scores more often describe themselves this way. Many do not.',
     };
   }
 
@@ -336,8 +343,8 @@ function inferPoliticalWorldview(profile: UserProfile): {
   ) {
     return {
       value: 'egalitarian / progressive-leaning',
-      confidence: 0.64,
-      reason: 'Strong care and fairness combined with lower authority often correlate with more egalitarian political framing.',
+      confidence: null,
+      reason: 'In surveys, people with high care and fairness and lower authority scores more often describe themselves this way. Many do not.',
     };
   }
 
@@ -351,8 +358,8 @@ function inferPoliticalWorldview(profile: UserProfile): {
   ) {
     return {
       value: 'traditional / communitarian-leaning',
-      confidence: 0.67,
-      reason: 'High loyalty, authority, and sanctity often show up in more traditional or communitarian political frames.',
+      confidence: null,
+      reason: 'In surveys, people with high loyalty, authority, and sanctity scores more often describe themselves this way. Many do not.',
     };
   }
 
@@ -371,7 +378,6 @@ function inferReligiousWorldview(profile: UserProfile): {
   const sanctity = getNumericFieldValue(profile, 'moralFoundations', 'sanctity');
   const authority = getNumericFieldValue(profile, 'moralFoundations', 'authority');
   const loyalty = getNumericFieldValue(profile, 'moralFoundations', 'loyalty');
-  const intuition = getNumericFieldValue(profile, 'personality16', 'intuition');
 
   if (
     sanctity !== null &&
@@ -383,21 +389,19 @@ function inferReligiousWorldview(profile: UserProfile): {
   ) {
     return {
       value: 'tradition-oriented / more religious',
-      confidence: 0.62,
-      reason: 'Elevated sanctity and authority, especially alongside loyalty, can correlate with more tradition-oriented religious framing.',
+      confidence: null,
+      reason: 'In surveys, people with high sanctity, authority, and loyalty scores more often describe themselves this way. Many do not.',
     };
   }
 
   if (
     sanctity !== null &&
-    intuition !== null &&
-    sanctity <= 38 &&
-    intuition >= 52
+    sanctity <= 38
   ) {
     return {
       value: 'secular / pluralist',
-      confidence: 0.57,
-      reason: 'Lower sanctity with relatively high intuition often points to a more secular or pluralist framing style.',
+      confidence: null,
+      reason: 'In surveys, people with low sanctity scores more often describe themselves this way. Many do not.',
     };
   }
 
@@ -590,6 +594,10 @@ function isLegacyProfileLike(input: unknown): input is Record<string, unknown> {
   return !!input && typeof input === 'object' && ('personality' in input || 'moral' in input);
 }
 
+/**
+ * Turns a four-letter type code into rough placeholder scores. A trailing A or T,
+ * which some tests add, is accepted so that people can paste the code they have.
+ */
 export function typeCodeToPersonalityValues(code: string): Record<string, number> {
   const upper = code.toUpperCase().replace(/[-\s]/g, '');
   return {
@@ -614,15 +622,8 @@ export function deriveTypeCode(profile: UserProfile | null): string {
   const intuition = getValue('intuition');
   const thinking = getValue('thinking');
   const judging = getValue('judging');
-  const assertive = getValue('assertive');
 
-  if (
-    extraversion === null ||
-    intuition === null ||
-    thinking === null ||
-    judging === null ||
-    assertive === null
-  ) {
+  if (extraversion === null || intuition === null || thinking === null || judging === null) {
     return 'Not yet available';
   }
 
@@ -630,8 +631,7 @@ export function deriveTypeCode(profile: UserProfile | null): string {
   const n = intuition >= 50 ? 'N' : 'S';
   const t = thinking >= 50 ? 'T' : 'F';
   const j = judging >= 50 ? 'J' : 'P';
-  const a = assertive >= 50 ? '-A' : '-T';
-  return `${e}${n}${t}${j}${a}`;
+  return `${e}${n}${t}${j}`;
 }
 
 export function getAssessmentStatusLabel(status: AssessmentStatus): string {

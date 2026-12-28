@@ -1,18 +1,14 @@
 /**
- * Phase 1 rate limiter for /api/chat.
+ * Per-visitor rate limiter.
  *
- * Backends:
- *   1. Upstash Redis (REST API, no SDK) when UPSTASH_REDIS_REST_URL +
- *      UPSTASH_REDIS_REST_TOKEN are present. Survives across serverless
- *      instances; the right answer in production.
- *   2. In-memory fallback (per-process Map) otherwise. Useful for local dev
- *      and acceptable at soft-launch scale on a single Vercel region; logs a
- *      warning once at module load so it isn't silently relied upon.
- *
- * Window strategy: fixed window per (key, bucket-second). Cheaper than sliding
- * window, sufficient for abuse protection at this scale, and round-trips in a
- * single Upstash REST call.
+ * Counters live in Upstash Redis when it is configured, which is what makes the
+ * limits hold across serverless instances. Without Redis, or if Redis fails,
+ * counting falls back to this process's memory so that people using their own
+ * key are not locked out. The shared demo key never relies on this fallback:
+ * see `demo-budget.ts`, which refuses requests it cannot count.
  */
+
+import { isRedisConfigured, redisPipeline, redisToken } from '@/lib/server/redis';
 
 type LimitDecision = {
   allowed: boolean;
@@ -21,146 +17,113 @@ type LimitDecision = {
   resetAt: number;
 };
 
-const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL?.trim();
-const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
-
-let warnedNoBackend = false;
-
-function memBackendWarn() {
-  if (warnedNoBackend) return;
-  warnedNoBackend = true;
-  console.warn(
-    '[psyche-agent] /api/chat rate-limit: no UPSTASH_REDIS_REST_* env vars set; ' +
-      'using per-process in-memory fallback. Adequate for dev and single-instance ' +
-      'preview deploys, but does not coordinate across serverless instances in production.'
-  );
-}
-
-const memStore = new Map<string, { count: number; resetAt: number }>();
-
-function memIncr(key: string, windowSeconds: number, limit: number): LimitDecision {
-  const now = Date.now();
-  const existing = memStore.get(key);
-  if (!existing || existing.resetAt <= now) {
-    const resetAt = now + windowSeconds * 1000;
-    memStore.set(key, { count: 1, resetAt });
-    if (memStore.size > 5000) {
-      // best-effort GC
-      for (const [k, v] of memStore) {
-        if (v.resetAt <= now) memStore.delete(k);
-      }
-    }
-    return { allowed: 1 <= limit, limit, remaining: Math.max(0, limit - 1), resetAt };
-  }
-  existing.count += 1;
-  return {
-    allowed: existing.count <= limit,
-    limit,
-    remaining: Math.max(0, limit - existing.count),
-    resetAt: existing.resetAt,
-  };
-}
-
-async function upstashIncr(
-  key: string,
-  windowSeconds: number,
-  limit: number
-): Promise<LimitDecision> {
-  if (!UPSTASH_URL || !UPSTASH_TOKEN) {
-    memBackendWarn();
-    return memIncr(key, windowSeconds, limit);
-  }
-
-  // Pipelined: INCR then EXPIRE (NX) to set TTL only on first hit of a window.
-  // Falls back to memory on any error so a Redis outage cannot take chat down.
-  try {
-    const res = await fetch(`${UPSTASH_URL}/pipeline`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${UPSTASH_TOKEN}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify([
-        ['INCR', key],
-        ['EXPIRE', key, String(windowSeconds), 'NX'],
-        ['PTTL', key],
-      ]),
-      // Tight timeout so a hanging Redis can't stall chat.
-      signal: AbortSignal.timeout(1500),
-    });
-
-    if (!res.ok) throw new Error(`upstash status ${res.status}`);
-    const data = (await res.json()) as Array<{ result?: number; error?: string }>;
-    const count = Number(data[0]?.result ?? 0);
-    const pttlMs = Number(data[2]?.result ?? windowSeconds * 1000);
-    const resetAt = Date.now() + (pttlMs > 0 ? pttlMs : windowSeconds * 1000);
-
-    return {
-      allowed: count <= limit,
-      limit,
-      remaining: Math.max(0, limit - count),
-      resetAt,
-    };
-  } catch (err) {
-    console.warn('[psyche-agent] upstash rate-limit failed, using memory fallback:', err);
-    return memIncr(key, windowSeconds, limit);
-  }
-}
-
 export type RateLimitConfig = {
   windowSeconds: number;
   max: number;
   prefix: string;
 };
 
-export async function checkRateLimit(
-  key: string,
-  config: RateLimitConfig
-): Promise<LimitDecision> {
-  const bucket = Math.floor(Date.now() / 1000 / config.windowSeconds);
-  const fullKey = `${config.prefix}:${key}:${bucket}`;
-  return upstashIncr(fullKey, config.windowSeconds, config.max);
+let warnedNoBackend = false;
+const memStore = new Map<string, { count: number; resetAt: number }>();
+
+function memIncr(key: string, windowSeconds: number, limit: number): LimitDecision {
+  const now = Date.now();
+  let entry = memStore.get(key);
+  if (!entry || entry.resetAt <= now) {
+    entry = { count: 0, resetAt: now + windowSeconds * 1000 };
+    memStore.set(key, entry);
+    if (memStore.size > 5000) {
+      for (const [k, v] of memStore) {
+        if (v.resetAt <= now) memStore.delete(k);
+      }
+    }
+  }
+  entry.count += 1;
+  return {
+    allowed: entry.count <= limit,
+    limit,
+    remaining: Math.max(0, limit - entry.count),
+    resetAt: entry.resetAt,
+  };
 }
 
-/**
- * Increments and reads a daily counter, used for the global app-key spend
- * ceiling. Returns the current count after increment.
- */
-export async function incrementDailyCounter(name: string): Promise<number> {
-  const day = new Date().toISOString().slice(0, 10);
-  const key = `psyche:daily:${name}:${day}`;
-  // 25h TTL so the counter persists through DST/edge timing.
-  const dec = await upstashIncr(key, 25 * 60 * 60, Number.MAX_SAFE_INTEGER);
-  return dec.limit - dec.remaining;
+export async function checkRateLimit(key: string, config: RateLimitConfig): Promise<LimitDecision> {
+  const { windowSeconds, max, prefix } = config;
+  const bucket = Math.floor(Date.now() / 1000 / windowSeconds);
+  const fullKey = `${prefix}:${key}:${bucket}`;
+
+  if (!isRedisConfigured()) {
+    if (!warnedNoBackend) {
+      warnedNoBackend = true;
+      console.warn(
+        '[psyche-agent] Redis is not configured; rate limits are counted per process and ' +
+          'do not hold across serverless instances. See docs/SETUP.md.'
+      );
+    }
+    return memIncr(fullKey, windowSeconds, max);
+  }
+
+  try {
+    const [count, , ttl] = await redisPipeline([
+      ['INCR', fullKey],
+      ['EXPIRE', fullKey, String(windowSeconds), 'NX'],
+      ['PTTL', fullKey],
+    ]);
+    const used = Number(count);
+    const ttlMs = Number(ttl) > 0 ? Number(ttl) : windowSeconds * 1000;
+    return {
+      allowed: used <= max,
+      limit: max,
+      remaining: Math.max(0, max - used),
+      resetAt: Date.now() + ttlMs,
+    };
+  } catch (err) {
+    console.warn('[psyche-agent] rate-limit store failed, counting in memory:', (err as Error).message);
+    return memIncr(fullKey, windowSeconds, max);
+  }
 }
 
-/**
- * Hashes an IP into a short, non-reversible token suitable for logs without
- * retaining PII. Uses a build-time salt if available; otherwise a stable
- * per-process random salt (still non-PII, just less stable across deploys).
- */
-const SALT = process.env.IP_HASH_SALT?.trim() || crypto.randomUUID();
+const RANDOM_SALT = crypto.randomUUID();
 
+/**
+ * Hashes an IP into a short token for counters and logs, so the address itself
+ * is never stored. The salt must be the same on every instance or each instance
+ * would count the same visitor separately, so the Redis token is used when
+ * IP_HASH_SALT is missing.
+ */
 export async function hashIp(ip: string): Promise<string> {
-  const data = new TextEncoder().encode(`${SALT}:${ip}`);
-  const buf = await crypto.subtle.digest('SHA-256', data);
-  const arr = Array.from(new Uint8Array(buf)).slice(0, 8);
-  return arr.map((b) => b.toString(16).padStart(2, '0')).join('');
+  const salt = process.env.IP_HASH_SALT?.trim() || redisToken() || RANDOM_SALT;
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}:${ip}`));
+  return Array.from(new Uint8Array(buf))
+    .slice(0, 8)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+/** One home or phone usually controls a whole IPv6 /64, so count it as one visitor. */
+function normalizeIp(ip: string): string {
+  if (!ip.includes(':') || ip.includes('.')) return ip;
+  const [head, tail] = ip.toLowerCase().split('::');
+  const start = head ? head.split(':') : [];
+  const end = tail ? tail.split(':') : [];
+  const groups =
+    tail === undefined
+      ? start
+      : [...start, ...Array(Math.max(0, 8 - start.length - end.length)).fill('0'), ...end];
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':')}::/64`;
 }
 
 /**
- * Best-effort IP extraction from a Next.js request's headers. Handles
- * x-forwarded-for, x-real-ip, and Vercel's x-vercel-forwarded-for.
+ * Client address from proxy headers. Vercel sets these itself and discards
+ * values sent by the client; any other host must do the same for the per-visitor
+ * limits to mean anything.
  */
 export function extractClientIp(headers: Headers): string {
-  const xff = headers.get('x-forwarded-for');
-  if (xff) {
-    const first = xff.split(',')[0]?.trim();
-    if (first) return first;
-  }
-  return (
-    headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim() ||
-    headers.get('x-real-ip')?.trim() ||
-    'unknown'
-  );
+  const first = (name: string) => headers.get(name)?.split(',')[0]?.trim();
+  const ip =
+    (process.env.VERCEL ? first('x-vercel-forwarded-for') : undefined) ||
+    first('x-forwarded-for') ||
+    first('x-vercel-forwarded-for') ||
+    first('x-real-ip');
+  return ip ? normalizeIp(ip) : 'unknown';
 }

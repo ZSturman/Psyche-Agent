@@ -1,53 +1,59 @@
 import { NextRequest } from 'next/server';
-import { isAllowedOrigin, isSameOrigin } from '@/lib/server/origin';
 import { validateCustomBaseURL } from '@/lib/server/chat-policy';
+import { isRequestOriginAllowed } from '@/lib/server/origin';
+import { checkRateLimit, extractClientIp, hashIp } from '@/lib/server/rate-limit';
+import { readBodyWithLimit } from '@/lib/server/read-body';
 
-export const runtime = 'nodejs';
+const RATE_LIMIT = { windowSeconds: 60, max: 20, prefix: 'psyche:probe' };
 
 /**
- * GET /api/probe?baseURL=<url>&apiKey=<optional>
+ * POST /api/probe  { baseURL, apiKey? }
  *
- * Server-side connectivity probe for a custom OpenAI-compatible endpoint.
- * Avoids CORS issues that arise when probing directly from the browser.
- * Uses the same SSRF guard (validateCustomBaseURL) as the chat route.
+ * Lists the models on a custom OpenAI-compatible server. Only useful when
+ * PsycheAgent runs on the user's own computer; a hosted copy refuses local
+ * addresses and the browser asks the local server directly instead.
+ *
+ * POST, so that an API key never ends up in a URL or an access log.
  */
-export async function GET(req: NextRequest): Promise<Response> {
-  const origin = req.headers.get('origin');
-  if (origin && !isAllowedOrigin(origin) && !isSameOrigin(req.headers)) {
-    return new Response('Forbidden', { status: 403 });
+export async function POST(req: NextRequest): Promise<Response> {
+  if (!isRequestOriginAllowed(req.headers)) {
+    return Response.json({ ok: false, error: 'Origin not allowed.' }, { status: 403 });
+  }
+  const limit = await checkRateLimit(await hashIp(extractClientIp(req.headers)), RATE_LIMIT);
+  if (!limit.allowed) {
+    return Response.json({ ok: false, error: 'Too many attempts. Wait a minute.' }, { status: 429 });
   }
 
-  const { searchParams } = new URL(req.url);
-  const rawBaseURL = searchParams.get('baseURL') ?? '';
-  const apiKey = searchParams.get('apiKey') ?? '';
+  const read = await readBodyWithLimit(req, 4096);
+  let body: { baseURL?: unknown; apiKey?: unknown };
+  try {
+    if (!read.ok) throw new Error('too large');
+    body = JSON.parse(read.text) ?? {};
+  } catch {
+    return Response.json({ ok: false, error: 'Invalid request.' }, { status: 400 });
+  }
 
-  const validation = validateCustomBaseURL(rawBaseURL);
+  const validation = validateCustomBaseURL(body.baseURL);
   if (!validation.ok || !validation.url) {
     return Response.json({ ok: false, error: validation.reason ?? 'Invalid base URL' }, { status: 400 });
   }
 
-  const url = `${rawBaseURL.replace(/\/$/, '')}/models`;
-  const headers: Record<string, string> = {};
-  if (apiKey.trim()) headers.Authorization = `Bearer ${apiKey.trim()}`;
-
+  const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
   try {
-    const response = await fetch(url, {
-      method: 'GET',
-      headers,
+    const response = await fetch(`${validation.url.toString().replace(/\/$/, '')}/models`, {
+      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
       signal: AbortSignal.timeout(5000),
+      redirect: 'error',
+      cache: 'no-store',
     });
+    if (!response.ok) return Response.json({ ok: false, error: `HTTP ${response.status}` });
 
-    if (!response.ok) {
-      return Response.json({ ok: false, error: `HTTP ${response.status}` });
-    }
-
-    const data = (await response.json()) as { data?: { id?: string }[] };
+    const data = (await response.json()) as { data?: { id?: unknown }[] };
     const models = Array.isArray(data?.data)
-      ? data.data.map((m) => m?.id).filter((id): id is string => Boolean(id))
+      ? data.data.map((m) => m?.id).filter((id): id is string => typeof id === 'string').slice(0, 200)
       : [];
-
     return Response.json({ ok: true, models });
-  } catch (err) {
-    return Response.json({ ok: false, error: (err as Error)?.message ?? 'Network error' });
+  } catch {
+    return Response.json({ ok: false, error: 'No answer from that address' });
   }
 }

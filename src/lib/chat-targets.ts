@@ -6,6 +6,7 @@ import {
   PersonaAvatar,
   PersonaPersonalityType,
   PRESET_AGENT_DEFINITIONS,
+  PRESET_DISCLAIMER,
   UserProfile,
 } from '@/types/profile';
 
@@ -54,7 +55,7 @@ export function getPremadeChatTargets(): ChatTargetOption[] {
     summaryTag: preset.summaryTag,
     description: preset.description,
     tags: preset.tags,
-    disclaimer: preset.disclaimer,
+    disclaimer: PRESET_DISCLAIMER,
     starterPrompts: preset.starterPrompts,
     persona: generatePersona(presetProfile, buildPresetBlueprint(preset.id)),
     avatar: preset.avatar,
@@ -78,7 +79,7 @@ export function getProfileChatTarget(
     sourceId: profile.metadata.id,
     kind: 'profile',
     label: 'Your Persona',
-    summaryTag: typeCode === 'Unknown' ? `${moduleCount} modules` : typeCode,
+    summaryTag: typeCode === 'Not yet available' ? `${moduleCount} module${moduleCount === 1 ? '' : 's'}` : typeCode,
     description: persona.blueprint.label === 'Measured Self'
       ? 'Generated from the profile data you have already added.'
       : `Uses your saved ${persona.blueprint.label.toLowerCase()} setup.`,

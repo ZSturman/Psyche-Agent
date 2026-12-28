@@ -1,20 +1,19 @@
-import type { LLMProvider } from '@/types/profile';
-
 /**
- * Phase 1 chat policy: shared constants, allow-lists, validation, and helpers
- * used by the /api/chat route to harden anonymous public traffic.
- *
- * No message content ever passes through this module's logger. Provenance,
- * provider, model, status, and timing only.
+ * Validation and access policy for the API routes. Message content never passes
+ * through a logger here or anywhere else on the server.
  */
 
+import type { LLMProvider } from '@/types/profile';
+import { findModel, MODEL_CATALOG, type ModelCatalog } from '@/lib/models';
+import { isLocalHost } from '@/lib/local-hosts';
 import {
-  ANTHROPIC_MODELS,
-  GOOGLE_MODELS,
-  GROQ_MODELS,
-  MISTRAL_MODELS,
-  OPENAI_MODELS,
-} from '@/types/profile';
+  MAX_MESSAGES,
+  MAX_MESSAGE_CHARS,
+  MAX_SYSTEM_CHARS,
+  MAX_TOTAL_CHARS,
+} from '@/lib/chat-limits';
+
+export { MAX_MESSAGES, MAX_MESSAGE_CHARS, MAX_SYSTEM_CHARS, MAX_TOTAL_CHARS };
 
 export const VALID_PROVIDERS: LLMProvider[] = [
   'openai',
@@ -25,27 +24,8 @@ export const VALID_PROVIDERS: LLMProvider[] = [
   'customOpenAI',
 ];
 
-/** Maximum number of messages in a single /api/chat POST. */
-export const MAX_MESSAGES = 40;
-
-/** Maximum length, in chars, of any single message's `content`. */
-export const MAX_MESSAGE_CHARS = 8_000;
-
-/** Maximum total length, in chars, of all messages combined. */
-export const MAX_TOTAL_CHARS = 60_000;
-
 /** Hard cap on raw request body size in bytes (defense in depth alongside Next limits). */
 export const MAX_BODY_BYTES = 256 * 1024; // 256 KB
-
-/** Per-provider model allow-list, derived from the canonical model registry. */
-export const MODEL_ALLOW_LIST: Record<LLMProvider, Set<string>> = {
-  openai: new Set(OPENAI_MODELS.map((m) => m.id)),
-  anthropic: new Set(ANTHROPIC_MODELS.map((m) => m.id)),
-  groq: new Set(GROQ_MODELS.map((m) => m.id)),
-  mistral: new Set(MISTRAL_MODELS.map((m) => m.id)),
-  google: new Set(GOOGLE_MODELS.map((m) => m.id)),
-  customOpenAI: new Set<string>(), // free-form, validated separately
-};
 
 /**
  * Providers eligible for server-held "app" keys. Default = groq only (cheapest
@@ -61,7 +41,7 @@ export function getAppKeyAllowedProviders(): Set<LLMProvider> {
   const parsed = raw
     .split(',')
     .map((s) => s.trim().toLowerCase())
-    .filter((s): s is LLMProvider => (VALID_PROVIDERS as string[]).includes(s));
+    .filter((s): s is LLMProvider => s !== 'customopenai' && (VALID_PROVIDERS as string[]).includes(s));
   return new Set(parsed.length > 0 ? parsed : ['groq']);
 }
 
@@ -113,11 +93,12 @@ export function validateMessages(input: unknown): ValidationResult {
     if (typeof content !== 'string') {
       return { ok: false, status: 400, reason: `messages[${i}].content must be a string` };
     }
-    if (content.length > MAX_MESSAGE_CHARS) {
+    const maxChars = role === 'system' ? MAX_SYSTEM_CHARS : MAX_MESSAGE_CHARS;
+    if (content.length > maxChars) {
       return {
         ok: false,
         status: 413,
-        reason: `messages[${i}].content exceeds ${MAX_MESSAGE_CHARS} chars`,
+        reason: `messages[${i}].content exceeds ${maxChars} chars`,
       };
     }
 
@@ -146,20 +127,34 @@ export function validateMessages(input: unknown): ValidationResult {
   return { ok: true, messages: out };
 }
 
-export function isModelAllowed(provider: LLMProvider, model: string): boolean {
+export function isModelAllowed(
+  provider: LLMProvider,
+  model: string,
+  catalog: ModelCatalog = MODEL_CATALOG
+): boolean {
   // Custom / local OpenAI-compatible endpoints accept any non-empty model id,
   // since the model catalog is determined by the user's local runtime.
   if (provider === 'customOpenAI') {
     return typeof model === 'string' && model.trim().length > 0 && model.length <= 200;
   }
-  return MODEL_ALLOW_LIST[provider]?.has(model) ?? false;
+  return Boolean(findModel(provider, model, catalog));
 }
 
 /**
- * SSRF guard for the customOpenAI provider. Validates that the supplied
- * baseURL points at a local / explicitly-allowed host before the server
- * proxies traffic to it. Rejects credentials in URLs, non-http(s) schemes,
- * and any port outside the standard local development range.
+ * Whether this server may call model servers on its own machine or network.
+ *
+ * True only when someone runs PsycheAgent on their own computer. A hosted
+ * server has no business calling private addresses for a visitor, so there the
+ * browser contacts the visitor's local server directly instead.
+ */
+export function isLocalProxyEnabled(): boolean {
+  if (process.env.VERCEL) return false;
+  return process.env.NODE_ENV !== 'production' || process.env.ALLOW_LOCAL_LLM_PROXY === 'true';
+}
+
+/**
+ * SSRF guard for the customOpenAI provider. The server only contacts hosts in
+ * ALLOWED_LLM_HOSTS, plus local addresses when `isLocalProxyEnabled()`.
  */
 export interface BaseURLValidation {
   ok: boolean;
@@ -175,15 +170,6 @@ function parseAllowedHosts(): string[] {
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
 }
-
-const DEFAULT_LOCAL_HOSTS = new Set([
-  'localhost',
-  '127.0.0.1',
-  '0.0.0.0',
-  '::1',
-  '[::1]',
-  'host.docker.internal',
-]);
 
 export function validateCustomBaseURL(input: unknown): BaseURLValidation {
   if (typeof input !== 'string' || !input.trim()) {
@@ -209,25 +195,11 @@ export function validateCustomBaseURL(input: unknown): BaseURLValidation {
   }
 
   const host = url.hostname.toLowerCase();
-  const allowedExtra = parseAllowedHosts();
-  const isLocal =
-    DEFAULT_LOCAL_HOSTS.has(host) ||
-    host.endsWith('.local') ||
-    host.endsWith('.localhost') ||
-    // RFC1918 private ranges
-    /^10\./.test(host) ||
-    /^192\.168\./.test(host) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-    // IPv6 unique-local
-    host.startsWith('fd') ||
-    host.startsWith('fc');
-  const isAllowlisted = allowedExtra.includes(host);
-
-  if (!isLocal && !isAllowlisted) {
+  const allowed = parseAllowedHosts().includes(host) || (isLocalProxyEnabled() && isLocalHost(host));
+  if (!allowed) {
     return {
       ok: false,
-      reason:
-        'baseURL host is not allowed. Use a localhost / LAN address or add it to the ALLOWED_LLM_HOSTS env var.',
+      reason: 'This server cannot contact that address. Add its host to ALLOWED_LLM_HOSTS to permit it.',
     };
   }
 

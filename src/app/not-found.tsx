@@ -4,7 +4,7 @@ export default function NotFound() {
   return (
     <div className="flex flex-1 items-center justify-center px-6 py-16">
       <div className="max-w-md text-center">
-        <p className="text-xs uppercase tracking-widest text-neutral-500">404</p>
+        <p className="text-xs uppercase tracking-widest text-neutral-600 dark:text-neutral-400">404</p>
         <h1 className="mt-3 text-2xl font-semibold text-neutral-900 dark:text-neutral-100">
           Page not found
         </h1>

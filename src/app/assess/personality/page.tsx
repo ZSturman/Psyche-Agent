@@ -21,7 +21,7 @@ export default function PersonalityAssessmentPage() {
     const profile = loadProfile() || createEmptyProfile('My Profile');
 
     const updated = updateAssessment(profile, 'personality16', scores, 'assessment', {
-      summary: `Completed ${mode} 16 Personalities assessment`,
+      summary: `Completed ${mode} 16-type personality assessment`,
       note: mode === 'short'
         ? 'Short assessment completed. This module is measured but lower fidelity than a full questionnaire.'
         : 'Full assessment completed in app.',
@@ -40,18 +40,18 @@ export default function PersonalityAssessmentPage() {
             <Brain className="h-3.5 w-3.5" />
             Optional in-app assessment
           </div>
-          <h1 className="mt-4 text-3xl font-semibold tracking-tight">16 Personalities</h1>
+          <h1 className="mt-4 text-3xl font-semibold tracking-tight">16-Type Personality</h1>
           <p className="mt-3 text-sm leading-6 text-muted-foreground sm:text-base">
-            Use the in-app version if you want a fast native result here, or take the external version if you prefer the original experience. Either path is optional for chat.
+            An informal questionnaire on four type preferences and confidence. It is a conversation starter, not a validated or clinical test, and it is not affiliated with the Myers-Briggs Type Indicator or 16Personalities. It is optional for chat.
           </p>
 
           <a
-            href="https://www.16personalities.com/free-personality-test"
+            href="https://openpsychometrics.org/tests/OEJTS/"
             target="_blank"
             rel="noreferrer"
             className="mt-5 inline-flex items-center gap-2 rounded-2xl border border-border bg-background px-4 py-3 text-sm font-medium transition-colors hover:bg-muted"
           >
-            Take the external 16Personalities test
+            Take an open-source type test elsewhere
             <ArrowUpRight className="h-4 w-4" />
           </a>
 
@@ -78,7 +78,7 @@ export default function PersonalityAssessmentPage() {
                 <span className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">75 questions</span>
               </div>
               <p className="mt-2 text-sm text-muted-foreground">
-                Around 15 minutes. Best if you want the highest-fidelity in-app version.
+                Around 15 minutes. More questions, so a steadier result.
               </p>
             </button>
           </div>
@@ -91,7 +91,7 @@ export default function PersonalityAssessmentPage() {
     <div className="flex flex-1 flex-col px-4 py-8">
       <AssessmentWizard
         questions={getPersonalityQuestions(mode)}
-        title={`16 Personalities - ${mode === 'short' ? 'Short' : 'Full'} Mode`}
+        title={`16-Type Personality - ${mode === 'short' ? 'Short' : 'Full'} Mode`}
         onComplete={handleComplete}
       />
     </div>

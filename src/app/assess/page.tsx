@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { ArrowUpRight, FilePenLine } from 'lucide-react';
+import ClientOnly from '@/components/ui/ClientOnly';
 import { useState } from 'react';
 import {
   ASSESSMENT_DEFINITIONS_ARRAY,
@@ -15,12 +16,12 @@ import {
 import { loadProfile } from '@/lib/storage';
 
 function statusClass(status: UserProfile['assessments'][keyof UserProfile['assessments']]['status']) {
-  if (status === 'measured') return 'bg-emerald-500/10 text-emerald-700';
-  if (status === 'placeholder') return 'bg-amber-500/10 text-amber-700';
+  if (status === 'measured') return 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300';
+  if (status === 'placeholder') return 'bg-amber-500/10 text-amber-800 dark:text-amber-300';
   return 'bg-muted text-muted-foreground';
 }
 
-export default function AssessPage() {
+function AssessmentList() {
   const [profile] = useState<UserProfile>(() => loadProfile() || createEmptyProfile('My Profile'));
 
   return (
@@ -103,11 +104,11 @@ export default function AssessPage() {
         <section className="mt-8 rounded-[1.75rem] border border-border bg-card p-6 shadow-sm">
           <h2 className="text-lg font-semibold text-foreground">What the statuses mean</h2>
           <div className="mt-4 grid gap-3 md:grid-cols-3 text-sm">
-            <div className="rounded-2xl bg-emerald-500/10 px-4 py-3 text-emerald-800">
+            <div className="rounded-2xl bg-emerald-500/10 px-4 py-3 text-emerald-800 dark:text-emerald-300">
               <div className="font-medium">Completed</div>
               <p className="mt-1">Measured or imported results are present for at least part of that module.</p>
             </div>
-            <div className="rounded-2xl bg-amber-500/10 px-4 py-3 text-amber-800">
+            <div className="rounded-2xl bg-amber-500/10 px-4 py-3 text-amber-800 dark:text-amber-300">
               <div className="font-medium">Default only</div>
               <p className="mt-1">A scaffold exists, but it is still labeled as lower-fidelity placeholder data.</p>
             </div>
@@ -119,5 +120,13 @@ export default function AssessPage() {
         </section>
       </div>
     </div>
+  );
+}
+
+export default function AssessPage() {
+  return (
+    <ClientOnly>
+      <AssessmentList />
+    </ClientOnly>
   );
 }

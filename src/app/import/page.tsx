@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import ClientOnly from '@/components/ui/ClientOnly';
+import DraftField from '@/components/ui/DraftField';
 import {
   ArrowUpRight,
   ChevronDown,
@@ -59,8 +61,8 @@ const MANUAL_GROUPS: {
 ];
 
 function badgeClass(status: AssessmentStatus) {
-  if (status === 'measured') return 'bg-emerald-500/10 text-emerald-700';
-  if (status === 'placeholder') return 'bg-amber-500/10 text-amber-700';
+  if (status === 'measured') return 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300';
+  if (status === 'placeholder') return 'bg-amber-500/10 text-amber-800 dark:text-amber-300';
   return 'bg-muted text-muted-foreground';
 }
 
@@ -69,7 +71,7 @@ function getFieldChipLabels(assessmentId: AssessmentSystemId) {
   return definition?.fieldDefinitions.map((field) => field.label) || [];
 }
 
-export default function ImportPage() {
+function ImportWorkspace() {
   const router = useRouter();
   const [draftProfile, setDraftProfile] = useState<UserProfile>(() => loadProfile() || createEmptyProfile('Imported Profile'));
   const [entryMode, setEntryMode] = useState<'import' | 'manual'>('import');
@@ -100,7 +102,7 @@ export default function ImportPage() {
   function handleTypeCodeImport() {
     const cleaned = typeCode.trim().toUpperCase().replace(/[-\s]/g, '');
     if (!/^[EI][SN][TF][JP][AT]?$/.test(cleaned)) {
-      setMessage({ type: 'error', text: 'Use a valid 16P type code such as INTJ, ENFP-A, or ISTP-T.' });
+      setMessage({ type: 'error', text: 'Use a four-letter type code such as INTJ or ENFP.' });
       return;
     }
 
@@ -114,7 +116,7 @@ export default function ImportPage() {
     );
     setMessage({
       type: 'success',
-      text: 'The 16P type code was added as placeholder scaffolding. It can support chat right away without pretending the dimensions were directly measured.',
+      text: 'Your type code was added as placeholder data. It can shape chat right away, but it is not counted as measured scores.',
     });
   }
 
@@ -124,8 +126,11 @@ export default function ImportPage() {
     value: AssessmentFieldValue
   ) {
     setDraftProfile((current) => {
-      const currentValues = Object.fromEntries(
-        Object.entries(current.assessments[assessmentId].fields).map(([key, field]) => [key, field.value])
+      const fields = Object.entries(current.assessments[assessmentId].fields);
+      const currentValues = Object.fromEntries(fields.map(([key, field]) => [key, field.value]));
+      // Editing one field must not turn the module's other placeholders into measured scores.
+      const fieldStatuses = Object.fromEntries(
+        fields.filter(([key]) => key !== fieldKey).map(([key, field]) => [key, field.provenance.status])
       );
 
       return updateAssessment(
@@ -137,6 +142,7 @@ export default function ImportPage() {
         },
         'manual',
         {
+          fieldStatuses,
           summary: `Manually entered ${current.assessments[assessmentId].title} details`,
           note: 'These values were entered manually from an existing report or personal notes.',
         }
@@ -190,6 +196,7 @@ export default function ImportPage() {
 
         <div className="mt-8 inline-flex rounded-2xl border border-border bg-card p-1">
           <button
+            aria-pressed={entryMode === 'import'}
             onClick={() => setEntryMode('import')}
             className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
               entryMode === 'import' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
@@ -198,6 +205,7 @@ export default function ImportPage() {
             Import existing results
           </button>
           <button
+            aria-pressed={entryMode === 'manual'}
             onClick={() => setEntryMode('manual')}
             className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
               entryMode === 'manual' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
@@ -209,8 +217,9 @@ export default function ImportPage() {
 
         {message ? (
           <div
+            role="status"
             className={`mt-6 rounded-2xl px-5 py-4 text-sm ${
-              message.type === 'error' ? 'bg-destructive/10 text-destructive' : 'bg-emerald-500/10 text-emerald-700'
+              message.type === 'error' ? 'bg-destructive/10 text-destructive' : 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
             }`}
           >
             {message.text}
@@ -225,16 +234,17 @@ export default function ImportPage() {
                   <TextCursorInput className="h-4 w-4" />
                   Quick shortcut
                 </div>
-                <h2 className="mt-2 text-xl font-semibold">16P type code</h2>
+                <h2 className="mt-2 text-xl font-semibold">Type code</h2>
                 <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  Use this when you know a 16 Personalities type code but do not have the underlying dimension scores. The app will label the generated dimensions as placeholder data.
+                  Use this when you know your four-letter type but not the scores behind it. The scores the app fills in are labeled as placeholder data.
                 </p>
-                <div className="mt-5 flex gap-3">
+                <div className="mt-5 flex flex-wrap gap-3">
                   <input
                     value={typeCode}
                     onChange={(event) => setTypeCode(event.target.value.toUpperCase())}
-                    placeholder="INTJ-A"
-                    className="flex-1 rounded-2xl border border-border bg-background px-4 py-3 text-lg font-mono tracking-[0.2em] focus:border-primary focus:outline-none"
+                    placeholder="INTJ"
+                    aria-label="Type code"
+                    className="min-w-0 flex-1 rounded-2xl border border-border bg-background px-4 py-3 text-lg font-mono tracking-[0.2em] focus:border-primary focus:outline-none"
                   />
                   <button
                     onClick={handleTypeCodeImport}
@@ -256,6 +266,7 @@ export default function ImportPage() {
                 </p>
                 <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_auto]">
                   <textarea
+                    aria-label="Profile JSON"
                     value={jsonText}
                     onChange={(event) => setJsonText(event.target.value)}
                     rows={8}
@@ -272,7 +283,7 @@ export default function ImportPage() {
                     <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-border px-5 py-4 text-sm font-medium transition-colors hover:border-primary">
                       <Upload className="h-4 w-4" />
                       Upload file
-                      <input type="file" accept=".json" onChange={handleFileUpload} className="hidden" />
+                      <input type="file" accept=".json" onChange={handleFileUpload} className="sr-only" />
                     </label>
                   </div>
                 </div>
@@ -347,6 +358,7 @@ export default function ImportPage() {
                   return (
                     <section key={group.id} className="rounded-3xl border border-border bg-background">
                       <button
+                        aria-expanded={isGroupExpanded}
                         onClick={() => setExpandedGroupIds((current) => (
                           current.includes(group.id)
                             ? current.filter((item) => item !== group.id)
@@ -372,6 +384,7 @@ export default function ImportPage() {
                               return (
                                 <section key={assessmentId} className="rounded-3xl border border-border bg-card">
                                   <button
+                                    aria-expanded={isModuleExpanded}
                                     onClick={() => setExpandedModuleIds((current) => (
                                       current.includes(assessmentId)
                                         ? current.filter((item) => item !== assessmentId)
@@ -444,6 +457,7 @@ export default function ImportPage() {
                                                 {fieldDefinition.kind === 'number' ? (
                                                   <input
                                                     type="number"
+                                                    aria-label={fieldDefinition.label}
                                                     min={fieldDefinition.min ?? 0}
                                                     max={fieldDefinition.max ?? 100}
                                                     value={typeof currentValue === 'number' ? currentValue : ''}
@@ -454,15 +468,17 @@ export default function ImportPage() {
                                                     className={commonClassName}
                                                   />
                                                 ) : fieldDefinition.kind === 'list' ? (
-                                                  <textarea
-                                                    value={Array.isArray(currentValue) ? currentValue.join(', ') : ''}
-                                                    onChange={(event) => updateModuleField(definition.id, fieldDefinition.key, event.target.value)}
+                                                  <DraftField
+                                                    label={fieldDefinition.label}
+                                                    value={Array.isArray(currentValue) ? currentValue : []}
+                                                    onChange={(text) => updateModuleField(definition.id, fieldDefinition.key, text)}
                                                     placeholder={fieldDefinition.placeholder}
                                                     rows={3}
                                                     className={`${commonClassName} resize-y`}
                                                   />
                                                 ) : fieldDefinition.options?.length ? (
                                                   <select
+                                                    aria-label={fieldDefinition.label}
                                                     value={typeof currentValue === 'string' ? currentValue : ''}
                                                     onChange={(event) => updateModuleField(definition.id, fieldDefinition.key, event.target.value || null)}
                                                     className={commonClassName}
@@ -473,10 +489,10 @@ export default function ImportPage() {
                                                     ))}
                                                   </select>
                                                 ) : (
-                                                  <input
-                                                    type="text"
+                                                  <DraftField
+                                                    label={fieldDefinition.label}
                                                     value={typeof currentValue === 'string' ? currentValue : ''}
-                                                    onChange={(event) => updateModuleField(definition.id, fieldDefinition.key, event.target.value)}
+                                                    onChange={(text) => updateModuleField(definition.id, fieldDefinition.key, text)}
                                                     placeholder={fieldDefinition.placeholder}
                                                     className={commonClassName}
                                                   />
@@ -512,7 +528,7 @@ export default function ImportPage() {
             <section className="rounded-[1.75rem] border border-border bg-card p-6 shadow-sm">
               <h2 className="text-xl font-semibold">Worldview details</h2>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                Political and religious details sit outside the assessment modules. Add them here only if you want explicit manual values to override softer inferences.
+                Political and religious details sit outside the assessment modules. They are optional and sensitive. Only a view you type here is used in prompts; suggestions are never sent.
               </p>
               <div className="mt-5 grid gap-5 lg:grid-cols-2">
                 {(['political', 'religious'] as const).map((channel) => {
@@ -525,27 +541,38 @@ export default function ImportPage() {
                         <div className="font-medium capitalize text-foreground">{channel} worldview</div>
                         <span className={`rounded-full px-3 py-1 text-xs font-medium ${
                           effective.source === 'manual'
-                            ? 'bg-emerald-500/10 text-emerald-700'
+                            ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
                             : effective.source === 'inferred'
-                            ? 'bg-sky-500/10 text-sky-700'
+                            ? 'bg-sky-500/10 text-sky-800 dark:text-sky-300'
                             : 'bg-muted text-muted-foreground'
                         }`}>
-                          {effective.source === 'manual' ? 'Manual' : effective.source === 'inferred' ? 'Inferred' : 'Unknown'}
+                          {effective.source === 'manual' ? 'Stated by you' : effective.source === 'inferred' ? 'Suggestion' : 'Not stated'}
                         </span>
                       </div>
-                      <input
-                        type="text"
-                        value={signal.manualValue ?? ''}
-                        onChange={(event) => handleWorldviewChange(channel, event.target.value)}
+                      <DraftField
+                        label={`${channel === 'political' ? 'Political' : 'Religious'} worldview`}
+                        value={signal.manualValue}
+                        onChange={(text) => handleWorldviewChange(channel, text)}
                         placeholder={channel === 'political' ? 'e.g. center-left, libertarian, communitarian' : 'e.g. secular humanist, Catholic, spiritually eclectic'}
                         className="mt-4 w-full rounded-2xl border border-border bg-card px-4 py-3 text-sm focus:border-primary focus:outline-none"
                       />
                       <div className="mt-4 rounded-2xl border border-border bg-card px-4 py-3 text-sm">
-                        <div className="font-medium text-foreground">Current effective signal</div>
+                        <div className="font-medium text-foreground">
+                          {effective.source === 'inferred' ? 'Suggestion, not used' : 'Used in prompts'}
+                        </div>
                         <p className="mt-1 text-muted-foreground">
-                          {effective.value ?? 'No signal yet.'}
-                          {effective.source === 'inferred' && effective.reason ? ` ${effective.reason}` : ''}
+                          {effective.value ?? 'Nothing yet.'}
+                          {effective.source === 'inferred' && effective.reason ? `. ${effective.reason}` : ''}
                         </p>
+                        {effective.source === 'inferred' && effective.value ? (
+                          <button
+                            type="button"
+                            onClick={() => handleWorldviewChange(channel, effective.value!)}
+                            className="mt-2 rounded-full border border-border px-3 py-1 text-xs font-medium hover:bg-muted"
+                          >
+                            Use this as my view
+                          </button>
+                        ) : null}
                       </div>
                     </div>
                   );
@@ -592,5 +619,13 @@ export default function ImportPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function ImportPage() {
+  return (
+    <ClientOnly>
+      <ImportWorkspace />
+    </ClientOnly>
   );
 }

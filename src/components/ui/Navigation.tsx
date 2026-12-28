@@ -20,6 +20,7 @@ export default function Navigation() {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -27,8 +28,18 @@ export default function Navigation() {
         setMoreOpen(false);
       }
     }
-    if (moreOpen) document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return;
+      setMoreOpen(false);
+      moreButtonRef.current?.focus();
+    }
+    if (!moreOpen) return;
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, [moreOpen]);
 
   const isMoreActive = SECONDARY_NAV_ITEMS.some(({ href }) => pathname.startsWith(href));
@@ -63,9 +74,9 @@ export default function Navigation() {
 
           <div ref={moreRef} className="relative">
             <button
+              ref={moreButtonRef}
               type="button"
               onClick={() => setMoreOpen((s) => !s)}
-              aria-haspopup="menu"
               aria-expanded={moreOpen}
               className={`inline-flex items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors sm:text-sm ${
                 isMoreActive
@@ -78,7 +89,6 @@ export default function Navigation() {
             </button>
             {moreOpen ? (
               <div
-                role="menu"
                 className="absolute right-0 top-full z-50 mt-1 w-60 overflow-hidden rounded-xl border border-border bg-card shadow-lg"
               >
                 {SECONDARY_NAV_ITEMS.map(({ href, label, description }) => {
@@ -87,7 +97,7 @@ export default function Navigation() {
                     <Link
                       key={href}
                       href={href}
-                      role="menuitem"
+                      aria-current={isActive ? 'page' : undefined}
                       onClick={() => setMoreOpen(false)}
                       className={`block px-3 py-2 text-xs transition-colors hover:bg-muted ${
                         isActive ? 'bg-muted/60 text-primary' : 'text-foreground'

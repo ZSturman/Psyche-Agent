@@ -3,16 +3,19 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { X } from 'lucide-react';
+import { useDialog } from '@/components/ui/useDialog';
 
-const STORAGE_KEY = 'psyche-agent-onboarding-dismissed-v1';
-const LEGAL_ACK_KEY = 'psyche-agent-legal-acknowledged-at-v1';
+// Raise the version when the privacy page or terms change in a way people should
+// see again, and add the old key to `clearAllAppData()`.
+const STORAGE_KEY = 'psyche-agent-onboarding-dismissed-v2';
+const LEGAL_ACK_KEY = 'psyche-agent-legal-acknowledged-at-v2';
 
 /**
  * One-screen first-visit overlay. Doubles as the legal acknowledgment surface
  * required by Phase 4 — pressing "Got it" persists both the onboarding
- * dismissal flag and a `psyche-agent-legal-acknowledged-at-v1` ISO timestamp
+ * dismissal flag and a `psyche-agent-legal-acknowledged-at-v2` ISO timestamp
  * so we have a record of when the visitor saw the privacy/terms summary.
- * Keyboard-dismissible (Esc) and autofocuses the primary action.
+ * Keyboard-dismissible (Esc) and focuses the primary action.
  */
 export default function OnboardingOverlay() {
   const [show, setShow] = useState(false);
@@ -42,25 +45,19 @@ export default function OnboardingOverlay() {
     setShow(false);
   }
 
-  useEffect(() => {
-    if (!show) return;
-    function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') dismiss();
-    }
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [show]);
+  const dialogRef = useDialog(show, dismiss);
 
   if (!show) return null;
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="psyche-onboarding-title"
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-foreground/40 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/40 p-4 backdrop-blur-sm"
     >
-      <div className="relative max-w-lg w-full rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-xl">
+      <div className="relative my-auto max-w-lg w-full rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-xl">
         <button
           type="button"
           onClick={dismiss}
@@ -75,37 +72,41 @@ export default function OnboardingOverlay() {
           PsycheAgent is chat-first.
         </h2>
         <p className="text-sm text-muted-foreground mb-4 leading-relaxed">
-          Pick a premade persona and start a conversation. You can add your own
-          16 Personalities or Moral Foundations data later — none of it is required.
+          Pick a premade character and start a conversation. You can add your own
+          personality or moral-values data later. None of it is required.
         </p>
         <ul className="text-sm text-muted-foreground space-y-2 mb-5">
           <li>
-            <span className="font-medium text-foreground">Local-first.</span>{' '}
-            Profiles, chat history, and API keys live in your browser only.
+            <span className="font-medium text-foreground">It is an AI.</span>{' '}
+            Characters are invented, can be wrong, and do not speak for any group.
           </li>
           <li>
-            <span className="font-medium text-foreground">No accounts.</span>{' '}
-            Nothing to sign up for. Use it, close the tab, you&apos;re done.
+            <span className="font-medium text-foreground">It is not therapy or a diagnosis.</span>{' '}
+            If you are struggling, <Link href="/support" onClick={dismiss} className="underline hover:text-foreground">see where to find support</Link>.
           </li>
           <li>
-            <span className="font-medium text-foreground">Bring your own key (optional).</span>{' '}
-            We provide a free demo provider; add your own for higher limits.
+            <span className="font-medium text-foreground">Saved on this device.</span>{' '}
+            Your profile, chats, and any API key stay in this browser. When you send a message, it goes to the AI
+            provider you use, along with the character’s instructions.
+          </li>
+          <li>
+            <span className="font-medium text-foreground">Use your own key, or the free demo when it is on.</span>{' '}
+            The demo has daily limits. Chat Setup shows what is available.
           </li>
         </ul>
 
         <p className="text-xs text-muted-foreground mb-5 leading-relaxed">
           By continuing you acknowledge our{' '}
-          <Link href="/legal/privacy" className="underline hover:text-foreground">privacy policy</Link>,{' '}
-          <Link href="/legal/terms" className="underline hover:text-foreground">terms of use</Link>, and{' '}
-          <Link href="/legal/responsible-use" className="underline hover:text-foreground">responsible-use guidance</Link>.
-          Outputs are exploratory, not clinical.
+          <Link href="/legal/privacy" onClick={dismiss} className="underline hover:text-foreground">privacy policy</Link>,{' '}
+          <Link href="/legal/terms" onClick={dismiss} className="underline hover:text-foreground">terms of use</Link>, and{' '}
+          <Link href="/legal/responsible-use" onClick={dismiss} className="underline hover:text-foreground">responsible-use guidance</Link>.
         </p>
 
         <div className="flex justify-end">
           <button
             type="button"
             onClick={dismiss}
-            autoFocus
+            data-autofocus
             className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
           >
             Got it

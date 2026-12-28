@@ -1,15 +1,17 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import Link from 'next/link';
 import { MessageSquarePlus, X } from 'lucide-react';
 import { track } from '@/lib/analytics';
+import { useDialog } from '@/components/ui/useDialog';
 
 type Status = 'idle' | 'sending' | 'success' | 'error';
 
 /**
- * Floating feedback button + modal. Posts JSON to the configured Formspree
- * endpoint (or compatible). If `NEXT_PUBLIC_FEEDBACK_ENDPOINT` is unset the
- * widget renders a "Email us" mailto fallback so it never silently fails.
+ * Floating feedback button + modal. Posts JSON to NEXT_PUBLIC_FEEDBACK_ENDPOINT
+ * (Formspree or compatible). Without one it offers NEXT_PUBLIC_FEEDBACK_EMAIL,
+ * or GitHub issues if that is not set either.
  */
 export default function FeedbackWidget() {
   const endpoint = process.env.NEXT_PUBLIC_FEEDBACK_ENDPOINT?.trim() || '';
@@ -17,16 +19,7 @@ export default function FeedbackWidget() {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<Status>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const dialogRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false);
-    }
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
+  const dialogRef = useDialog(open, () => setOpen(false));
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,9 +54,9 @@ export default function FeedbackWidget() {
       form.reset();
       setStatus('success');
       track('feedback_submitted');
-    } catch (err) {
+    } catch {
       setStatus('error');
-      setErrorMessage(err instanceof Error ? err.message : 'Submission failed.');
+      setErrorMessage('That did not send. Check your connection and try again.');
     }
   }
 
@@ -85,18 +78,16 @@ export default function FeedbackWidget() {
 
       {open ? (
         <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="psyche-feedback-title"
-          className="fixed inset-0 z-[60] flex items-end justify-center bg-foreground/40 p-4 backdrop-blur-sm sm:items-center"
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 p-4 backdrop-blur-sm sm:items-center"
           onClick={(e) => {
             if (e.target === e.currentTarget) setOpen(false);
           }}
         >
-          <div
-            ref={dialogRef}
-            className="relative w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-xl"
-          >
+          <div className="relative w-full max-w-md rounded-3xl border border-border bg-card p-6 shadow-xl">
             <button
               type="button"
               onClick={() => setOpen(false)}
@@ -110,7 +101,8 @@ export default function FeedbackWidget() {
               Send feedback
             </h2>
             <p className="text-sm text-muted-foreground mb-4">
-              Bug, idea, or first impression — we read every one.
+              Bug, idea, or first impression. Nobody monitors this for emergencies: if you are in crisis, please use the services on our{' '}
+              <Link href="/support" onClick={() => setOpen(false)} className="underline">support page</Link>.
             </p>
 
             {endpoint ? (
@@ -138,14 +130,19 @@ export default function FeedbackWidget() {
                   <textarea
                     name="message"
                     rows={4}
+                    maxLength={5000}
                     required
                     className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
                   />
                 </label>
 
+                <p className="text-xs text-muted-foreground">
+                  Sends your message, the page you are on, and your browser version. Your chats and profile are not included.
+                </p>
+
                 <div role="status" aria-live="polite" className="min-h-[1.25rem]">
                   {status === 'success' ? (
-                    <p className="text-sm text-emerald-700">Thanks — we got it.</p>
+                    <p className="text-sm text-emerald-800 dark:text-emerald-300">Thanks — we got it.</p>
                   ) : status === 'error' && errorMessage ? (
                     <p className="text-sm text-destructive">{errorMessage}</p>
                   ) : null}
@@ -170,9 +167,6 @@ export default function FeedbackWidget() {
               </form>
             ) : (
               <div className="text-sm text-muted-foreground">
-                <p className="mb-3">
-                  The feedback endpoint is not configured for this deployment.
-                </p>
                 {fallbackEmail ? (
                   <p>
                     Email us at{' '}
@@ -186,7 +180,7 @@ export default function FeedbackWidget() {
                   </p>
                 ) : (
                   <p>
-                    File an issue on{' '}
+                    Please open an issue on{' '}
                     <a
                       href="https://github.com/ZSturman/Psyche-Agent/issues"
                       target="_blank"
@@ -195,7 +189,7 @@ export default function FeedbackWidget() {
                     >
                       GitHub
                     </a>
-                    .
+                    . Issues are public, so leave out personal details, chats, and API keys.
                   </p>
                 )}
               </div>

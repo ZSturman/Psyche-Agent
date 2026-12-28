@@ -124,6 +124,7 @@ export default function PersonaCarousel({
               key={target.targetId}
               onClick={() => onSelect(target.targetId)}
               disabled={disabled}
+              aria-pressed={isActive}
               style={{ scrollSnapAlign: 'start' }}
               className={`group flex w-44 shrink-0 flex-col rounded-2xl border p-4 text-left transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
@@ -160,17 +161,18 @@ export default function PersonaCarousel({
       onKeyDown={handleKeyDown}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      tabIndex={0}
-      role="listbox"
+      role="group"
       aria-label="Choose a persona"
     >
       {/* Tag filter chips */}
       {allTags.length > 0 ? (
-        <div className="mb-2 flex flex-wrap items-center justify-center gap-1.5 px-4 sm:px-6">
+        <div className="mb-2 flex items-center gap-1.5 overflow-x-auto px-1 py-1 sm:flex-wrap sm:justify-center sm:px-6"
+          style={{ scrollbarWidth: 'none' }}>
           <button
             type="button"
             onClick={() => setActiveTag(null)}
-            className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+            aria-pressed={activeTag === null}
+            className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
               activeTag === null
                 ? 'bg-primary text-primary-foreground'
                 : 'border border-border text-muted-foreground hover:bg-muted'
@@ -183,7 +185,8 @@ export default function PersonaCarousel({
               key={tag}
               type="button"
               onClick={() => handleTagClick(tag)}
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+              aria-pressed={activeTag === tag}
+              className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                 activeTag === tag
                   ? 'bg-primary text-primary-foreground'
                   : 'border border-border text-muted-foreground hover:bg-muted'
@@ -196,18 +199,14 @@ export default function PersonaCarousel({
       ) : null}
 
       {/* Carousel track */}
-      <div className="flex items-center justify-center overflow-hidden py-4" style={{ minHeight: 220 }}>
-        <div
-          className="flex items-center transition-transform duration-300 ease-out"
-          style={{ transform: `translateX(${-safeActiveIndex * 0}px)` }}
-        >
+      <div className="relative h-64 overflow-hidden">
           {effectiveTargets.map((target, i) => {
             const offset = i - safeActiveIndex;
             const isActive = offset === 0;
             const isAdjacent = Math.abs(offset) === 1;
             const isVisible = Math.abs(offset) <= 2;
 
-            if (!isVisible) return <div key={target.targetId} className="w-0 shrink-0" />;
+            if (!isVisible) return null;
 
             const avatar = target.avatar;
             const gradient = avatar
@@ -224,9 +223,9 @@ export default function PersonaCarousel({
                 key={target.targetId}
                 onClick={() => onSelect(target.targetId)}
                 disabled={disabled}
-                role="option"
-                aria-selected={isActive}
-                className={`absolute flex w-56 flex-col items-center rounded-2xl p-6 text-center transition-all duration-300 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                aria-pressed={isActive}
+                tabIndex={isActive ? 0 : -1}
+                className={`absolute left-1/2 top-1/2 flex w-56 flex-col items-center rounded-2xl p-6 text-center transition-all duration-300 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                   disabled ? 'cursor-not-allowed' : 'cursor-pointer'
                 } ${
                   isActive
@@ -234,10 +233,9 @@ export default function PersonaCarousel({
                     : 'border border-transparent bg-card/60'
                 }`}
                 style={{
-                  transform: `translateX(${translateX}px) scale(${scale})`,
+                  transform: `translate(calc(-50% + ${translateX}px), -50%) scale(${scale})`,
                   opacity,
                   zIndex,
-                  pointerEvents: isVisible ? 'auto' : 'none',
                 }}
               >
                 <div
@@ -247,21 +245,20 @@ export default function PersonaCarousel({
                 >
                   {avatar?.emoji ?? '🤖'}
                 </div>
-                <div className={`text-base font-semibold ${isActive ? 'text-foreground' : 'text-foreground/70'}`}>
+                <div className={`text-base font-semibold ${isActive ? 'text-foreground' : 'text-foreground'}`}>
                   {target.label}
                 </div>
                 <div className="mt-1 text-xs font-medium text-muted-foreground">
                   {target.summaryTag}
                 </div>
                 {isActive && (
-                  <p className="mt-3 line-clamp-1 text-sm leading-5 text-muted-foreground">
+                  <p className="mt-3 line-clamp-2 text-sm leading-5 text-muted-foreground">
                     {target.description}
                   </p>
                 )}
               </button>
             );
           })}
-        </div>
       </div>
 
       {/* Navigation arrows */}
@@ -269,7 +266,7 @@ export default function PersonaCarousel({
         <button
           onClick={() => goTo(-1)}
           aria-label="Previous persona"
-          className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full p-2 text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground sm:left-4"
+          className="absolute left-0 top-1/2 z-40 -translate-y-1/2 rounded-full bg-card/80 p-2.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:left-4"
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
@@ -278,25 +275,29 @@ export default function PersonaCarousel({
         <button
           onClick={() => goTo(1)}
           aria-label="Next persona"
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-2 text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground sm:right-4"
+          className="absolute right-0 top-1/2 z-40 -translate-y-1/2 rounded-full bg-card/80 p-2.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:right-4"
         >
           <ChevronRight className="h-5 w-5" />
         </button>
       )}
 
       {/* Dot indicators */}
-      <div className="flex justify-center gap-1.5 pt-2">
+      <div className="flex justify-center pt-2">
         {effectiveTargets.map((target, i) => (
           <button
             key={target.targetId}
             onClick={() => onSelect(target.targetId)}
             aria-label={`Select ${target.label}`}
-            className={`h-1.5 rounded-full transition-all duration-300 ${
-              i === safeActiveIndex
-                ? 'w-6 bg-primary'
-                : 'w-1.5 bg-muted-foreground/25 hover:bg-muted-foreground/40'
-            }`}
-          />
+            tabIndex={-1}
+            disabled={disabled}
+            className="group flex h-6 items-center px-[3px]"
+          >
+            <span
+              className={`h-1.5 rounded-full transition-all duration-300 ${
+                i === safeActiveIndex ? 'w-6 bg-primary' : 'w-1.5 bg-muted-foreground/40 group-hover:bg-muted-foreground'
+              }`}
+            />
+          </button>
         ))}
       </div>
     </div>

@@ -8,13 +8,13 @@
   --card: #ffffff;
   --card-foreground: #111827;
   --muted: #e9edf2;
-  --muted-foreground: #667085;
+  --muted-foreground: #525d6e;
   --border: #d8dee7;
   --primary: #1f3b5b;
   --primary-foreground: #ffffff;
   --accent: #d9b56d;
   --accent-foreground: #111827;
-  --destructive: #c2410c;
+  --destructive: #b03a0a;
   --ring: #1f3b5b;
   --radius: 0.75rem;
 }
@@ -45,7 +45,7 @@
     --muted-foreground: #9aa6b2;
     --border: #2a3646;
     --primary: #88a7c7;
-    --primary-foreground: #ffffff;
+    --primary-foreground: #0f1720;
     --accent: #d9b56d;
     --accent-foreground: #111827;
     --destructive: #fb923c;

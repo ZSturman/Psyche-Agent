@@ -15,8 +15,11 @@ export default function VersionFooter() {
   const short = sha.slice(0, 7);
 
   return (
-    <footer className="border-t border-border/60 bg-card/40 py-4 text-center text-[11px] text-muted-foreground">
+    <footer className="border-t border-border/60 bg-card/40 py-4 pb-20 text-center text-xs sm:pb-4 text-muted-foreground">
       <nav aria-label="Legal" className="mb-2 flex flex-wrap justify-center gap-x-4 gap-y-1">
+        <Link href="/support" className="font-medium text-foreground hover:underline">
+          Crisis support
+        </Link>
         <Link href="/legal/privacy" className="hover:text-foreground hover:underline">
           Privacy
         </Link>
@@ -35,6 +38,10 @@ export default function VersionFooter() {
           Source
         </a>
       </nav>
+      <p className="mx-auto mb-2 max-w-xl px-4">
+        PsycheAgent is not affiliated with or endorsed by The Myers-Briggs Company, NERIS Analytics (16Personalities),
+        or the authors of Moral Foundations Theory.
+      </p>
       <div>
         <span className="font-mono">build {short}</span>
         <span aria-hidden="true"> · </span>
