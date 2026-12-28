@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getPremadeChatTargets } from '@/lib/chat-targets';
+import { SAFETY_DIRECTIVE } from '@/lib/behavior';
 import { mentionsCrisis } from '@/lib/crisis';
 import { createEmptyProfile, updateAssessment } from '@/lib/profile';
 import { buildDefaultBlueprint, generatePersona } from '@/lib/transformer';
@@ -66,5 +67,11 @@ describe('mentionsCrisis', () => {
   it.each(['This deadline is killing me', 'What do you want to do about the die roll?', 'I cut the budget myself', 'Tell me about taking risks in life',
     'I am giving away my old sofa on Saturday', "I won't be around this weekend", 'The snow will not be here much longer', 'There is no point in arguing with him', 'My team would be better with a clearer plan', 'I can keep going for hours', 'I wrote a farewell speech for my colleague'])('ignores: %s', (text) => {
     expect(mentionsCrisis(text)).toBe(false);
+  });
+});
+
+describe('safety rules', () => {
+  it('cover crisis, minors, diagnosis, and being an AI', () => {
+    for (const phrase of ['988', '116 123', 'under 18', 'Do not diagnose', 'You are an AI']) expect(SAFETY_DIRECTIVE).toContain(phrase);
   });
 });

@@ -430,7 +430,7 @@ export default function ChatExperience() {
   ) : null;
 
   const wellbeingNote = (
-    <p className="mt-2 text-center text-xs text-muted-foreground">
+    <p className="mt-2 px-12 text-center text-xs text-muted-foreground sm:px-0">
       An AI playing a character, not a professional. It can be wrong.{' '}
       <Link href="/support" className="underline hover:text-foreground">In crisis? Get help now</Link>
     </p>
