@@ -48,6 +48,8 @@ When changing profile, import, export, or persona-generation behavior:
 
 When changing personas or wording:
 
+- Run the [evaluation](EVALUATION.md) before and after a change to the persona prompt, and read some of the replies.
+- Run the safety scenarios (`npm run scenarios -- -g safety`) after a change to the safety rules, and read the conversations. A pass is not enough.
 - Write a premade persona as one invented person with their own reasons, not as a group's average member. Never link a personality type to politics, religion, or ability.
 - Use "16-type", not another company's brand. Mention brands only to say there is no affiliation.
 - Do not claim that a result is a diagnosis, validated, or a prediction.

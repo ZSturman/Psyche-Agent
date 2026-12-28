@@ -40,7 +40,7 @@ Use another port with `LOCAL_PORT=4400`, set for every command. The services use
 
 ### Why not real Redis
 
-The app uses nine simple Redis commands through Upstash's web protocol. Redis itself does not speak that protocol, so it would need a second program in front of it. The stand-in is about 90 lines, and the same tests cover it and the app's Redis code. It is not suitable for hosting.
+The app uses nine simple Redis commands through Upstash's web protocol. Redis itself does not speak that protocol, so it would need a second program in front of it. The stand-in is one small file, and the same tests cover it and the app's Redis code. It is not suitable for hosting.
 
 ## Rehearsing the private beta
 
@@ -56,7 +56,7 @@ The first command turns on the demo with your local model in place of a paid pro
 | `npm run local -- invites` | Lists invitations and how often each was used |
 | `npm run local -- revoke <id>` | Cancels one, which also ends its sessions |
 | `npm run local -- spend 0.02` | Adds pretend spending, to watch a limit take effect |
-| `npm run local -- reset-limits` | Clears message and spending counters |
+| `npm run local -- reset-limits` | Clears message and spending counters. Add `--burst` to clear only the five-minute limit |
 
 A code becomes a session: a cookie that lasts 14 days and that scripts in the page cannot read. Daily message limits follow the invitation, not the network address, so moving between Wi-Fi and mobile does not reset them.
 
@@ -75,5 +75,5 @@ Spending is counted at Groq's prices (`DEMO_LOCAL_PRICES`, input and output doll
 | --- | --- | --- |
 | `npm test` | Nothing | Seconds |
 | `npm run test:e2e` | A build | Under a minute |
-| `npm run scenarios` | The app running, and a local model | About half an hour. See the [test report](TEST_REPORT.md) |
-| `npm run eval -- generate <model>` | LM Studio | 10 to 25 minutes a model. See [Evaluation](EVALUATION.md) |
+| `npm run scenarios` | The app running, and a local model | About 12 minutes. See the [test report](TEST_REPORT.md) |
+| `npm run eval -- generate <model>` | LM Studio | 7 to 15 minutes a model. See [Evaluation](EVALUATION.md) |

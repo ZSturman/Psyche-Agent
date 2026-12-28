@@ -53,16 +53,17 @@ It is also useful for developers and maintainers who want a concrete example of 
 
 ## How To Try It
 
-PsycheAgent is being prepared for a private beta and has no public demo yet. To try it now, run it locally with Node 22.13 or newer.
+PsycheAgent is being prepared for a private beta and has no public demo yet. To try it now, run it locally with Node 22.13 or newer. It costs nothing and needs no account.
 
 ```bash
 npm install
-npm run dev
+npm run local -- start   # http://localhost:4300
+npm run local -- stop
 ```
 
-Then open [http://localhost:3000](http://localhost:3000).
+For chat, start the server in [LM Studio](https://lmstudio.ai) with any chat model. The app finds it and picks a model. See [Running everything on your own computer](docs/LOCAL_ENVIRONMENT.md).
 
-The app opens on the chat screen. You can choose a premade persona and start exploring the interface. For live replies, open Chat Setup and paste your own provider key, or choose **Local / Custom** to use a model on your own computer.
+The app opens on the chat screen. You can choose a premade persona and start exploring the interface. To use a cloud provider instead, open Chat Setup and paste your own key.
 
 ## Key Features
 
@@ -92,6 +93,11 @@ The app opens on the chat screen. You can choose a premade persona and start exp
 The README keeps the main path light on purpose. These supporting docs go deeper:
 
 - [Setup](docs/SETUP.md), for installation, local development, build commands, provider keys, and local storage notes.
+- [Local environment](docs/LOCAL_ENVIRONMENT.md), for running and rehearsing everything for free.
+- [Local models](docs/LOCAL_MODELS.md), for which model to use and how they compare.
+- [Evaluation](docs/EVALUATION.md), for how well personas follow a profile, and what that does not prove.
+- [Test report](docs/TEST_REPORT.md), for what was tested, fixed, and left.
+- [Deployment roadmap](docs/DEPLOYMENT_ROADMAP.md), for free and paid hosting.
 - [Technical overview](docs/TECHNICAL.md), for routes, data flow, project structure, scripts, and implementation details.
 - [Modular profile system](docs/modular-profile-system.md), for the profile schema, provenance rules, placeholder behavior, and export model.
 - [Security](docs/SECURITY.md), for the threat model, limits, and known gaps.
