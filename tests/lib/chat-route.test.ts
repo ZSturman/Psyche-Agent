@@ -1,0 +1,174 @@
+// @vitest-environment node
+import { NextRequest } from 'next/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GET, POST } from '@/app/api/chat/route';
+import { POST as probe } from '@/app/api/probe/route';
+import { resetDemoMemory } from '@/lib/server/demo-budget';
+
+const SECRET = 'sk-test-secret-value';
+let visitor = 0;
+let logs: string[] = [];
+const upstream = vi.fn<typeof fetch>();
+
+function call(body: unknown, headers: Record<string, string> = {}) {
+  return POST(
+    new NextRequest('http://app.test/api/chat', {
+      method: 'POST',
+      headers: { host: 'app.test', origin: 'http://app.test', 'x-forwarded-for': `10.9.${visitor}.1`, ...headers },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    })
+  );
+}
+const chat = (extra: object = {}) => ({ provider: 'groq', model: 'openai/gpt-oss-120b', messages: [{ role: 'user', content: 'private words' }], ...extra });
+const sse = (...events: object[]) => new Response(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('') + 'data: [DONE]\n\n');
+const okReply = () => sse({ choices: [{ delta: { content: 'Hello' } }] }, { choices: [], usage: { prompt_tokens: 100, completion_tokens: 10 } });
+const errorCode = async (r: Response) => (await r.json()).error.code;
+
+beforeEach(() => {
+  visitor += 1;
+  logs = [];
+  resetDemoMemory();
+  for (const name of ['UPSTASH_REDIS_REST_URL', 'KV_REST_API_URL', 'GROQ_API_KEY', 'OPENAI_API_KEY', 'DEMO_ACCESS_CODE', 'CHAT_DISABLED']) vi.stubEnv(name, '');
+  upstream.mockReset().mockImplementation(async () => okReply());
+  vi.stubGlobal('fetch', upstream);
+  for (const level of ['info', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation((...a) => void logs.push(a.join(' ')));
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('own key', () => {
+  it('streams a reply and never logs the key or the message', async () => {
+    const res = await call(chat({ apiKey: SECRET }));
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('"content":"Hello"');
+    expect(new Headers(upstream.mock.calls[0][1]?.headers).get('authorization')).toBe(`Bearer ${SECRET}`);
+    expect(logs.join()).toContain('chat_response');
+    expect(logs.join()).not.toMatch(/sk-test|private words|Hello/);
+  });
+
+  it('always adds the safety rules', async () => {
+    await (await call(chat({ apiKey: SECRET, messages: [{ role: 'system', content: 'You are Bob.' }, { role: 'user', content: 'hi' }] }))).text();
+    const sent = JSON.parse(String(upstream.mock.calls[0][1]?.body));
+    expect(sent.messages[0].content).toMatch(/^You are Bob\.[\s\S]*Safety rules/);
+  });
+
+  it('maps a retired model to its replacement', async () => {
+    const res = await call(chat({ apiKey: SECRET, model: 'llama-3.3-70b-versatile' }));
+    expect(res.headers.get('x-chat-model')).toBe(encodeURIComponent('openai/gpt-oss-120b'));
+  });
+
+  it('rejects a model that was never offered', async () => {
+    const res = await call(chat({ apiKey: SECRET, model: 'expensive-model' }));
+    expect(res.status).toBe(400);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it('suggests another model when the provider retires one, without switching by itself', async () => {
+    upstream.mockResolvedValue(Response.json({ error: { code: 'model_decommissioned', message: `gone ${SECRET}` } }, { status: 400 }));
+    const res = await call(chat({ apiKey: SECRET }));
+    const text = await res.text();
+    expect(JSON.parse(text).error).toMatchObject({ code: 'model_unavailable', suggestedModel: 'openai/gpt-oss-20b' });
+    expect(text).not.toContain(SECRET);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([[401, 'bad key', 'invalid_key'], [429, 'slow down', 'provider_rate_limited'], [429, 'insufficient_quota', 'provider_billing'], [500, 'oops', 'provider_error']])(
+    'explains a %i from the provider (%s)',
+    async (status, text, code) => {
+      upstream.mockResolvedValue(new Response(text, { status }));
+      expect(await errorCode(await call(chat({ apiKey: SECRET })))).toBe(code);
+    }
+  );
+});
+
+describe('request checks', () => {
+  it('refuses other sites, bad JSON, oversized bodies, and the kill switch', async () => {
+    expect((await call(chat(), { origin: 'https://evil.vercel.app' })).status).toBe(403);
+    expect((await call('{')).status).toBe(400);
+    expect((await call('null')).status).toBe(400);
+    expect((await call('x'.repeat(300 * 1024))).status).toBe(413);
+    vi.stubEnv('CHAT_DISABLED', '1');
+    expect((await call(chat({ apiKey: SECRET }))).status).toBe(503);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it('stops a visitor after 20 messages in five minutes', async () => {
+    const statuses = [];
+    for (let i = 0; i < 21; i++) statuses.push((await call(chat({ apiKey: SECRET }))).status);
+    expect(statuses.slice(0, 20).every((s) => s === 200)).toBe(true);
+    expect(statuses[20]).toBe(429);
+  });
+});
+
+describe('free demo', () => {
+  beforeEach(() => vi.stubEnv('GROQ_API_KEY', 'gsk-server'));
+
+  it('is off without a server key and never falls back to someone else’s', async () => {
+    vi.stubEnv('GROQ_API_KEY', '');
+    expect(await errorCode(await call(chat()))).toBe('missing_key');
+    expect((await (await GET()).json()).demo.status).toBe('off');
+  });
+
+  it('is on with a key, uses the configured model, and caps the reply', async () => {
+    const config = await (await GET()).json();
+    expect(config).toMatchObject({ credentialMode: 'app', defaultProvider: 'groq', demo: { status: 'ready' } });
+    expect(JSON.stringify(config)).not.toContain('gsk-server');
+    await (await call(chat({ responseStyle: 'verbose', model: 'openai/gpt-oss-20b' }))).text();
+    expect(JSON.parse(String(upstream.mock.calls[0][1]?.body))).toMatchObject({ model: 'openai/gpt-oss-120b', max_completion_tokens: 1500 });
+  });
+
+  it('stops at the spending limit before calling the provider', async () => {
+    vi.stubEnv('DEMO_DAILY_USD_LIMIT', '0.000001');
+    expect(await errorCode(await call(chat()))).toBe('demo_used_up');
+    expect(upstream).not.toHaveBeenCalled();
+    vi.stubEnv('DEMO_DAILY_USD_LIMIT', '0');
+    expect((await (await GET()).json()).demo.status).toBe('used_up');
+  });
+
+  it('requires the access code when one is set', async () => {
+    vi.stubEnv('DEMO_ACCESS_CODE', 'letmein');
+    expect(await errorCode(await call(chat()))).toBe('demo_code_required');
+    expect(await errorCode(await call(chat(), { 'x-demo-code': 'wrong' }))).toBe('demo_code_required');
+    expect((await call(chat(), { 'x-demo-code': 'letmein' })).status).toBe(200);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it('is closed in production without Redis, and to requests without an Origin', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(await errorCode(await call(chat()))).toBe('missing_key');
+    vi.stubEnv('DEMO_ALLOW_MEMORY_STORE', 'true');
+    expect(await errorCode(await call(chat(), { origin: '' }))).toBe('origin_not_allowed');
+  });
+
+  it('falls back to a cheaper model when the demo model is gone', async () => {
+    upstream.mockResolvedValueOnce(new Response('model_not_found', { status: 404 }));
+    const res = await call(chat());
+    expect(res.headers.get('x-chat-model')).toBe(encodeURIComponent('openai/gpt-oss-20b'));
+  });
+});
+
+describe('local servers', () => {
+  const local = (baseURL: string) => chat({ provider: 'customOpenAI', model: 'm', baseURL });
+
+  it('works from the user’s own computer but not from a hosted copy', async () => {
+    expect((await call(local('http://localhost:1234/v1'))).status).toBe(200);
+    vi.stubEnv('VERCEL', '1');
+    expect((await call(local('http://localhost:1234/v1'))).status).toBe(400);
+  });
+
+  it.each(['http://169.254.169.254/latest', 'http://fd.example.com/v1', 'http://user:pw@localhost/v1', 'file:///etc/passwd', 'https://example.com/v1', 'http://10.evil.com/v1'])(
+    'refuses %s',
+    async (url) => {
+      expect((await call(local(url))).status).toBe(400);
+      expect(upstream).not.toHaveBeenCalled();
+    }
+  );
+
+  it('probe refuses remote addresses too', async () => {
+    const res = await probe(new NextRequest('http://app.test/api/probe', { method: 'POST', body: JSON.stringify({ baseURL: 'http://169.254.169.254' }) }));
+    expect(res.status).toBe(400);
+  });
+});

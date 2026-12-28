@@ -123,24 +123,24 @@ describe('deriveTypeCode', () => {
     expect(deriveTypeCode(createEmptyProfile())).toBe('Not yet available');
   });
 
-  it('returns ENTJ-A for high values', () => {
+  it('returns ENTJ for high values', () => {
     const p = updateAssessment(
       createEmptyProfile(),
       'personality16',
       { extraversion: 80, intuition: 80, thinking: 80, judging: 80, assertive: 80 },
       'assessment'
     );
-    expect(deriveTypeCode(p)).toBe('ENTJ-A');
+    expect(deriveTypeCode(p)).toBe('ENTJ');
   });
 
-  it('returns ISFP-T for low values', () => {
+  it('returns ISFP for low values', () => {
     const p = updateAssessment(
       createEmptyProfile(),
       'personality16',
       { extraversion: 20, intuition: 20, thinking: 20, judging: 20, assertive: 20 },
       'assessment'
     );
-    expect(deriveTypeCode(p)).toBe('ISFP-T');
+    expect(deriveTypeCode(p)).toBe('ISFP');
   });
 });
 

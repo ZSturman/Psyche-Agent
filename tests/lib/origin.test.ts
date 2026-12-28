@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { isAllowedOrigin, isSameOrigin } from '@/lib/server/origin';
 
 describe('isAllowedOrigin', () => {
@@ -17,8 +17,16 @@ describe('isAllowedOrigin', () => {
     expect(isAllowedOrigin('http://127.0.0.1:5173')).toBe(true);
   });
 
-  it('allows *.vercel.app', () => {
+  it('allows only this deployment on vercel.app, not every project there', () => {
+    process.env.VERCEL_URL = 'psyche-abc123.vercel.app';
     expect(isAllowedOrigin('https://psyche-abc123.vercel.app')).toBe(true);
+    expect(isAllowedOrigin('https://someone-else.vercel.app')).toBe(false);
+  });
+
+  it('does not allow localhost in production', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(isAllowedOrigin('http://localhost:3000')).toBe(false);
+    vi.unstubAllEnvs();
   });
 
   it('rejects unrelated origins by default', () => {

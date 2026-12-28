@@ -32,9 +32,9 @@ describe('<Navigation />', () => {
     pathnameMock.mockReturnValue('/');
     render(<Navigation />);
     fireEvent.click(screen.getByRole('button', { name: /More/i }));
-    expect(screen.getByRole('menuitem', { name: /Assess/i })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /Import/i })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: /Profile/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Assess/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Import/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Profile/i })).toBeInTheDocument();
   });
 
   it('marks Chat active when pathname is exactly "/"', () => {

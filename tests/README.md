@@ -30,6 +30,9 @@ The Playwright config in `playwright.config.ts` boots `next start` on
 `ALLOWED_ORIGINS=http://localhost:${PORT}` so the chat-policy middleware
 behaves as it does in production.
 
+No test calls a real provider. Unit tests replace `fetch`, and browser tests answer
+for a local model server.
+
 ## Visual regression baselines
 
 Pixel-perfect snapshots are pinned to **Linux** because text rendering
@@ -59,6 +62,6 @@ baselines are stable).
 
 `.github/workflows/ci.yml` runs three jobs in parallel where possible:
 
-- `build` — lint, typecheck, build (uploads `.next` artifact)
+- `build` — audit of runtime packages, lint, typecheck, build (uploads `.next` artifact)
 - `unit` — `npm run test` (Vitest, Linux)
-- `e2e` — Playwright chromium against the cached build, excluding visual
+- `e2e` — Playwright on desktop and mobile Chromium against the built app, excluding visual

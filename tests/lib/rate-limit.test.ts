@@ -17,6 +17,12 @@ describe('extractClientIp', () => {
     expect(extractClientIp(h)).toBe('10.0.0.1');
   });
 
+  it('counts an IPv6 /64 as one visitor', () => {
+    const ip = (v: string) => extractClientIp(new Headers({ 'x-forwarded-for': v }));
+    expect(ip('2001:db8:1:2:aaaa::1')).toBe(ip('2001:db8:1:2:bbbb:cccc::9'));
+    expect(ip('2001:db8:1:2::1')).not.toBe(ip('2001:db8:1:3::1'));
+  });
+
   it('returns "unknown" with no headers', () => {
     expect(extractClientIp(new Headers())).toBe('unknown');
   });
