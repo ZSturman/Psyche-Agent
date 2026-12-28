@@ -26,7 +26,8 @@ fix or publish a coordinated advisory within **30 days**.
 In scope:
 
 - Anything served from the public production URL.
-- The `/api/chat` endpoint and its rate-limit / origin / validation logic.
+- The `/api/chat` and `/api/probe` endpoints and their spending-limit, rate-limit,
+  origin, and validation logic.
 - The published source code in this repository.
 
 Out of scope:

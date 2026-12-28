@@ -9,11 +9,11 @@ The README currently references:
 | File | What it shows |
 | --- | --- |
 | `screenshots/home-chat.png` | Chat-first home screen with premade personas and a saved local persona option. |
-| `screenshots/add-data.png` | Add Data screen with a 16P type-code import and modular assessment cards. |
+| `screenshots/add-data.png` | Add Data screen with a type-code import and modular assessment cards. |
 | `screenshots/profile-dashboard.png` | Profile dashboard with measured, default-only, and not-yet-taken counts. |
 | `screenshots/agent-workbench.png` | Agent workbench with known modules, blueprint mode, contributing fields, and export controls. |
 
-The screenshots were captured from the built app running locally at `http://localhost:3000`. They use a small local demo profile based on an `INTJ-A` type-code import. That import is intentionally placeholder data.
+The screenshots were captured from the built app running locally in a 393 × 907 window. They use a small local demo profile based on an `INTJ` type-code import. That import is intentionally placeholder data.
 
 ## Refreshing Screenshots
 
@@ -34,7 +34,7 @@ npm run start
 4. Create a lightweight demo profile:
 
 - Open `/import`.
-- Enter `INTJ-A` in the 16P type-code field.
+- Enter `INTJ` in the type-code field.
 - Import it.
 - Save the profile.
 

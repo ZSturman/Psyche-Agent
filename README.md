@@ -2,8 +2,8 @@
 
 > A chat-first persona builder that uses personality, values, strengths, interests, and wellbeing inputs without pretending missing data is complete.
 
-[![Next.js](https://img.shields.io/badge/Next.js-16.2.1-111111?style=flat-square)](https://nextjs.org/)
-[![React](https://img.shields.io/badge/React-19.2.4-149eca?style=flat-square)](https://react.dev/)
+[![Next.js](https://img.shields.io/badge/Next.js-16.5.3-111111?style=flat-square)](https://nextjs.org/)
+[![React](https://img.shields.io/badge/React-19.3.1-149eca?style=flat-square)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178c6?style=flat-square)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-111111?style=flat-square)](LICENSE)
 
@@ -13,11 +13,11 @@ The main design rule is simple: partial data should make the output less specifi
 
 ## Preview
 
-The screenshots below use a small local demo profile with an `INTJ-A` type-code import. That type code is treated as placeholder data, which means it can help the app generate a useful persona without being presented as directly measured dimension scores.
+The screenshots below use a small local demo profile with an `INTJ` type-code import. That type code is treated as placeholder data, which means it can help the app generate a useful persona without being presented as directly measured dimension scores.
 
 | Chat first | Add data |
 | --- | --- |
-| ![PsycheAgent chat home with premade personas and a saved local persona option.](docs/assets/screenshots/home-chat.png) | ![PsycheAgent add-data screen showing a 16P type-code import and modular assessment cards.](docs/assets/screenshots/add-data.png) |
+| ![PsycheAgent chat home with premade personas and a saved local persona option.](docs/assets/screenshots/home-chat.png) | ![PsycheAgent add-data screen showing a type-code import and modular assessment cards.](docs/assets/screenshots/add-data.png) |
 
 | Profile dashboard | Agent workbench |
 | --- | --- |
@@ -30,9 +30,9 @@ PsycheAgent turns whatever profile information you have into a structured AI per
 You can use it to:
 
 - Chat with premade personas before adding any personal data.
-- Take short or full in-app versions of 16 Personalities and Moral Foundations assessments.
+- Take short or full in-app questionnaires for 16-type personality and Moral Foundations.
 - Add results from outside tools such as Big Five, HEXACO, VIA Character Strengths, O*NET / RIASEC, Attachment, PERMA, and Basic Psychological Needs.
-- Import a known 16P type code as clearly labeled placeholder scaffolding.
+- Import a known four-letter type code as clearly labeled placeholder scaffolding.
 - Review a profile dashboard that shows what is measured, what is placeholder, and what is still missing.
 - Build a self, preset, opposite, or custom persona in the workbench.
 - Export a modular profile, an LLM bundle, or the generated system prompt.
@@ -53,7 +53,7 @@ It is also useful for developers and maintainers who want a concrete example of 
 
 ## How To Try It
 
-There is no hosted demo URL recorded in this repository yet, so the verified way to try PsycheAgent is to run it locally.
+PsycheAgent is being prepared for a private beta and has no public demo yet. To try it now, run it locally with Node 22.13 or newer.
 
 ```bash
 npm install
@@ -62,7 +62,7 @@ npm run dev
 
 Then open [http://localhost:3000](http://localhost:3000).
 
-The app opens on the chat screen. You can choose a premade persona and start exploring the interface. To use live model responses, open Chat Setup and either use an app-hosted provider key if one is configured, or paste your own provider key for the current browser.
+The app opens on the chat screen. You can choose a premade persona and start exploring the interface. For live replies, open Chat Setup and paste your own provider key, or choose **Local / Custom** to use a model on your own computer.
 
 ## Key Features
 
@@ -71,16 +71,18 @@ The app opens on the chat screen. You can choose a premade persona and start exp
 | Chat-first entry | You can start with premade personas before taking assessments or importing data. |
 | Modular profile data | Each supported assessment has its own status, fields, and source information. |
 | Honest partial data | Measured, placeholder, and missing values stay distinct in the UI and exports. |
-| Native assessments | 16 Personalities and Moral Foundations can be taken directly in the app. |
+| Native assessments | 16-type personality and Moral Foundations questionnaires can be taken directly in the app. |
 | Import-first modules | Big Five, HEXACO, VIA, RIASEC, Attachment, PERMA, and Basic Needs can be entered from outside results. |
 | Persona workbench | Build from your profile, use presets, create opposite agents, or tune a custom target. |
-| Local-first storage | Profiles, personas, chat sessions, and model settings are stored in the browser. |
+| Local-first storage | Profiles, personas, chat sessions, and model settings are saved in the browser. Messages go to the AI provider you use. |
+| Provider choice | OpenAI, Anthropic, Groq, Mistral, Google, or a local model. Retired models are replaced with a notice. |
+| Optional free demo | An operator can offer a shared key with daily and monthly spending limits. |
 | Structured exports | Export profile JSON, LLM bundle JSON, or the generated system prompt as Markdown. |
 
 ## A Short Walkthrough
 
 1. Open the app and chat with one of the premade personas.
-2. Add data only when it becomes useful. You can take an in-app assessment, import a JSON file, enter fields manually, or add a 16P type code.
+2. Add data only when it becomes useful. You can take an in-app assessment, import a JSON file, enter fields manually, or add a type code.
 3. Review the profile dashboard to see which modules are measured, placeholder, or missing.
 4. Open the workbench to generate a persona from the data that exists.
 5. Export the result if you want to inspect, archive, or reuse the generated prompt and profile data.
@@ -92,31 +94,32 @@ The README keeps the main path light on purpose. These supporting docs go deeper
 - [Setup](docs/SETUP.md), for installation, local development, build commands, provider keys, and local storage notes.
 - [Technical overview](docs/TECHNICAL.md), for routes, data flow, project structure, scripts, and implementation details.
 - [Modular profile system](docs/modular-profile-system.md), for the profile schema, provenance rules, placeholder behavior, and export model.
+- [Security](docs/SECURITY.md), for the threat model, limits, and known gaps.
+- [Private beta checklist](docs/PRIVATE_BETA_CHECKLIST.md), for deploying safely.
 - [Troubleshooting](docs/TROUBLESHOOTING.md), for common local setup and runtime issues.
 - [Contributing](docs/CONTRIBUTING.md), for a simple contribution workflow and project guardrails.
 - [Screenshot guide](docs/assets/README.md), for updating the README visuals.
 
 ## Configuration
 
-Live chat can use a server-side provider key or a visitor-supplied key entered in Chat Setup.
+Nothing is required. Without configuration, visitors use their own key or a local model. A key entered in Chat Setup is stored in browser localStorage and sent through this app's `/api/chat` route to the selected provider.
 
-Optional server environment variables:
+To offer a free demo, set a provider key and spending limits on the server. [`.env.example`](.env.example) describes every variable, and [Setup](docs/SETUP.md) explains the demo.
 
-| Provider | Environment variable |
-| --- | --- |
-| OpenAI | `OPENAI_API_KEY` |
-| Anthropic | `ANTHROPIC_API_KEY` |
-| Groq | `GROQ_API_KEY` |
-| Mistral | `MISTRAL_API_KEY` |
-| Google | `GOOGLE_API_KEY` |
+Models and prices are in one file, `src/lib/models.ts`.
 
-If a visitor enters their own key in Chat Setup, the key is stored in browser localStorage and sent through this app's `/api/chat` route to the selected provider.
+## What This Is Not
+
+- **Not therapy, a diagnosis, or a crisis service.** If you are in danger or thinking about hurting yourself, call your local emergency number, call or text 988 in the US and Canada, call Samaritans on 116 123 in the UK and Ireland or Lifeline on 13 11 14 in Australia, or see [findahelpline.com](https://findahelpline.com).
+- **Not a validated test.** The in-app questionnaires are informal. Sixteen-type results often change when people retake a test, and the evidence for such systems is weaker than for trait models such as the Big Five.
+- **Not a picture of any group.** Premade personas are fictional individuals. They do not speak for a party, religion, or community.
+- **Not affiliated** with or endorsed by The Myers-Briggs Company, NERIS Analytics (16Personalities), or the authors of Moral Foundations Theory.
 
 ## Current Limits
 
-PsycheAgent is still a proof of concept. It has no hosted share pages, no account system, and no backend database. The current sharing model is export-first: profile JSON, LLM bundle JSON, and system prompt Markdown.
+PsycheAgent is a proof of concept for adults aged 18 or over. It has no accounts, share pages, or database; sharing works through exported files.
 
-The app supports several provider paths in code, but each provider should be tested in the target environment before treating it as production-ready.
+Provider connections follow the providers' current documentation and are tested against simulated replies. They have not yet been checked against live provider accounts.
 
 ## Contributing
 

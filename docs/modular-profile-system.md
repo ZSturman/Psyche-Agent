@@ -79,7 +79,7 @@ Placeholder values are allowed internally only when they are explicitly marked.
 
 Current example:
 
-- importing a 16P type code like `INTJ-A` scaffolds dimension values at `65/35`
+- importing a type code like `INTJ` scaffolds dimension values at `65/35`
 - those values stay `placeholder`
 - the UI must not imply they were directly measured
 
@@ -104,12 +104,12 @@ They live in `DerivedWorldviewSignals` and can be:
 
 ### Why separate?
 
-Because political and religious framing in this app may be estimated from known signals, and that estimate must never be confused with a measured assessment result.
+Because political and religious framing in this app may be estimated from known signals, and that estimate must never be confused with a measured assessment result. The estimates come from group-level survey patterns and are often wrong for one person, so no confidence number is given.
 
 ### What the UI must do
 
 - show whether the signal is manual or inferred
-- show reason/confidence when inferred
+- show the reason when inferred, and say that it is a suggestion that is not used
 - allow the user to replace it with manual input
 - offer links to outside assessments if the user wants better data
 
@@ -137,13 +137,13 @@ The composer should:
 - use only known fields
 - avoid inventing missing modules
 - treat placeholders as lower-confidence scaffolds
-- treat inferred worldview signals as soft hints, not facts
+- use a worldview only when the user entered it; never send an inferred one
 
 ### Opposite mode
 
 Opposite mode should:
 
-- invert only present dimensions
+- invert only present personality, moral, and interest dimensions, never attachment, wellbeing, or needs
 - leave missing dimensions missing
 - use the configured intensity
 

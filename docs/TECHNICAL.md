@@ -6,11 +6,11 @@ PsycheAgent is a Next.js app that combines local profile data, optional assessme
 
 | Layer | Technology |
 | --- | --- |
-| Framework | Next.js `16.2.1` with the App Router |
-| UI | React `19.2.4`, Tailwind CSS `4`, lucide-react |
+| Framework | Next.js `16.5.3` with the App Router |
+| UI | React `19.3.1`, Tailwind CSS `4`, lucide-react |
 | Language | TypeScript `5` |
 | Charts | Recharts |
-| LLM providers | OpenAI-compatible routes, Anthropic, and Google Gemini route handling |
+| LLM providers | Plain HTTP adapters for OpenAI, Anthropic, Groq, Mistral, Google, and local servers |
 
 The package scripts are:
 
@@ -20,6 +20,9 @@ The package scripts are:
 | `npm run build` | Build the app and run Next.js build-time checks. |
 | `npm run start` | Serve the production build. |
 | `npm run lint` | Run ESLint. |
+| `npm run typecheck` | Run TypeScript. |
+| `npm test` | Run unit tests. |
+| `npm run test:e2e` | Run browser tests against the build. |
 
 ## Application Flow
 
@@ -46,10 +49,12 @@ The important separation is between profile data and target persona behavior. A 
 | `/` | `src/app/page.tsx` | Chat-first home experience. |
 | `/chat` | `src/app/chat/page.tsx` | Legacy chat route wrapper. |
 | `/api/chat` | `src/app/api/chat/route.ts` | Runtime config and streaming provider proxy. |
+| `/api/probe` | `src/app/api/probe/route.ts` | Lists models on a custom server. |
+| `/support` | `src/app/support/page.tsx` | Crisis services. |
 | `/assess` | `src/app/assess/page.tsx` | Assessment module browser. |
-| `/assess/personality` | `src/app/assess/personality/page.tsx` | In-app 16 Personalities assessment. |
-| `/assess/moral` | `src/app/assess/moral/page.tsx` | In-app Moral Foundations assessment. |
-| `/import` | `src/app/import/page.tsx` | JSON import, 16P shortcut import, and manual entry. |
+| `/assess/personality` | `src/app/assess/personality/page.tsx` | In-app 16-type questionnaire. |
+| `/assess/moral` | `src/app/assess/moral/page.tsx` | In-app Moral Foundations questionnaire. |
+| `/import` | `src/app/import/page.tsx` | JSON import, type-code import, and manual entry. |
 | `/profile` | `src/app/profile/page.tsx` | Profile dashboard and profile JSON export. |
 | `/agent` | `src/app/agent/page.tsx` | Persona workbench and prompt/bundle export. |
 
@@ -68,10 +73,10 @@ Assessment fields can be:
 | Status | Meaning |
 | --- | --- |
 | `measured` | Real user-provided or in-app assessment data. |
-| `placeholder` | A lower-fidelity scaffold, such as values derived from a 16P type code. |
+| `placeholder` | A lower-fidelity scaffold, such as values derived from a four-letter type code. |
 | `missing` | No usable value is present. |
 
-Worldview signals are stored separately from assessment modules. They can be manual, inferred, or unknown. This keeps political and religious hints from being presented as psychometric assessment results.
+Worldview signals are stored separately from assessment modules. They can be manual, inferred, or unknown. An inferred political view is only a suggestion on the Profile and Import pages: prompts use a view only if the user entered it. Religion is inferred only as a weak suggestion from moral-foundations scores, never from personality type.
 
 For the deeper schema and guardrails, see [Modular Profile System](modular-profile-system.md).
 
@@ -79,7 +84,7 @@ For the deeper schema and guardrails, see [Modular Profile System](modular-profi
 
 | Module | Mode | Notes |
 | --- | --- | --- |
-| 16 Personalities | Native and import shortcut | Can be taken in-app or scaffolded from a type code. |
+| 16-type personality (`personality16`) | Native and import shortcut | Can be taken in-app or scaffolded from a type code. |
 | Moral Foundations | Native | Can be taken in-app. |
 | Big Five | Import-first | Manual entry from outside results. |
 | HEXACO | Import-first | Manual entry from outside results. |
@@ -105,24 +110,27 @@ There is no backend database in the current project.
 
 ## Chat Runtime
 
-`src/app/api/chat/route.ts` exposes:
-
-| Method | Behavior |
+| Part | File |
 | --- | --- |
-| `GET` | Returns provider availability, default provider, default model, and credential mode. |
-| `POST` | Streams chat responses from the selected provider. |
+| Route: checks, limits, relay | `src/app/api/chat/route.ts` |
+| Models, prices, retired ids | `src/lib/models.ts` |
+| Provider request and stream formats | `src/lib/server/providers.ts` |
+| Demo spending limits | `src/lib/server/demo-budget.ts` |
+| Rate limits | `src/lib/server/rate-limit.ts` |
+| Origin check | `src/lib/server/origin.ts` |
+| Request validation, custom-server rules | `src/lib/server/chat-policy.ts` |
+| Safety rules, reply length, debate mode | `src/lib/behavior.ts` |
+| Browser client | `src/lib/llm.ts` |
 
-Supported providers in code:
+Every provider's stream is converted to one format: `{choices:[{delta:{content}}]}` events, then an optional `{truncated:true}` or `{error:{code,message}}`, then `[DONE]`. Failures before the stream starts return `{error:{code,message,suggestedModel?}}`; `src/lib/chat-errors.ts` lists the codes.
 
-| Provider | Route behavior |
-| --- | --- |
-| OpenAI | OpenAI-compatible `/chat/completions` streaming. |
-| Groq | OpenAI-compatible streaming through Groq's OpenAI-compatible endpoint. |
-| Mistral | OpenAI-compatible streaming through Mistral's endpoint. |
-| Anthropic | Anthropic Messages API streaming. |
-| Google | Gemini streaming response transformed into an OpenAI-style delta stream. |
+Long chats are trimmed to the newest messages that fit, in the browser, and further for the demo. To add a provider, add an adapter, its models, and its label.
 
-Provider support is implemented in code, but each provider should be tested in the target environment before treating it as production-ready.
+## Safety
+
+- `SAFETY_DIRECTIVE` in `src/lib/behavior.ts` is added after every persona, on the server or, for a direct local connection, in the browser. The Prompt window shows it.
+- `src/lib/crisis.ts` lists crisis services and the phrases that make the chat show them. The check runs in the browser and is not stored or sent.
+- Premade personas carry `PRESET_DISCLAIMER`.
 
 ## Exports
 

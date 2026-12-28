@@ -13,10 +13,8 @@ Then open [http://localhost:3000](http://localhost:3000).
 
 | Tool | Notes |
 | --- | --- |
-| Node.js | Node `20.17.0` or newer is recommended because npm `11.8.0` warns on Node `20.11.1`. |
-| npm | The repo includes `package-lock.json`, so npm is the expected package manager. |
-
-The app has been verified to build on this machine with Node `20.11.1`, but npm prints a compatibility warning. Treat that as a reason to prefer a newer Node 20 release, not as proof that the app is broken.
+| Node.js | `22.13` or newer. `.nvmrc` pins `26`, which CI and Vercel use. |
+| npm | The repo includes `package-lock.json`, so use npm. |
 
 ## Install
 
@@ -24,7 +22,7 @@ The app has been verified to build on this machine with Node `20.11.1`, but npm 
 npm install
 ```
 
-This installs Next.js, React, TypeScript, Tailwind, the LLM client packages, Recharts, and UI dependencies.
+This installs Next.js, React, TypeScript, Tailwind, Recharts, and UI dependencies.
 
 ## Run Locally
 
@@ -40,11 +38,12 @@ The main routes are:
 | --- | --- |
 | `/` | Chat with premade personas or a saved persona. |
 | `/assess` | Browse supported assessment modules. |
-| `/assess/personality` | Take the in-app 16 Personalities assessment. |
-| `/assess/moral` | Take the in-app Moral Foundations assessment. |
-| `/import` | Import JSON, add a 16P type code, or enter fields manually. |
+| `/assess/personality` | Take the in-app 16-type personality questionnaire. |
+| `/assess/moral` | Take the in-app Moral Foundations questionnaire. |
+| `/import` | Import JSON, add a type code, or enter fields manually. |
 | `/profile` | Review measured, placeholder, and missing profile data. |
 | `/agent` | Build, tune, and export a persona. |
+| `/support` | Crisis services. |
 
 ## Production Build
 
@@ -55,44 +54,54 @@ npm run start
 
 `npm run build` compiles the app and runs TypeScript checks through the Next.js build. `npm run start` serves the built app.
 
-## Lint
+## Checks
 
 ```bash
 npm run lint
+npm run typecheck
+npm test
+npm run test:e2e   # needs a build, and once: npx playwright install chromium
 ```
-
-At the time this documentation was updated, lint completed successfully with two warnings in `src/components/chat/ChatExperience.tsx` for unused variables. Those warnings were not changed because this pass was documentation-only.
 
 ## Provider Keys
 
-The chat UI supports two credential modes:
-
 | Mode | How it works |
 | --- | --- |
-| App key | The server reads a provider key from the environment. Visitors do not need to paste their own key. |
-| Your key | A visitor enters a provider key in Chat Setup. The key is stored in browser localStorage and sent through this app's `/api/chat` route to the selected provider. |
+| Your key | A visitor enters a key in Chat Setup. It is stored in browser localStorage and sent through `/api/chat` to the selected provider. |
+| Free demo | The server uses its own key, within spending limits. |
 
-Optional server environment variables:
+## Free Demo
 
-| Provider | Environment variable |
-| --- | --- |
-| OpenAI | `OPENAI_API_KEY` |
-| Anthropic | `ANTHROPIC_API_KEY` |
-| Groq | `GROQ_API_KEY` |
-| Mistral | `MISTRAL_API_KEY` |
-| Google | `GOOGLE_API_KEY` |
-
-Example local `.env.local`:
+The demo is off until the server has a key for a provider listed in `APP_KEY_PROVIDERS` (default `groq`). In production it also needs Redis, because serverless instances do not share memory and uncounted requests would mean an unlimited bill.
 
 ```bash
-OPENAI_API_KEY=sk-...
-ANTHROPIC_API_KEY=sk-ant-...
-GROQ_API_KEY=gsk_...
-MISTRAL_API_KEY=...
-GOOGLE_API_KEY=AIza...
+GROQ_API_KEY=...
+UPSTASH_REDIS_REST_URL=...
+UPSTASH_REDIS_REST_TOKEN=...
+DEMO_DAILY_USD_LIMIT=0.5
+DEMO_MONTHLY_USD_LIMIT=5
+DEMO_ACCESS_CODE=...      # optional; recommended for a private beta
 ```
 
-Only set the keys you intend to use.
+- Before each request the app reserves the most it could cost, then corrects that once the provider reports usage. Days and months follow UTC.
+- At a limit, the demo closes and visitors are offered their own key instead.
+- `0` closes the demo. So does a value that is not a number.
+- In development, limits are counted in memory and reset when the server restarts.
+- Also set a spending limit in the provider's dashboard.
+
+[`.env.example`](../.env.example) lists every variable.
+
+## Models
+
+`src/lib/models.ts` is the only place that lists hosted models. For each provider, the first is the default. To retire a model, remove it and add its id to `RETIRED_MODELS` with a replacement: saved settings move over, and the visitor sees a notice. Prices drive the demo limits, so keep them current and never too low.
+
+To add a model without changing code:
+
+```bash
+EXTRA_MODELS="openai|new-model-id|0.25|1.5"
+```
+
+If a provider rejects a model, visitors using their own key are offered another. The demo tries a cheaper model from the same provider.
 
 ## Local Models (LM Studio and other OpenAI-compatible servers)
 
@@ -102,9 +111,8 @@ model running on your own machine — no third-party key required.
 ### LM Studio
 
 1. Install [LM Studio](https://lmstudio.ai) and download a chat-tuned model
-   (any GGUF model that fits in RAM will do — Llama 3.x, Qwen 2.5, Mistral,
-   etc.).
-2. In LM Studio, open the **Local Server** tab and click **Start Server**.
+   that fits in your computer's memory.
+2. In LM Studio, open the **Developer** tab and start the server.
    The default endpoint is `http://localhost:1234/v1`.
 3. In PsycheAgent, open Chat → Setup, choose **Local / Custom** as the
    provider, paste `http://localhost:1234/v1` into the base URL field, and
@@ -115,15 +123,17 @@ model running on your own machine — no third-party key required.
 
 ### Other OpenAI-compatible servers
 
-The same flow works for Ollama (`http://localhost:11434/v1`), vLLM, llama.cpp's
-server, LiteLLM, and most other servers that implement the OpenAI chat
-completions API. The server-side allowlist permits `localhost`, `127.0.0.1`,
-private RFC-1918 ranges, and any hosts you whitelist via the optional
-`ALLOWED_LLM_HOSTS` environment variable (comma-separated).
+The same steps work for Ollama (`http://localhost:11434/v1`), vLLM, llama.cpp's server, LiteLLM, and most servers that implement the OpenAI chat completions API.
 
-> Security note: requests to custom base URLs go through the same SSRF-hardened
-> proxy as the cloud providers. Public hosts are rejected unless explicitly
-> allowlisted via `ALLOWED_LLM_HOSTS`.
+### Which machine makes the request
+
+| How PsycheAgent runs | What contacts the model server |
+| --- | --- |
+| `npm run dev` | The PsycheAgent server, on your computer |
+| `npm run start` | Your browser, or the server if you set `ALLOW_LOCAL_LLM_PROXY=true` |
+| A hosted site | Your browser |
+
+When the browser makes the request, the model server must allow it: turn on CORS in LM Studio, or set `OLLAMA_ORIGINS` for Ollama to the site's address. This works only for `localhost` and `127.0.0.1`. To use a server elsewhere on your network, run PsycheAgent on your own computer. For a public server, add its host to `ALLOWED_LLM_HOSTS`.
 
 ## Local Storage
 
@@ -136,9 +146,10 @@ PsycheAgent is local-first in its current form. It stores these items in browser
 | LLM config | Provider, model, credential mode, and optionally a visitor-supplied key. |
 | Chat sessions | Conversation history by chat target. |
 | Active chat target | The last selected premade or saved persona. |
+| Demo code | Access code for the free demo, if entered. |
 
-Clearing browser site data resets the local app state.
+**Clear all my data** on the Profile page removes all of it.
 
-## Deployment Notes
+## Deployment
 
-No deployment configuration is present in this repository. A standard Next.js deployment target should work after the required provider keys are added to the hosting environment, but provider streaming should be tested on the chosen platform before calling it production-ready.
+Follow the [private beta checklist](PRIVATE_BETA_CHECKLIST.md). The app is a standard Next.js project and needs no special build settings. On a host other than Vercel, make sure the proxy in front of the app sets `X-Forwarded-For` itself, since the per-visitor limits depend on it.

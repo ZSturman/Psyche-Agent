@@ -18,11 +18,12 @@ npm run dev
 Before opening a pull request, run:
 
 ```bash
-npm run build
 npm run lint
+npm run typecheck
+npm test
+npm run build
+npm run test:e2e
 ```
-
-`npm run lint` currently completes with two existing warnings in `src/components/chat/ChatExperience.tsx`. Avoid adding new warnings.
 
 ## Branches And Pull Requests
 
@@ -39,10 +40,18 @@ When changing profile, import, export, or persona-generation behavior:
 
 - Keep measured, placeholder, and missing values distinct.
 - Do not convert missing data into neutral defaults.
-- Do not present a 16P type-code scaffold as directly measured dimension scores.
+- Do not present a type-code scaffold as directly measured dimension scores.
 - Keep political and religious worldview signals separate from assessment modules.
 - Treat preset, opposite, and custom personas as target blueprints, not measured user facts.
 - Preserve legacy import behavior when possible.
+- Never send an inferred political or religious view to a model.
+
+When changing personas or wording:
+
+- Write a premade persona as one invented person with their own reasons, not as a group's average member. Never link a personality type to politics, religion, or ability.
+- Use "16-type", not another company's brand. Mention brands only to say there is no affiliation.
+- Do not claim that a result is a diagnosis, validated, or a prediction.
+- Keep the crisis links and safety rules in place.
 
 ## Documentation Updates
 
@@ -53,6 +62,7 @@ Useful places to update:
 - `README.md`, for the visitor-facing overview.
 - `docs/SETUP.md`, for local setup and configuration.
 - `docs/TROUBLESHOOTING.md`, for known issues and fixes.
+- `docs/SECURITY.md` and the privacy page, for anything that is stored, logged, or sent.
 - `docs/TECHNICAL.md`, for architecture, routes, scripts, and data flow.
 - `docs/modular-profile-system.md`, for schema and provenance rules.
 

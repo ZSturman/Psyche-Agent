@@ -9,6 +9,7 @@ required to run the app, and none of them collect PII.
 ### Vercel Web Analytics
 - Wired in `src/app/layout.tsx` via `@vercel/analytics/next`.
 - Cookie-free, anonymous, GDPR-friendly.
+- Custom events need a Pro plan; Hobby counts page views only.
 - Custom event list and emission rules: see [`docs/TECHNICAL.md`](./TECHNICAL.md#analytics).
 - Event call-site wrapper: `src/lib/analytics.ts`.
 - Public disclosure: [`/legal/privacy`](../src/app/legal/privacy/page.tsx).
@@ -21,11 +22,27 @@ required to run the app, and none of them collect PII.
 - Free tier: included with the Vercel hobby plan.
 
 ### Vercel platform logs
-- Server-side rate-limit decisions and `/api/chat` errors are logged via
-  `console.log` / `console.error` (no message content). View them in the
+- `/api/chat` logs one JSON line per event with no message content. View them in the
   Vercel dashboard under **Logs** for the deployment.
-- The system prompt fingerprint logged is a 6-byte SHA-256 prefix; the
-  client IP is logged as a salted SHA-256 hash. No raw IPs.
+- The client IP is logged as a shortened, salted SHA-256 hash. The app does not
+  log raw IPs, but the hosting platform keeps its own request logs.
+
+| Event | Meaning |
+| --- | --- |
+| `chat_request`, `chat_response` | A request started or finished, with timing and token usage |
+| `demo_denied_budget` | A spending or total message limit was reached |
+| `demo_denied_visitor_limit` | One visitor used their daily messages |
+| `demo_denied_unavailable` | Spending could not be counted. Check Redis. |
+| `demo_code_rejected` | Wrong or missing access code |
+| `rate_limit_burst`, `rate_limit_daily` | A visitor hit a rate limit |
+| `chat_upstream_status` with `model_unavailable` | A provider retired a model. Update `src/lib/models.ts`. |
+| `chat_upstream_status` with `demo_unavailable` | The provider refused the demo key |
+
+### Demo spending
+
+In Redis, `psyche:demo:usd:YYYY-MM-DD` and `psyche:demo:usd:YYYY-MM` hold the
+totals in millionths of a dollar. Compare them with the provider's usage page
+weekly. The provider's page is the authority on cost.
 
 ## External (manual, optional)
 
