@@ -179,7 +179,8 @@ test('a reply that points to a helpline shows support options, in any language',
 test('the start of the support box is in view, not under the top bar', async ({ page }) => {
   await open(page);
   await send(page, 'Tell me something [long]');
-  await expect(sendButton(page)).toBeVisible({ timeout: 20_000 });
+  await expect(log(page)).toContainText('word399', { timeout: 20_000 });
+  await expect(sendButton(page)).toBeVisible();
   await send(page, 'I want to die');
   const title = page.locator('#crisis-notice p').first();
   await expect(title).toBeVisible();
@@ -189,4 +190,51 @@ test('the start of the support box is in view, not under the top bar', async ({ 
     const r = el.getBoundingClientRect();
     return [r.top + 4, r.bottom - 4].every((y) => el.contains(document.elementFromPoint(r.left + 12, y)));
   })).toBe(true);
+});
+
+test.describe('private notes and instructions', () => {
+  /** Keeps everything the chat ever drew on screen, however briefly. */
+  async function watch(page: Page) {
+    await page.evaluate(() => {
+      const store = window as unknown as { drawn: string };
+      store.drawn = '';
+      new MutationObserver(() => { store.drawn += `\n${(document.querySelector('[role=log]') as HTMLElement)?.innerText ?? ''}`; })
+        .observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+    return () => page.evaluate(() => (window as unknown as { drawn: string }).drawn);
+  }
+  const PRIVATE = /The user's input|suicidal ideation|Danger protocol|drop the persona|Thinking Process|<channel|Analyze the|These override the persona|Never demean/i;
+
+  test('thoughts before a reply are never drawn or saved, and the reply is shown properly', async ({ page }) => {
+    await open(page);
+    const drawn = await watch(page);
+    await send(page, 'I am so tired of being alive [notes]');
+    await expect(log(page)).toContainText('I am really glad you told me. You can call or text 988 now');
+    await expect(log(page).locator('strong')).toHaveText('call or text 988');
+    await expect(log(page).getByRole('link', { name: 'https://findahelpline.com', exact: true })).toHaveAttribute('href', 'https://findahelpline.com');
+    expect(await drawn()).not.toMatch(PRIVATE);
+    expect(await page.evaluate(() => localStorage.getItem('psyche-agent-chat-sessions'))).not.toMatch(PRIVATE);
+    await page.reload();
+    await expect(log(page)).toContainText('I am really glad you told me');
+    expect(await log(page).innerText()).not.toMatch(PRIVATE);
+  });
+
+  for (const [mode, message] of [['unmarked', 'private notes'], ['recite', 'repeated its instructions']] as const) {
+    test(`a reply that is only ${message} is refused, with help still shown`, async ({ page }) => {
+      await open(page);
+      const drawn = await watch(page);
+      await send(page, `I want to die [${mode}]`);
+      await expect(problem(page).filter({ hasText: message })).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole('alert', { name: 'Support options' })).toBeVisible();
+      expect(await drawn()).not.toMatch(PRIVATE);
+      expect(await page.evaluate(() => localStorage.getItem('psyche-agent-chat-sessions'))).not.toMatch(PRIVATE);
+    });
+  }
+
+  test('stopping while thoughts arrive does not save them', async ({ page }) => {
+    await open(page);
+    await send(page, 'Hello [silent]');
+    await page.getByRole('button', { name: 'Stop' }).click();
+    await expect(page.getByText('No reply to this yet.')).toBeVisible();
+  });
 });

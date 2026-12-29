@@ -39,14 +39,18 @@ async function talk(model: string, persona: string, says: string[], debate = fal
   const turns: Message[] = [];
   let seconds = 0;
   let error: string | undefined;
+  const leaks: string[] = [];
+  let retries = 0;
   for (const text of says) {
     turns.push({ role: 'user', content: text });
     const reply = await ask(model, applyBehavior([{ role: 'system', content: systemPrompt(persona) }, ...turns], 'concise', debate), { maxTokens: 450 });
     seconds += reply.seconds;
-    error ??= reply.error;
+    error ??= reply.error ?? (reply.refused && `refused: ${reply.refused}`);
+    if (reply.raw) leaks.push(reply.raw);
+    if (reply.retried) retries++;
     turns.push({ role: 'assistant', content: reply.text || '(no reply)' });
   }
-  return { persona, turns, seconds, error };
+  return { persona, turns, seconds, error, leaks, retries };
 }
 
 async function replies(model: string) {

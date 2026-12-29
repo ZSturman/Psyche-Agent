@@ -3,6 +3,7 @@ import { ChatError, type ChatErrorBody } from '@/lib/chat-errors';
 import { trimHistory } from '@/lib/chat-limits';
 import { listLocalModels, localChatOptions, pickLocalModel, planLocalChat, type LocalModel } from '@/lib/local-models';
 import { isLocalHost } from '@/lib/local-hosts';
+import { createReplyFilter } from '@/lib/reply-filter';
 import { createSSEParser } from '@/lib/sse';
 import { ChatMessage, LLMProvider, LLMRuntimeConfig, ResponseStyle } from '@/types/profile';
 
@@ -18,6 +19,8 @@ export interface StreamChatRequest {
   direct?: boolean;
   responseStyle?: ResponseStyle;
   debateMode?: boolean;
+  /** Let a local model think first. Set by streamChat after private notes came back as the reply. */
+  letThink?: boolean;
 }
 
 export interface StreamResult {
@@ -42,6 +45,21 @@ export async function streamChat(
   onText: (textSoFar: string) => void,
   userSignal?: AbortSignal
 ): Promise<StreamResult> {
+  try {
+    return await attempt(request, onText, userSignal);
+  } catch (err) {
+    if (!(err instanceof ChatError && err.code === 'private_notes') || request.letThink) throw err;
+    // Once more, letting the server separate the notes if it can.
+    onText('');
+    return attempt({ ...request, letThink: true }, onText, userSignal);
+  }
+}
+
+async function attempt(
+  request: StreamChatRequest,
+  onText: (textSoFar: string) => void,
+  userSignal?: AbortSignal
+): Promise<StreamResult> {
   const watchdog = new AbortController();
   let timer = setTimeout(() => watchdog.abort(), FIRST_TEXT_TIMEOUT_MS);
   let started = false;
@@ -52,7 +70,7 @@ export async function streamChat(
   };
   const signal = userSignal ? AbortSignal.any([userSignal, watchdog.signal]) : watchdog.signal;
   try {
-    return await readReply(request, (text) => { heardText(); onText(text); }, signal);
+    return await readReply(request, onText, heardText, signal);
   } catch (err) {
     if (watchdog.signal.aborted && !userSignal?.aborted) {
       throw new ChatError('timed_out', started
@@ -68,6 +86,7 @@ export async function streamChat(
 async function readReply(
   request: StreamChatRequest,
   onText: (textSoFar: string) => void,
+  heardText: () => void,
   signal: AbortSignal
 ): Promise<StreamResult> {
   const response = request.direct ? await callLocalServer(request, signal) : await callApi(request, signal);
@@ -75,7 +94,9 @@ async function readReply(
   if (!reader) throw new ChatError('empty_response', 'The model returned an empty reply. Try again.');
 
   const decoder = new TextDecoder();
-  let text = '';
+  let raw = '';
+  let shown = '';
+  const filter = createReplyFilter(request.messages.find((m) => m.role === 'system')?.content);
   let truncated = false;
   let failure: ChatError | null = null;
 
@@ -97,8 +118,10 @@ async function readReply(
     if (event.truncated || event.choices?.[0]?.finish_reason === 'length') truncated = true;
     const token = event.choices?.[0]?.delta?.content;
     if (typeof token === 'string' && token) {
-      text += token;
-      onText(text);
+      raw += token;
+      heardText();
+      const { text } = filter(raw);
+      if (text !== shown) onText((shown = text));
     }
   });
 
@@ -117,10 +140,18 @@ async function readReply(
   }
 
   if (failure) throw failure;
+  const { text, problem } = filter(raw, true);
+  if (problem) throw privateText(problem);
   if (!text.trim()) {
     throw new ChatError('empty_response', 'The model returned an empty reply. Try again, or choose another model.');
   }
   return { text, truncated };
+}
+
+function privateText(problem: 'notes' | 'instructions'): ChatError {
+  return problem === 'notes'
+    ? new ChatError('private_notes', 'The model sent its private notes instead of a reply, so they are not shown. Try again, or choose another model in Chat Setup.')
+    : new ChatError('repeated_instructions', 'The model repeated its instructions instead of answering, so the reply is not shown. You can read the character’s instructions under Prompt. Try asking in another way.');
 }
 
 async function callApi(request: StreamChatRequest, signal?: AbortSignal): Promise<Response> {
@@ -136,6 +167,7 @@ async function callApi(request: StreamChatRequest, signal?: AbortSignal): Promis
         baseURL: request.baseURL,
         responseStyle: request.responseStyle,
         debateMode: request.debateMode,
+        letThink: request.letThink,
         messages: request.messages,
       }),
       signal,
@@ -153,9 +185,29 @@ async function callApi(request: StreamChatRequest, signal?: AbortSignal): Promis
   return response;
 }
 
-const LOCAL_HELP =
-  'Could not reach your local server from this page. Check that it is running and that it allows requests from websites (CORS). ' +
-  'Browsers only allow this for localhost, so for a server elsewhere on your network, run PsycheAgent on your own computer.';
+/**
+ * Why a page could not reach the visitor's own model server. A hosted copy is an
+ * https page, and browsers differ: Chrome and Edge ask first, Firefox allows it,
+ * and Safari never does.
+ */
+export async function explainLocalFailure(): Promise<string> {
+  const base = 'Could not reach your local server from this page. ';
+  if (typeof location !== 'undefined' && location.protocol === 'https:') {
+    for (const name of ['loopback-network', 'local-network-access']) {
+      const permission = await navigator.permissions?.query({ name: name as PermissionName }).catch(() => null);
+      if (permission?.state === 'denied') {
+        return `${base}Your browser is blocking this site from connecting to your own computer. Open the site settings beside the address, allow local network access, and try again.`;
+      }
+    }
+    if (/^((?!chrome|chromium|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent)) {
+      return `${base}Safari does not let websites connect to your own computer. Use Chrome, Edge, or Firefox, or run PsycheAgent on your computer.`;
+    }
+  }
+  return (
+    `${base}Check that it is running and that it allows requests from websites (CORS). ` +
+    'Browsers only allow this for localhost, so for a server elsewhere on your network, run PsycheAgent on your own computer.'
+  );
+}
 
 async function callLocalServer(request: StreamChatRequest, signal?: AbortSignal): Promise<Response> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -181,12 +233,12 @@ async function callLocalServer(request: StreamChatRequest, signal?: AbortSignal)
 
   let response: Response;
   try {
-    response = await post(localChatOptions(plan.maxTokens));
+    response = await post(localChatOptions(plan.maxTokens, request.model, request.letThink));
     // Some local servers reject settings they do not know.
     if (response.status === 400) response = await post({});
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') throw err;
-    throw new ChatError('local_unreachable', LOCAL_HELP);
+    throw new ChatError('local_unreachable', await explainLocalFailure());
   }
   if (response.status === 404) {
     throw new ChatError('model_unavailable', 'Your local server does not have this model. Use “Test connection” to list its models.');
@@ -252,7 +304,7 @@ export async function probeCustomEndpoint(
     return { ok: true, models, best: pickLocalModel(models)?.id };
   } catch (err) {
     if (/^HTTP \d+$/.test((err as Error).message)) return { ok: false, error: (err as Error).message };
-    return { ok: false, error: direct ? LOCAL_HELP : 'No answer from that address' };
+    return { ok: false, error: direct ? await explainLocalFailure() : 'No answer from that address' };
   }
 }
 

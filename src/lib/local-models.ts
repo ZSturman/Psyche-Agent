@@ -118,9 +118,20 @@ export async function planLocalChat<T extends Message>(
 }
 
 /**
+ * Told not to think, these models do so anyway but leave out the mark that lets
+ * the server hide it, so their notes arrive as the reply.
+ */
+const THINKS_REGARDLESS = /gemma-?4-e[24]b/i;
+
+/**
  * Settings for a local chat request. Hidden reasoning is turned off because on a
  * personal computer it multiplies the wait and the persona gains nothing from it.
+ * With `letThink`, or for a model that cannot stop, the server hides it instead.
  */
-export function localChatOptions(maxTokens: number): object {
-  return { max_tokens: maxTokens, reasoning_effort: 'none', stream_options: { include_usage: true } };
+export function localChatOptions(maxTokens: number, model = '', letThink = false): object {
+  return {
+    max_tokens: maxTokens,
+    ...(letThink || THINKS_REGARDLESS.test(model) ? {} : { reasoning_effort: 'none' }),
+    stream_options: { include_usage: true },
+  };
 }

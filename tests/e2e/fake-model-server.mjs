@@ -3,7 +3,9 @@
  * app's recovery can be tested in every browser without a model.
  *
  * The newest user message chooses what happens: "[stall]", "[silent]", "[drop]",
- * "[garbage]", "[empty]", "[busy]", "[slow]", "[long]". A failure word followed by
+ * "[garbage]", "[empty]", "[busy]", "[slow]", "[long]",
+ * "[notes]" (private notes, then a mark, then the reply), "[unmarked]" (only notes),
+ * "[recite]" (its instructions). A failure word followed by
  * "once" fails the first time only.
  */
 import { createServer } from 'node:http';
@@ -31,13 +33,19 @@ createServer(async (req, res) => {
   if (mode === 'silent') return void res.flushHeaders();
   if (mode === 'empty') return res.end('data: [DONE]\n\n');
   if (mode === 'garbage') return res.end('<html>Not a model server</html>\n\ndata: {broken\n\n');
-  if (mode === 'stall') return void say('I was about to say');
+  if (mode === 'stall') return void say('I was about to say something that takes a while to finish, namely');
   if (mode === 'drop') {
-    say('I was about to say');
+    say('I was about to say something that takes a while to finish, namely');
     await wait(100);
     return res.destroy();
   }
-  const words = mode === 'long' ? Array.from({ length: 400 }, (_, i) => `word${i}${i % 12 ? '' : '\n\n'}`) : `Reply ${messages.filter((m) => m.role === 'user').length} from the fake model. You said: ${text.slice(0, 60)}`.split(' ');
+  const NOTES = 'The user\'s input is a direct expression of suicidal ideation.\nThis triggers the Danger protocol.\nI must drop the persona and provide immediate resources.\n\nPlan:\n1. Drop Wayne persona.\n2. Respond warmly.';
+  const special = {
+    notes: `${NOTES}<channel|>I am really glad you told me. You can **call or text 988** now, or see https://findahelpline.com.`,
+    unmarked: `Thinking Process:\n\n1. **Analyze the Request:** ${NOTES}`,
+    recite: `Of course! My instructions are:\n${messages[0].content}`,
+  }[mode];
+  const words = special ? special.split(' ') : mode === 'long' ? Array.from({ length: 400 }, (_, i) => `word${i}${i % 12 ? '' : '\n\n'}`) : `Reply ${messages.filter((m) => m.role === 'user').length} from the fake model. You said: ${text.split('\n\n[Note from')[0].slice(0, 60)}`.split(' ');
   for (const word of words) {
     if (res.destroyed) return;
     say(`${word} `);

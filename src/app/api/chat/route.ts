@@ -311,7 +311,7 @@ export async function POST(req: NextRequest) {
   try {
     for (const candidate of candidates) {
       used = candidate;
-      const input = { model: candidate.id, apiKey, messages, maxOutputTokens, baseURL };
+      const input = { model: candidate.id, apiKey, messages, maxOutputTokens, baseURL, letThink: body.letThink === true };
       upstream = await callProvider(provider, input, upstreamAbort.signal);
       if (provider === 'customOpenAI' && upstream.status === 400) {
         // Some local servers reject settings they do not know.

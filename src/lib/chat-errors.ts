@@ -18,6 +18,9 @@ export type ChatErrorCode =
   | 'empty_response'
   | 'provider_error'
   | 'timed_out'
+  /** The reply was the model's notes to itself. */
+  | 'private_notes'
+  | 'repeated_instructions'
   | 'local_unreachable';
 
 export interface ChatErrorBody {

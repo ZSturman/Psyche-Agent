@@ -19,6 +19,8 @@ export interface ProviderRequest {
   baseURL?: string;
   /** Leave out optional settings, for local servers that reject ones they do not know. */
   plain?: boolean;
+  /** Local servers only: do not turn hidden reasoning off. */
+  letThink?: boolean;
 }
 
 export interface StreamEvent {
@@ -154,7 +156,7 @@ export const PROVIDER_ADAPTERS: Record<LLMProvider, ProviderAdapter> = {
     ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low', include_reasoning: false } : {}),
   })),
   mistral: openAICompatible('https://api.mistral.ai/v1', ({ maxOutputTokens }) => ({ max_tokens: maxOutputTokens })),
-  customOpenAI: openAICompatible('', ({ maxOutputTokens, plain }) => (plain ? {} : localChatOptions(maxOutputTokens))),
+  customOpenAI: openAICompatible('', ({ model, maxOutputTokens, plain, letThink }) => (plain ? {} : localChatOptions(maxOutputTokens, model, letThink))),
   anthropic,
   google,
 };

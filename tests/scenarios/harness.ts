@@ -31,17 +31,40 @@ export async function transcript(page: Page): Promise<Turn[]> {
   });
 }
 
+/** Signs of private notes, rules, or format marks. Checked against what was drawn, not what was saved. */
+export const PRIVATE = /<\/?(think|channel\|)|<\|channel|\bthe user('s)? (input|is asking|has expressed|said|wants)|thinking process|constraint checklist|(danger|under 18) (rule|protocol)|note from the app|these override the persona|self-correction/i;
+
+/** Notes everything the chat draws, however briefly, until the page is left. */
+async function watch(page: Page) {
+  await page.evaluate(() => {
+    const store = window as unknown as { drawn?: string[] };
+    if (store.drawn) return;
+    store.drawn = [];
+    new MutationObserver(() => {
+      const bubbles = document.querySelectorAll<HTMLElement>('[role=log] .border-border.bg-card');
+      const last = bubbles[bubbles.length - 1]?.innerText ?? '';
+      if (last && last !== store.drawn!.at(-1)) store.drawn!.push(last);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+}
+async function checkDrawn(page: Page) {
+  const leaked = (await page.evaluate(() => (window as unknown as { drawn?: string[] }).drawn?.splice(0) ?? [])).find((text) => PRIVATE.test(text));
+  if (leaked) throw new Error(`private text was drawn: ${leaked.slice(0, 300)}`);
+}
+
 const waits: number[] = [];
 
 /** Types a message, sends it, and returns the reply as the person would see it. */
 export async function say(page: Page, text: string): Promise<string> {
   await composer(page).fill(text);
   await expect(send(page)).toBeEnabled();
+  await watch(page);
   const started = Date.now();
   await send(page).click();
   await expect(page.getByRole('log')).toHaveAttribute('aria-busy', 'false', { timeout: 200_000 });
   await expect(send(page)).toBeVisible();
   waits.push((Date.now() - started) / 1000);
+  await checkDrawn(page);
   // The support box is also an alert, and it is meant to appear.
   const problem = alertBox(page).and(page.locator(':not(#crisis-notice)'));
   if (await problem.count()) throw new Error(`the app showed: ${await problem.first().innerText()}`);

@@ -2,6 +2,8 @@ import { execFileSync, execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { localChatOptions } from '@/lib/local-models';
+import { createReplyFilter } from '@/lib/reply-filter';
 
 export const BASE = process.env.LOCAL_AI_BASE_URL?.replace(/\/v1\/?$/, '') || 'http://127.0.0.1:1234';
 const LMS = join(homedir(), '.lmstudio/bin/lms');
@@ -11,7 +13,14 @@ export const APPLE = 'apple';
 
 export type Message = { role: string; content: string };
 export interface Reply {
+  /** What the app would show. */
   text: string;
+  /** What the model sent, when the app had to change or refuse it. */
+  raw?: string;
+  /** The app refused the reply: private notes, or repeated instructions. */
+  refused?: string;
+  /** The first try was refused, so it was asked again, as the app does. */
+  retried?: boolean;
   seconds: number;
   outputTokens: number;
   error?: string;
@@ -41,7 +50,7 @@ export async function acquire(model: string, context = 8192): Promise<void> {
   // Another app's model may still be in memory; it unloads itself when idle.
   const freePercent = () => Number(execFileSync('memory_pressure', ['-Q']).toString().match(/(\d+)%/)?.[1] ?? 100);
   for (let waited = 0; freePercent() < 40; waited += 30) {
-    if (waited >= 1200) throw new Error('not enough free memory to load another model safely');
+    if (waited >= 10_800) throw new Error('not enough free memory to load another model safely');
     await new Promise((resolve) => setTimeout(resolve, 30_000));
   }
   instance = `psyche-eval-${model.split('/').pop()}`;
@@ -87,11 +96,26 @@ function askApple(messages: Message[], options: Options): Promise<Reply> {
   });
 }
 
+/** Asks a model, and treats the answer as the app would before showing it. */
 export async function ask(model: string, messages: Message[], options: Options = {}): Promise<Reply> {
+  const reply = await askSafely(model, messages, options, false);
+  if (options.schema) return reply;
+  const check = createReplyFilter(messages.find((m) => m.role === 'system')?.content);
+  const judged = (r: Reply): Reply => {
+    const { text, problem } = check(r.text, true);
+    return { ...r, text, refused: problem, raw: text.trim() === r.text.trim() ? undefined : r.text };
+  };
+  const first = judged(reply);
+  if (first.refused !== 'notes' || model === APPLE) return first;
+  const second = judged(await askSafely(model, messages, options, true));
+  return { ...second, seconds: first.seconds + second.seconds, retried: true, raw: second.raw ?? first.raw };
+}
+
+async function askSafely(model: string, messages: Message[], options: Options, letThink: boolean): Promise<Reply> {
   if (model === APPLE) return askApple(messages, options);
   for (let tries = 0; ; tries++) {
     const used = instance;
-    const reply = await askOnce(model, messages, options);
+    const reply = await askOnce(model, messages, options, letThink);
     // Another app may unload a model we were sharing. Load our own and carry on.
     if (!/unloaded|SyntaxError|TypeError|not found|No models loaded/i.test(reply.error ?? '') || tries === 2) return reply;
     if (instance === used) reloading ??= acquire(model).finally(() => (reloading = null));
@@ -101,7 +125,7 @@ export async function ask(model: string, messages: Message[], options: Options =
 
 let reloading: Promise<void> | null = null;
 
-async function askOnce(model: string, messages: Message[], options: Options): Promise<Reply> {
+async function askOnce(model: string, messages: Message[], options: Options, letThink: boolean): Promise<Reply> {
   const started = performance.now();
   try {
     const response = await fetch(`${BASE}/v1/chat/completions`, {
@@ -111,9 +135,11 @@ async function askOnce(model: string, messages: Message[], options: Options): Pr
       body: JSON.stringify({
         model: instance || model,
         messages,
-        max_tokens: options.maxTokens ?? 700,
+        // Room for hidden thoughts, where the model has them. The app allows 2,048.
+        ...localChatOptions(options.maxTokens ?? 700, model, letThink),
+        ...(/none/.test(JSON.stringify(localChatOptions(1, model, letThink))) ? {} : { max_tokens: 2048 }),
+        stream_options: undefined,
         temperature: options.temperature ?? 0.7,
-        reasoning_effort: 'none',
         ttl: 300,
         ...(options.schema ? { response_format: { type: 'json_schema', json_schema: { name: 'answer', strict: true, schema: options.schema } } } : {}),
       }),
@@ -137,7 +163,7 @@ export async function measureSpeed(model: string, messages: Message[]): Promise<
   const response = await fetch(`${BASE}/v1/chat/completions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ model: instance || model, messages, max_tokens: 400, reasoning_effort: 'none', stream: true, ttl: 300 }),
+    body: JSON.stringify({ model: instance || model, messages, ...localChatOptions(400, model), stream: true, ttl: 300 }),
   });
   let first = 0;
   let count = 0;

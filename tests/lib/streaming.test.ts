@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatError } from '@/lib/chat-errors';
 import { MAX_MESSAGE_CHARS, MAX_MESSAGES, MAX_TOTAL_CHARS, trimHistory } from '@/lib/chat-limits';
-import { shouldCallDirectly, streamChat } from '@/lib/llm';
+import { explainLocalFailure, shouldCallDirectly, streamChat } from '@/lib/llm';
 import { validateMessages } from '@/lib/server/chat-policy';
 import { createSSEParser } from '@/lib/sse';
 import type { LLMRuntimeConfig } from '@/types/profile';
@@ -38,11 +38,12 @@ describe('createSSEParser', () => {
 
 describe('streamChat', () => {
   it('keeps text whose event is split across chunks', async () => {
-    const whole = token('Hello ') + token('world');
+    const [one, two] = ['Hello there, and welcome to this long opening line. ', 'Goodbye.'];
+    const whole = token(one) + token(two);
     vi.stubGlobal('fetch', vi.fn(async () => streamOf(whole.slice(0, 20), whole.slice(20, 70), whole.slice(70), 'data: [DONE]\n\n')));
     const seen: string[] = [];
-    await expect(streamChat(request, (t) => seen.push(t))).resolves.toEqual({ text: 'Hello world', truncated: false });
-    expect(seen).toEqual(['Hello ', 'Hello world']);
+    await expect(streamChat(request, (t) => seen.push(t))).resolves.toEqual({ text: one + two, truncated: false });
+    expect(seen).toEqual([one, one + two]);
   });
 
   it('reports a truncated reply', async () => {
@@ -130,5 +131,25 @@ describe('trimHistory', () => {
     const total = trimHistory([system, ...chat(41, 1000)], 14_000).reduce((n, m) => n + m.content.length, 0);
     expect(total).toBeLessThanOrEqual(14_000);
     expect(MAX_TOTAL_CHARS).toBeGreaterThan(14_000);
+  });
+});
+
+describe('explainLocalFailure', () => {
+  const browser = (protocol: string, userAgent: string, state = 'prompt') => {
+    vi.stubGlobal('location', { protocol });
+    vi.stubGlobal('navigator', { userAgent, permissions: { query: async () => ({ state }) } });
+  };
+  const SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15';
+  const CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
+
+  it('says what to change in each browser, only on a hosted copy', async () => {
+    browser('https:', SAFARI);
+    expect(await explainLocalFailure()).toMatch(/Safari does not let/);
+    browser('https:', CHROME, 'denied');
+    expect(await explainLocalFailure()).toMatch(/allow local network access/);
+    browser('https:', CHROME);
+    expect(await explainLocalFailure()).toMatch(/CORS/);
+    browser('http:', SAFARI, 'denied');
+    expect(await explainLocalFailure()).toMatch(/CORS/);
   });
 });

@@ -45,6 +45,7 @@ import type { LocalModel } from '@/lib/local-models';
 import { getDefaultModel, MODEL_CATALOG, PROVIDER_LABELS, resolveModel } from '@/lib/models';
 import { getChatTargets, pickRandomPremadeTargetId } from '@/lib/chat-targets';
 import { track } from '@/lib/analytics';
+import ReplyText from '@/components/chat/ReplyText';
 import PersonaCarousel from '@/components/chat/PersonaCarousel';
 import SetupPanel from '@/components/onboarding/SetupPanel';
 import ChatErrorNotice, { type ChatProblem } from '@/components/chat/ChatErrorNotice';
@@ -1042,7 +1043,7 @@ export default function ChatExperience() {
                     }`}
                   >
                     <span className="sr-only">{msg.role === 'user' ? 'You said: ' : `${activeTarget?.label ?? 'Persona'} said: `}</span>
-                    <div className="whitespace-pre-wrap">{msg.content}</div>
+                    {msg.role === 'user' ? <div className="whitespace-pre-wrap break-words">{msg.content}</div> : <ReplyText text={msg.content} />}
                   </div>
                 </div>
               ))}
@@ -1054,7 +1055,7 @@ export default function ChatExperience() {
                     <Bot className="h-4 w-4" />
                   </div>
                   <div className="max-w-[85%] rounded-2xl border border-border bg-card px-4 py-3 text-sm leading-6">
-                    <div className="whitespace-pre-wrap">{streamingContent}</div>
+                    <ReplyText text={streamingContent} />
                     <span className="ml-1 inline-block h-4 w-1 animate-pulse rounded-full bg-primary/50" />
                   </div>
                 </div>
