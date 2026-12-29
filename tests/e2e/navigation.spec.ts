@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { seedProfile, skipOnboarding } from './helpers';
+import { LOCAL_SETTINGS, saveSettings, seedProfile, skipOnboarding } from './helpers';
 
 test.describe('navigation smoke', () => {
   test('home renders the persona experience', async ({ page }) => {
@@ -60,4 +60,33 @@ test.describe('navigation smoke', () => {
     const body = await res.text();
     expect(body).toMatch(/Contact:/i);
   });
+});
+
+test('nothing covers the message box or Send, and touch text boxes do not make Safari zoom', async ({ page, isMobile }) => {
+  await skipOnboarding(page);
+  await saveSettings(page, { ...LOCAL_SETTINGS, model: 'fake', baseURL: 'http://localhost:4978/v1' });
+  await page.goto('/');
+  const covered = (name: RegExp | string, role: 'button' | 'textbox') =>
+    page.getByRole(role, { name, exact: true }).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return [0.15, 0.5, 0.85].filter((x) => [0.3, 0.5, 0.7].some((y) => {
+        const top = document.elementFromPoint(r.x + r.width * x, r.y + r.height * y);
+        return top !== null && !el.contains(top);
+      })).length;
+    });
+  await page.getByRole('textbox', { name: /^Message/ }).fill('Hello');
+  for (const layout of ['welcome', 'conversation']) {
+    expect(await covered('Send', 'button'), layout).toBe(0);
+    expect(await covered(/^Message/, 'textbox'), layout).toBe(0);
+    if (layout === 'welcome') {
+      if (isMobile) expect(await page.getByRole('textbox', { name: /^Message/ }).evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+      await page.getByRole('button', { name: 'Send', exact: true }).click();
+      await expect(page.getByRole('log')).toContainText('You said: Hello');
+      await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
+      expect(await page.getByRole('link', { name: /Get help now/ }).evaluate((el) => {
+        // One box per line of text, because the link can wrap.
+        return [...el.getClientRects()].every((r) => el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)));
+      }), 'the crisis link can be tapped').toBe(true);
+    }
+  }
 });

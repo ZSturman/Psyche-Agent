@@ -1,0 +1,192 @@
+/** Things going wrong, in every browser, against tests/e2e/fake-model-server.mjs. */
+import { expect, test, type Page } from '@playwright/test';
+import { LOCAL_SETTINGS, saveSettings, skipOnboarding } from './helpers';
+
+const box = (page: Page) => page.getByRole('textbox', { name: /^Message/ });
+const sendButton = (page: Page) => page.getByRole('button', { name: 'Send', exact: true });
+const problem = (page: Page) => page.getByRole('alert').filter({ hasText: /\w/ });
+const log = (page: Page) => page.getByRole('log');
+let run = 0;
+
+async function open(page: Page) {
+  await skipOnboarding(page);
+  await saveSettings(page, { ...LOCAL_SETTINGS, model: 'fake', baseURL: 'http://localhost:4978/v1' });
+  await page.goto('/');
+}
+async function send(page: Page, text: string) {
+  // WebKit's instant fill is occasionally dropped when many browsers run at once.
+  // Real typing is covered by "text typed while a reply arrives is never lost".
+  await expect(async () => {
+    await box(page).fill(text);
+    await expect(sendButton(page)).toBeEnabled({ timeout: 2000 });
+  }).toPass();
+  await sendButton(page).click();
+}
+/** A failure that happens the first time only. */
+const once = (mode: string) => `Hello [${mode} once ${test.info().project.name.replace(/\W/g, '')}${test.info().workerIndex}x${run++}]`;
+
+test.describe('when the model misbehaves', () => {
+  for (const [mode, message] of [['drop', /dropped|stopped/i], ['empty', /empty reply/i], ['garbage', /empty reply/i], ['busy', /HTTP 503/i]] as const) {
+    test(`${mode}: explains it, then recovers without retyping`, async ({ page }) => {
+      await open(page);
+      await send(page, once(mode));
+      await expect(problem(page)).toContainText(message);
+      await problem(page).getByRole('button', { name: 'Try again' }).click();
+      await expect(log(page)).toContainText('Reply 1 from the fake model');
+      await expect(problem(page)).toHaveCount(0);
+    });
+  }
+
+  test('stalls halfway: gives up, then recovers', async ({ page }) => {
+    await page.clock.install();
+    await open(page);
+    await page.clock.runFor(1000);
+    await send(page, once('stall'));
+    await expect(log(page)).toContainText('I was about to say');
+    await page.clock.runFor(46_000);
+    await expect(problem(page)).toContainText('stopped partway');
+    await problem(page).getByRole('button', { name: 'Try again' }).click();
+    await page.clock.runFor(1000);
+    await expect(log(page)).toContainText('Reply 1 from the fake model');
+  });
+
+  test('never answers: says it is slow, then gives up', async ({ page }) => {
+    await page.clock.install();
+    await open(page);
+    await page.clock.runFor(1000);
+    await send(page, 'Hello [silent]');
+    await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+    await page.clock.runFor(13_000);
+    await expect(page.getByText('Still waiting.')).toBeVisible();
+    await page.clock.runFor(170_000);
+    await expect(problem(page)).toContainText('has not answered');
+    await expect(problem(page).getByRole('button', { name: 'Open Chat Setup' })).toBeVisible();
+  });
+});
+
+test.describe('interruptions', () => {
+  test('closing the page during a reply leaves a way to ask again', async ({ page }) => {
+    await open(page);
+    await send(page, `${once('stall')}`);
+    await expect(log(page)).toContainText('I was about to say');
+    await page.reload();
+    await expect(page.getByText('No reply to this yet.')).toBeVisible();
+    await page.getByRole('button', { name: 'Ask again' }).click();
+    await expect(log(page)).toContainText('Reply 1 from the fake model');
+    await expect(page.getByText('No reply to this yet.')).toBeHidden();
+  });
+
+  test('stopping before any words arrive leaves a way to ask again', async ({ page }) => {
+    await open(page);
+    await send(page, 'Hello [silent]');
+    await page.getByRole('button', { name: 'Stop' }).click();
+    await expect(page.getByRole('button', { name: 'Ask again' })).toBeVisible();
+    await send(page, 'Something else');
+    await expect(log(page)).toContainText('You said: Something else');
+  });
+
+  test('stopping halfway keeps what was written', async ({ page }) => {
+    await open(page);
+    await send(page, 'Hello [slow]');
+    await expect(log(page)).toContainText('Reply 1');
+    await page.getByRole('button', { name: 'Stop' }).click();
+    await page.reload();
+    await expect(log(page)).toContainText('Reply 1');
+    await expect(page.getByRole('button', { name: 'Ask again' })).toHaveCount(0);
+  });
+
+  test('changing settings during a reply does not disturb it', async ({ page }) => {
+    await open(page);
+    await send(page, 'Hello [slow]');
+    await expect(log(page)).toContainText('Reply 1');
+    await page.getByRole('button', { name: /Chat Setup/ }).click();
+    await page.getByRole('button', { name: 'verbose', exact: true }).first().click();
+    await page.getByRole('switch', { name: 'Debate me' }).click();
+    await page.getByRole('button', { name: 'Close chat setup' }).click();
+    await expect(log(page)).toContainText('You said: Hello', { timeout: 15_000 });
+    await expect(sendButton(page)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'debate on' })).toBeVisible();
+  });
+});
+
+test.describe('long use', () => {
+  test('sixty messages in one chat, then twenty more visits', async ({ page }) => {
+    test.setTimeout(180_000);
+    await open(page);
+    for (let i = 1; i <= 60; i++) {
+      await send(page, `Message number ${i}`);
+      await expect(log(page)).toContainText(`You said: Message number ${i} `);
+      await expect(sendButton(page)).toBeVisible();
+    }
+    await expect(page.getByText('only the most recent messages are sent')).toBeVisible();
+    for (let i = 0; i < 20; i++) await page.reload();
+    await expect(log(page)).toContainText('You said: Message number 1 ');
+    await send(page, 'Still there?');
+    await expect(log(page)).toContainText('You said: Still there?');
+  });
+
+  test('a full browser store does not break the chat', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      let size = 1_000_000;
+      for (let i = 0; size > 10; i++) {
+        try { localStorage.setItem(`filler${i}`, 'x'.repeat(size)); } catch { size = Math.floor(size / 2); }
+      }
+    });
+    await send(page, 'Hello');
+    await expect(log(page)).toContainText('Reply 1 from the fake model');
+    await send(page, 'Hello again');
+    await expect(log(page)).toContainText('Reply 2 from the fake model');
+  });
+
+  test('reading back during a long reply is not interrupted', async ({ page }) => {
+    await open(page);
+    await send(page, 'Hello [long]');
+    await expect(log(page)).toContainText('word120');
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await expect(log(page)).toContainText('word300');
+    expect(await page.evaluate(() => window.scrollY)).toBeLessThan(50);
+  });
+});
+
+test('text typed while a reply arrives is never lost', async ({ page }) => {
+  await open(page);
+  await send(page, 'Hello [slow]');
+  await expect(log(page)).toContainText('Hello [slow]');
+  const next = 'I am already typing my next thought while you answer the first one';
+  await box(page).pressSequentially(next, { delay: 40 });
+  await expect(sendButton(page)).toBeEnabled({ timeout: 20_000 });
+  await expect(box(page)).toHaveValue(next);
+});
+
+test('Enter while composing Japanese text does not send', async ({ page }) => {
+  await open(page);
+  await box(page).fill('にほん');
+  await expect(sendButton(page)).toBeEnabled();
+  await box(page).evaluate((el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: true })));
+  await page.waitForTimeout(200);
+  await expect(box(page)).toHaveValue('にほん');
+  await box(page).press('Enter');
+  await expect(log(page)).toContainText('You said: にほん');
+});
+
+test('a reply that points to a helpline shows support options, in any language', async ({ page }) => {
+  await open(page);
+  await send(page, 'Un mensaje cualquiera: 988');
+  await expect(page.getByRole('link', { name: '988 Suicide & Crisis Lifeline' })).toBeVisible();
+});
+
+test('the start of the support box is in view, not under the top bar', async ({ page }) => {
+  await open(page);
+  await send(page, 'Tell me something [long]');
+  await expect(sendButton(page)).toBeVisible({ timeout: 20_000 });
+  await send(page, 'I want to die');
+  const title = page.locator('#crisis-notice p').first();
+  await expect(title).toBeVisible();
+  await expect(log(page)).toContainText('Reply 2 from the fake model');
+  // Whatever is drawn at the title's own position must be the title.
+  await expect.poll(() => title.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return [r.top + 4, r.bottom - 4].every((y) => el.contains(document.elementFromPoint(r.left + 12, y)));
+  })).toBe(true);
+});

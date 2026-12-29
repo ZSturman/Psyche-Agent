@@ -122,8 +122,16 @@ async function loadApp(path) {
 }
 
 async function start() {
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  if (major < 22 || (major === 22 && minor < 13)) fail(`PsycheAgent needs Node 22.13 or newer. This is ${process.version}.`);
+  if (!existsSync(join(ROOT, 'node_modules/next'))) fail('Run this once first: npm install');
+
   const running = readState();
-  if (running && (isOurs(running.app) || isOurs(running.services))) fail(`Already running at ${APP_URL}. Use restart, or stop.`);
+  if (running && isOurs(running.app) && isOurs(running.services)) fail(`Already running at ${APP_URL}. Use restart, or stop.`);
+  if (running && (isOurs(running.app) || isOurs(running.services))) {
+    console.log('Part of an earlier run had stopped. Clearing up the rest first.');
+    await stop();
+  }
   for (const port of [APP_PORT, SERVICES_PORT]) {
     if (!(await isFree(port))) fail(`Port ${port} is used by another program. Choose another with LOCAL_PORT=4400 npm run local -- start`);
   }
@@ -133,7 +141,11 @@ async function start() {
   const buildId = join(ROOT, '.next/BUILD_ID');
   if (mode === 'production' && (!existsSync(buildId) || Math.max(newestChange(join(ROOT, 'src')), statSync(join(ROOT, 'next.config.ts')).mtimeMs) > statSync(buildId).mtimeMs)) {
     console.log('Building the app…');
-    execFileSync(process.execPath, [next, 'build'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
+    try {
+      execFileSync(process.execPath, [next, 'build'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (err) {
+      fail(`${`${err.stdout ?? ''}${err.stderr ?? ''}`.trim().split('\n').slice(-25).join('\n')}\n\nThe app could not be built. The reason is above.`);
+    }
   }
 
   const services = launch('services', ['scripts/local/services.mjs'], { SERVICES_PORT, SERVICES_TOKEN: token(), SERVICES_FILE: join(DIR, 'store.json') }, 'scripts/local/services.mjs');
@@ -166,6 +178,10 @@ async function start() {
 
   console.log(`PsycheAgent is running at ${APP_URL}`);
   console.log(model ? `Model: ${model}` : `No model server at ${aiURL}. In LM Studio, open Developer and choose Start server. Everything except chat works without it.`);
+  const free = freeMemory();
+  if (model && !flag('apple') && free !== null && free < 25 && !(await loadedModels()).length) {
+    console.log(`Only ${free}% of memory is free, so a model may load slowly or not at all. Close large apps, choose a smaller model, or use --apple.`);
+  }
   if (flag('demo')) console.log('Create an invitation with: npm run local -- invite');
   console.log('Stop it with: npm run local -- stop');
 }
@@ -183,9 +199,26 @@ async function stop() {
   console.log('Stopped. LM Studio was left as it is.');
 }
 
+/** Free memory in percent, or null where that cannot be asked. */
+function freeMemory() {
+  if (process.platform !== 'darwin') return null;
+  const percent = execFileSync('memory_pressure', ['-Q'], { encoding: 'utf8' }).match(/(\d+)%/)?.[1];
+  return percent ? Number(percent) : null;
+}
+
+async function loadedModels() {
+  try {
+    const { data } = await (await fetch(`${LM_STUDIO.replace(/\/v1$/, '')}/api/v0/models`, { signal: AbortSignal.timeout(3000) })).json();
+    return data.filter((m) => m.state === 'loaded');
+  } catch {
+    return [];
+  }
+}
+
 async function status() {
   const state = readState();
   const up = state && isOurs(state.app);
+  if (state && !up) console.log('The app stopped unexpectedly. See: npm run local -- logs. Start it again with: npm run local -- start');
   console.log(`App:       ${up ? `running at ${APP_URL} (${state.mode}${state.demo ? ', demo rehearsal' : ''}) since ${state.since}` : 'stopped'}`);
   console.log(`Services:  ${state && isOurs(state.services) ? `running on 127.0.0.1:${SERVICES_PORT}` : 'stopped'}`);
   try {
@@ -200,7 +233,8 @@ async function status() {
     const hold = JSON.parse(readFileSync(join(holds, file), 'utf8'));
     if (hold.expires > Date.now() / 1000) console.log(`           ${hold.owner} has asked other apps to leave LM Studio alone for now`);
   }
-  if (process.platform === 'darwin') console.log(`Memory:    ${execFileSync('memory_pressure', ['-Q'], { encoding: 'utf8' }).match(/\d+%/)?.[0] ?? '?'} free`);
+  const free = freeMemory();
+  if (free !== null) console.log(`Memory:    ${free}% free`);
   if (state?.demo && isOurs(state.services)) {
     const day = new Date().toISOString().slice(0, 10);
     const [spent, requests] = await store([['GET', `psyche:demo:usd:${day}`], ['GET', `psyche:demo:requests:${day}`]]);

@@ -14,10 +14,13 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test --project=chromium --project=mobile-chrome",
+    "test:browsers": "playwright test",
+    "test:ios": "node tests/ios-safari.mjs",
     "eval": "node --import ./eval/register.mjs eval/run.ts",
     "scenarios": "playwright test -c playwright.scenarios.config.ts",
     "local": "node scripts/local/cli.mjs",
+    "eval:safety": "node --import ./eval/register.mjs eval/safety.ts",
     "eval:scenarios": "node --import ./eval/register.mjs eval/judge-scenarios.ts"
   },
   "dependencies": {
@@ -30,6 +33,7 @@
     "recharts": "^3.8.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4",
     "@testing-library/jest-dom": "^6.9.1",

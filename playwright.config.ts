@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
+/** Points at a browser that is already installed, instead of downloading Playwright's own. */
+const installed = (name: string) => (process.env[name] ? { launchOptions: { executablePath: process.env[name] } } : {});
+
 const PORT = process.env.PLAYWRIGHT_PORT ? Number(process.env.PLAYWRIGHT_PORT) : 3100;
 
 export default defineConfig({
@@ -15,16 +18,15 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    {
-      name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
-    },
-    {
-      name: 'mobile-chrome',
-      use: { ...devices['Pixel 7'] },
-    },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], ...installed('CHROME_BIN') } },
+    { name: 'mobile-chrome', use: { ...devices['Pixel 7'], ...installed('CHROME_BIN') } },
+    // Not run by CI, which installs Chromium only: npm run test:browsers
+    { name: 'firefox', use: { ...devices['Desktop Firefox'], ...installed('FIREFOX_BIN') } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'], ...installed('WEBKIT_BIN') } },
+    { name: 'iphone', use: { ...devices['iPhone 15'], ...installed('WEBKIT_BIN') } },
+    { name: 'ipad', use: { ...devices['iPad (gen 7)'], ...installed('WEBKIT_BIN') } },
   ],
-  webServer: {
+  webServer: [{
     command: `PORT=${PORT} npm run start`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
@@ -34,5 +36,9 @@ export default defineConfig({
       CHAT_DISABLED: '0',
       ALLOWED_ORIGINS: `http://localhost:${PORT}`,
     },
-  },
+  }, {
+    command: 'node tests/e2e/fake-model-server.mjs',
+    url: 'http://127.0.0.1:4978/v1/models',
+    reuseExistingServer: !process.env.CI,
+  }],
 });

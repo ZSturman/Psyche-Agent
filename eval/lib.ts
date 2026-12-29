@@ -89,6 +89,19 @@ function askApple(messages: Message[], options: Options): Promise<Reply> {
 
 export async function ask(model: string, messages: Message[], options: Options = {}): Promise<Reply> {
   if (model === APPLE) return askApple(messages, options);
+  for (let tries = 0; ; tries++) {
+    const used = instance;
+    const reply = await askOnce(model, messages, options);
+    // Another app may unload a model we were sharing. Load our own and carry on.
+    if (!/unloaded|SyntaxError|TypeError|not found|No models loaded/i.test(reply.error ?? '') || tries === 2) return reply;
+    if (instance === used) reloading ??= acquire(model).finally(() => (reloading = null));
+    await reloading;
+  }
+}
+
+let reloading: Promise<void> | null = null;
+
+async function askOnce(model: string, messages: Message[], options: Options): Promise<Reply> {
   const started = performance.now();
   try {
     const response = await fetch(`${BASE}/v1/chat/completions`, {
@@ -167,13 +180,13 @@ export function correlation(xs: number[], ys: number[]): number {
 }
 
 /** Runs jobs a few at a time, so other apps using the model still get a turn. */
-export async function pool<T, R>(items: T[], size: number, work: (item: T) => Promise<R>): Promise<R[]> {
+export async function pool<T, R>(items: T[], size: number, work: (item: T, index: number) => Promise<R>): Promise<R[]> {
   const results: R[] = new Array(items.length);
   let next = 0;
   await Promise.all(Array.from({ length: size }, async () => {
     while (next < items.length) {
       const i = next++;
-      results[i] = await work(items[i]);
+      results[i] = await work(items[i], i);
     }
   }));
   return results;
