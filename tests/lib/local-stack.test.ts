@@ -114,6 +114,11 @@ describe('local models', () => {
     expect(pickLocalModel([{ id: 'qwen2.5-coder', loaded: true }, { id: 'x' }, { id: 'google/gemma-4-12b-qat' }])?.id).toBe('google/gemma-4-12b-qat');
   });
 
+  it('never chooses Gemma 4 E4B, even when it is the one already loaded', () => {
+    expect(pickLocalModel([{ id: 'google/gemma-4-e4b', loaded: true }, { id: 'qwen/qwen3.5-9b' }])?.id).toBe('qwen/qwen3.5-9b');
+    expect(pickLocalModel([{ id: 'google/gemma-4-e4b', loaded: true }])).toBeUndefined();
+  });
+
   it('shortens the history to what the model can hold', async () => {
     vi.stubGlobal('fetch', lmStudio([small]));
     const plan = await planLocalChat({ baseURL: 'http://localhost:1/v1', model: 'small', messages, maxTokens: 8192 });

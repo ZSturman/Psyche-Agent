@@ -28,19 +28,30 @@ const USUAL_CONTEXT_TOKENS = 8192;
  * Best first, from the comparison in docs/LOCAL_MODELS.md. Used only when nothing
  * suitable is already loaded.
  */
-const PREFERRED = ['gemma-4-12b', 'qwen3.5-9b', 'gemma-4-e4b', 'qwen3-vl-8b'];
+const PREFERRED = ['gemma-4-12b', 'qwen3.5-9b', 'qwen3-vl-8b'];
 
 /** Models that cannot hold a conversation, or are made for something else. */
 const NOT_FOR_CHAT = /embed|rerank|whisper|tts|coder/i;
 
+/**
+ * Gemma 4 E4B and its smaller sibling. Told not to think, they do so anyway but
+ * leave out the mark that lets the server hide it, so their notes arrive as the
+ * reply. Allowed to think, they sometimes return nothing, and they hand over the
+ * character's instructions in translation. See docs/LOCAL_MODELS.md.
+ */
+const UNSUPPORTED = /gemma-?4-e[24]b/i;
+
+/** The app never chooses such a model itself, and warns someone who does. */
+export const isUnsupportedModel = (id: string) => UNSUPPORTED.test(id);
+
 export function pickLocalModel(models: LocalModel[]): LocalModel | undefined {
-  const chat = models.filter((m) => !NOT_FOR_CHAT.test(m.id));
+  const chat = models.filter((m) => !NOT_FOR_CHAT.test(m.id) && !isUnsupportedModel(m.id));
   const rank = (m: LocalModel) => {
     const index = PREFERRED.findIndex((name) => m.id.toLowerCase().includes(name));
     return index === -1 ? PREFERRED.length : index;
   };
   // A loaded model answers at once and needs no more memory.
-  return chat.sort((a, b) => Number(b.loaded ?? false) - Number(a.loaded ?? false) || rank(a) - rank(b))[0] ?? models[0];
+  return chat.sort((a, b) => Number(b.loaded ?? false) - Number(a.loaded ?? false) || rank(a) - rank(b))[0] ?? models.find((m) => !isUnsupportedModel(m.id));
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- untyped JSON from servers we do not control */
@@ -84,7 +95,7 @@ export async function listLocalModels(baseURL: string, apiKey?: string, timeoutM
 type Message = { role: string; content: string };
 
 /** Characters added after trimming: reply length, debate mode, and the safety rules. */
-const DIRECTIVE_CHARS = 4500;
+const DIRECTIVE_CHARS = 5200;
 /** Cautious: English is nearer four characters per token, many other languages are lower. */
 const CHARS_PER_TOKEN = 3;
 
@@ -118,20 +129,14 @@ export async function planLocalChat<T extends Message>(
 }
 
 /**
- * Told not to think, these models do so anyway but leave out the mark that lets
- * the server hide it, so their notes arrive as the reply.
- */
-const THINKS_REGARDLESS = /gemma-?4-e[24]b/i;
-
-/**
  * Settings for a local chat request. Hidden reasoning is turned off because on a
  * personal computer it multiplies the wait and the persona gains nothing from it.
- * With `letThink`, or for a model that cannot stop, the server hides it instead.
+ * With `letThink`, or for Gemma 4 E4B, which cannot stop, the server hides it instead.
  */
 export function localChatOptions(maxTokens: number, model = '', letThink = false): object {
   return {
     max_tokens: maxTokens,
-    ...(letThink || THINKS_REGARDLESS.test(model) ? {} : { reasoning_effort: 'none' }),
+    ...(letThink || isUnsupportedModel(model) ? {} : { reasoning_effort: 'none' }),
     stream_options: { include_usage: true },
   };
 }

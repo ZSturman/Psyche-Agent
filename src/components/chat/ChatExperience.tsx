@@ -41,7 +41,7 @@ import { ChatError } from '@/lib/chat-errors';
 import { DEMO_MAX_INPUT_CHARS, MAX_MESSAGE_CHARS, trimHistory } from '@/lib/chat-limits';
 import { mentionsCrisis, offersHelpline } from '@/lib/crisis';
 import { fetchLLMRuntimeConfig, formatMessages, shouldCallDirectly, streamChat, unlockDemo } from '@/lib/llm';
-import type { LocalModel } from '@/lib/local-models';
+import { isUnsupportedModel, type LocalModel } from '@/lib/local-models';
 import { getDefaultModel, MODEL_CATALOG, PROVIDER_LABELS, resolveModel } from '@/lib/models';
 import { getChatTargets, pickRandomPremadeTargetId } from '@/lib/chat-targets';
 import { track } from '@/lib/analytics';
@@ -628,9 +628,14 @@ export default function ChatExperience() {
                 {discoveredModels.length > 0 ? (
                   <datalist id="custom-models-list">
                     {discoveredModels.map((m) => (
-                      <option key={m.id} value={m.id} label={m.loaded ? `${m.id} (ready)` : m.id} />
+                      <option key={m.id} value={m.id} label={isUnsupportedModel(m.id) ? `${m.id} (not supported)` : m.loaded ? `${m.id} (ready)` : m.id} />
                     ))}
                   </datalist>
+                ) : null}
+                {isUnsupportedModel(model) ? (
+                  <p role="status" className="mt-2 text-sm text-muted-foreground">
+                    This model is not supported. In tests it sometimes returned nothing, and it gave away the character’s instructions. Choose another if you can.
+                  </p>
                 ) : null}
               </>
             ) : (

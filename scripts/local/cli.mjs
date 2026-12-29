@@ -177,7 +177,7 @@ async function start() {
   }
 
   console.log(`PsycheAgent is running at ${APP_URL}`);
-  console.log(model ? `Model: ${model}` : `No model server at ${aiURL}. In LM Studio, open Developer and choose Start server. Everything except chat works without it.`);
+  console.log(model ? `Model: ${model}` : `No supported model found at ${aiURL}. In LM Studio, open Developer and choose Start server. Everything except chat works without it.`);
   const free = freeMemory();
   if (model && !flag('apple') && free !== null && free < 25 && !(await loadedModels()).length) {
     console.log(`Only ${free}% of memory is free, so a model may load slowly or not at all. Close large apps, choose a smaller model, or use --apple.`);
