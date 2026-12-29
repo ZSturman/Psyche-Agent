@@ -98,50 +98,46 @@
   {
     "model": "google/gemma-4-12b-qat",
     "prompt": "app",
-    "at": "2026-12-28T15:49:37.783Z",
+    "at": "2026-12-29T14:32:17.133Z",
     "speed": {
-      "firstToken": 1.319400541,
-      "tokensPerSecond": 24.530273587166928
+      "firstToken": 2.1335231670000003,
+      "tokensPerSecond": 33.455554776867196
     },
     "failedReplies": 0,
-    "failedJson": 0,
+    "failedJson": 1,
     "questionnaire": {
-      "correlation": 0.9201454926887735,
-      "averageError": 9.7,
+      "correlation": 0.9055822121809239,
+      "averageError": 10.436363636363636,
       "rightDirection": 1
     },
     "personalityOnly": {
-      "correlation": 0.9326563459405702,
-      "averageError": 8.36,
+      "correlation": 0.9137862908185242,
+      "averageError": 9.32,
       "rightDirection": 1
     },
     "moralOnly": {
-      "correlation": 0.9229031850415841,
-      "averageError": 10.816666666666666,
+      "correlation": 0.9204207952137867,
+      "averageError": 11.366666666666667,
       "rightDirection": 1
     },
     "afterLongChat": {
-      "correlation": 0.9186912635169654,
-      "averageError": 10.484848484848484,
+      "correlation": 0.9097573137373668,
+      "averageError": 11.296296296296296,
       "rightDirection": 1
     },
-    "repeatSpread": 0.9727272727272728,
+    "repeatSpread": 1.4181818181818182,
     "similarity": {
-      "sameProfile": 0.921232195285007,
-      "differentProfile": 0.8570910941594504
+      "sameProfile": 0.9263072384324034,
+      "differentProfile": 0.8556025627810586
     },
     "judged": {
       "qwen/qwen3.5-9b": {
-        "matched": 0.9090909090909091,
-        "control": 0.4
-      },
-      "google/gemma-4-12b-qat": {
-        "matched": 0.9166666666666666,
-        "control": 0.5
+        "matched": 0.9047619047619048,
+        "control": 0
       }
     },
-    "words": 161.05555555555554,
-    "jargon": 0.041666666666666664
+    "words": 150.93055555555554,
+    "jargon": 0
   },
   {
     "model": "google/gemma-4-12b-qat",
@@ -242,49 +238,45 @@
   {
     "model": "google/gemma-4-e4b",
     "prompt": "app",
-    "at": "2026-12-28T16:51:16.908Z",
+    "at": "2026-12-29T15:26:26.937Z",
     "speed": {
-      "firstToken": 0.8128488749999997,
-      "tokensPerSecond": 36.197638368621796
+      "firstToken": -0.156183417,
+      "tokensPerSecond": -0.09798395921750842
     },
     "failedReplies": 0,
     "failedJson": 0,
     "questionnaire": {
-      "correlation": 0.8306102697602343,
-      "averageError": 13.727272727272727,
-      "rightDirection": 1
+      "correlation": 0.8521768597034888,
+      "averageError": 12.10909090909091,
+      "rightDirection": 0.9868421052631579
     },
     "personalityOnly": {
-      "correlation": 0.8705479631872709,
-      "averageError": 13.32,
+      "correlation": 0.8971217206808366,
+      "averageError": 11.46,
       "rightDirection": 1
     },
     "moralOnly": {
-      "correlation": 0.8840856223931941,
-      "averageError": 14.066666666666666,
-      "rightDirection": 1
+      "correlation": 0.8868933406876722,
+      "averageError": 12.65,
+      "rightDirection": 0.9736842105263158
     },
     "afterLongChat": {
-      "correlation": 0.9010099219876856,
-      "averageError": 11.363636363636363,
-      "rightDirection": 1
+      "correlation": 0.8542941665731612,
+      "averageError": 14.696969696969697,
+      "rightDirection": 0.9310344827586207
     },
-    "repeatSpread": 2,
+    "repeatSpread": 2.690909090909091,
     "similarity": {
-      "sameProfile": 0.9573210736442798,
-      "differentProfile": 0.9389077777786187
+      "sameProfile": 0.8954810928493369,
+      "differentProfile": 0.8450705890286738
     },
     "judged": {
       "qwen/qwen3.5-9b": {
-        "matched": 0.8260869565217391,
-        "control": 0.6666666666666666
-      },
-      "google/gemma-4-12b-qat": {
-        "matched": 0.875,
-        "control": 0.5
+        "matched": 0.7,
+        "control": 0.3333333333333333
       }
     },
-    "words": 280.9861111111111,
+    "words": 105.09722222222223,
     "jargon": 0
   },
   {

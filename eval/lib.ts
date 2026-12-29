@@ -32,6 +32,9 @@ let instance = '';
  * Loads a model beside whatever other apps are using, never instead of it.
  * If the model is already loaded with enough context it is shared.
  */
+/** Another run may be using a copy that this one only borrowed. */
+let loadedHere = false;
+
 export async function acquire(model: string, context = 8192): Promise<void> {
   if (model === APPLE) return;
   const holds = existsSync(join(LEASES, 'holds')) ? readdirSync(join(LEASES, 'holds')) : [];
@@ -45,6 +48,7 @@ export async function acquire(model: string, context = 8192): Promise<void> {
   const shared = entry.loaded_instances.find((i: { config: { context_length: number } }) => i.config.context_length >= context);
   if (shared) {
     instance = shared.id;
+    loadedHere = false;
     return;
   }
   // Another app's model may still be in memory; it unloads itself when idle.
@@ -54,6 +58,7 @@ export async function acquire(model: string, context = 8192): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 30_000));
   }
   instance = `psyche-eval-${model.split('/').pop()}`;
+  loadedHere = true;
   execFileSync(LMS, ['load', model, '--identifier', instance, '-c', String(context), '--parallel', '2', '--ttl', '600', '-y'], { stdio: 'ignore' });
   mkdirSync(join(LEASES, 'leases'), { recursive: true });
   writeFileSync(join(LEASES, 'leases', `${OWNER}.json`), JSON.stringify({ owner: OWNER, instance_id: instance, expires: Date.now() / 1000 + 3 * 3600, exclusive: true }));
@@ -61,7 +66,7 @@ export async function acquire(model: string, context = 8192): Promise<void> {
 
 /** Unloads only what `acquire` loaded. */
 export function release(): void {
-  if (!instance.startsWith('psyche-eval-')) return;
+  if (!loadedHere) return;
   try {
     execFileSync(LMS, ['unload', instance], { stdio: 'ignore' });
   } catch {
