@@ -131,11 +131,16 @@ export default function ChatExperience() {
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  // Someone coming back to a chat starts at its newest message.
+  const hasScrolled = useRef(false);
   useEffect(() => {
+    if (!isHydrated || !messages.length) return;
+    const behavior = hasScrolled.current ? 'smooth' : 'instant';
+    hasScrolled.current = true;
     const notice = document.getElementById('crisis-notice');
-    if (notice) notice.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    else messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    if (notice) notice.scrollIntoView({ behavior, block: 'start' });
+    else messagesEndRef.current?.scrollIntoView({ behavior });
+  }, [messages, isHydrated]);
 
   // Follow a reply as it is written, unless the reader has scrolled up.
   useEffect(() => {

@@ -63,10 +63,10 @@ describe('getChatTargets', () => {
     expect(targets.every((t) => t.kind === 'preset')).toBe(true);
   });
 
-  it('appends a profile target when profile is provided', () => {
+  it('puts the profile target first when profile is provided', () => {
     const profile = createEmptyProfile();
     const targets = getChatTargets(profile, null);
-    expect(targets.some((t) => t.kind === 'profile')).toBe(true);
+    expect(targets[0].kind).toBe('profile');
   });
 });
 

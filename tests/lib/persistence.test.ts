@@ -28,7 +28,7 @@ describe('saved persona', () => {
     const profile = withCare(createEmptyProfile('Test'), 95);
     addSavedPersona('  Kind me ', generatePersona(profile));
     const [copy] = loadSavedPersonas();
-    expect(getChatTargets(profile, null, [copy]).at(-1)).toMatchObject({ label: 'Kind me', targetId: `saved:${copy.id}` });
+    expect(getChatTargets(profile, null, [copy])[1]).toMatchObject({ label: 'Kind me', targetId: `saved:${copy.id}` });
     removeSavedPersona(copy.id);
     expect(loadSavedPersonas()).toEqual([]);
   });

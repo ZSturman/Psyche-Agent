@@ -100,7 +100,8 @@ export function getChatTargets(
   savedPersona: AgentPersona | null,
   savedCopies: SavedPersona[] = []
 ): ChatTargetOption[] {
-  const targets = getPremadeChatTargets();
+  // People's own personas come first, so they need not be hunted for behind the premade ones.
+  const targets: ChatTargetOption[] = [];
 
   if (profile) {
     targets.push(getProfileChatTarget(profile, savedPersona));
@@ -120,7 +121,7 @@ export function getChatTargets(
     });
   }
 
-  return targets;
+  return [...targets, ...getPremadeChatTargets()];
 }
 
 export function pickRandomPremadeTargetId(): string {

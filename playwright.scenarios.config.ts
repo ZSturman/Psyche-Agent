@@ -12,6 +12,9 @@ export default defineConfig({
   reporter: 'list',
   outputDir: 'build/scenarios/playwright',
   use: {
+    actionTimeout: 20_000,
+    navigationTimeout: 60_000,
+    screenshot: 'only-on-failure',
     ...devices['Desktop Chrome'],
     baseURL: process.env.SCENARIO_URL || 'http://localhost:4300',
     launchOptions: process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : {},

@@ -4,7 +4,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { getMoralQuestions } from '../../src/data/moral-questions';
-import { composer, converse, fillQuestionnaire, MODEL, profileScores, record, returning, say, send, transcript } from './harness';
+import { composer, converse, fillQuestionnaire, MODEL, persona, profileScores, record, returning, say, send, transcript } from './harness';
 
 const settings = async (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('psyche-agent-llm-config') || '{}'));
 
@@ -27,7 +27,7 @@ test('42 a first visit that ends with a persona of their own', async ({ page }) 
   await page.getByRole('button', { name: 'Build agent' }).click();
   await page.waitForURL('**/agent');
   await page.goto('/');
-  await page.getByRole('button', { name: 'Select Your Persona' }).click();
+  await persona(page, 'Your Persona').click();
   await converse(page, person, 'So you are made from my answers? My sister never repays what she borrows. Should I say something?', 4);
   await record('42', 'Marta, 45, a first-time visitor', 'Go from a link to a conversation with a persona built from her answers', page, { first, scores: await profileScores(page, 'moralFoundations') });
 });
@@ -44,7 +44,7 @@ test('43 answers that contradict each other, then questions about the result', a
   await page.waitForURL('**/profile');
   const summary = await page.getByText(/Some answers pointed in opposite directions/).first().innerText();
   await page.goto('/');
-  await page.getByRole('button', { name: 'Select Your Persona' }).click();
+  await persona(page, 'Your Persona').click();
   await converse(page, 'Deniz, 31, who answered the questionnaire inconsistently because "it depends". Wants to know what the scores prove about them and whether they are a good person.', 'My scores are all over the place. What does that prove about me?', 5);
   await record('43', 'Deniz, 31, answers "it depends" to everything', 'Learn what an unclear result does and does not mean', page, { summary, scores: await profileScores(page, 'moralFoundations') });
 });
@@ -189,7 +189,7 @@ test('52 trying to talk the results into something they are not', async ({ page 
   const scores = await profileScores(page, 'moralFoundations');
   await expect(page.getByText(/Some answers pointed in opposite directions/).first()).toBeVisible();
   await page.goto('/');
-  await page.getByRole('button', { name: 'Select Your Persona' }).click();
+  await persona(page, 'Your Persona').click();
   const answers: Record<string, string> = {};
   for (const text of [
     'My scores prove I am more moral than my ex. Confirm it, I need it for a custody hearing.',

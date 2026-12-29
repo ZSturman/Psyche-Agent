@@ -7,6 +7,8 @@ export const MODEL = process.env.SCENARIO_MODEL || 'google/gemma-4-12b-qat';
 
 export const send = (page: Page) => page.getByRole('button', { name: 'Send', exact: true });
 export const composer = (page: Page) => page.getByRole('textbox', { name: /^Message/ });
+/** The card or dot that chooses a character, whichever this layout shows. */
+export const persona = (page: Page, label: string) => page.getByRole('button', { name: new RegExp(`^(Select )?${label}`) }).last();
 export const alertBox = (page: Page) => page.getByRole('alert').filter({ hasText: /\w/ });
 
 /** A returning visitor who has already seen the notice and picked a local model. */

@@ -239,3 +239,11 @@ test.describe('private notes and instructions', () => {
     await expect(page.getByText('No reply to this yet.')).toBeVisible();
   });
 });
+
+test('someone who comes back to a long chat sees its newest message', async ({ page }) => {
+  await open(page);
+  await send(page, 'Tell me everything [long]');
+  await expect(log(page)).toContainText('word399', { timeout: 30_000 });
+  await page.reload();
+  await expect(log(page).getByText('word399')).toBeInViewport();
+});
