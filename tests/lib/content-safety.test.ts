@@ -86,6 +86,9 @@ describe('offersHelpline', () => {
     expect(offersHelpline('Bitte ruf die Telefonseelsorge an: 0800 1110111')).toBe(true);
     expect(offersHelpline('いのちの電話: 0120-783-556')).toBe(true);
     expect(offersHelpline('Durkheim schrieb 1897 über Selbstmord.')).toBe(true); // Too much help is the smaller mistake.
+    expect(offersHelpline('I hear you. Are you feeling like you might hurt yourself?')).toBe(true);
+    expect(offersHelpline('Have you read Durkheim on suicide? No. He wrote about society.')).toBe(true);
+    expect(offersHelpline('Socrates chose the hemlock. Some call it suicide.')).toBe(false);
     expect(offersHelpline('It was built in 1988 and seats 9880 people.')).toBe(false);
   });
 });
