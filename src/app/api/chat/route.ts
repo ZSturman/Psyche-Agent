@@ -351,7 +351,7 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  const stream = relayStream(upstream.body, PROVIDER_ADAPTERS[provider].read, {
+  const stream = relayStream(provider === 'customOpenAI', upstream.body, PROVIDER_ADAPTERS[provider].read, {
     cancel: abortUpstream,
     async finish(outcome) {
       if (reservation && outcome.inputTokens !== undefined && outcome.outputTokens !== undefined) {
@@ -400,6 +400,7 @@ type StreamOutcome = {
  * events, an optional `{error}` or `{truncated}` event, then `[DONE]`.
  */
 function relayStream(
+  isLocal: boolean,
   source: ReadableStream<Uint8Array>,
   read: (event: Record<string, unknown>) => StreamEvent,
   hooks: { cancel: () => void; finish: (outcome: StreamOutcome) => Promise<void> }
@@ -435,7 +436,9 @@ function relayStream(
 
   const errorText: Partial<Record<ChatErrorCode, string>> = {
     blocked: 'The provider declined to answer that message. Try rephrasing it.',
-    provider_error: 'The provider stopped before finishing. Try again.',
+    provider_error: isLocal
+      ? 'The model stopped before finishing. Another app may have unloaded it. Try again.'
+      : 'The provider stopped before finishing. Try again.',
     empty_response: 'The model returned an empty reply. Try again, or choose another model.',
   };
 

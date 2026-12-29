@@ -1,5 +1,6 @@
+import { getMoralQuestions } from '@/data/moral-questions';
 import { describe, it, expect } from 'vitest';
-import { scorePersonality, scoreMoral } from '@/lib/scoring';
+import { scorePersonality, scoreMoral, findContradictions } from '@/lib/scoring';
 import type { AssessmentQuestion, AssessmentAnswer, PersonalityDimension, MoralFoundation } from '@/types/profile';
 
 const Q = (
@@ -76,3 +77,21 @@ describe('scoreMoral', () => {
     expect(scoreMoral(questions, answers).care).toBe(50);
   });
 });
+
+describe('findContradictions', () => {
+  const questions = getMoralQuestions('short');
+  const answering = (value: (i: number, negative: boolean) => number) => {
+    const seen: Record<string, number> = {};
+    return questions.map((q) => ({ questionId: q.id, value: value((seen[q.dimension] = (seen[q.dimension] ?? -1) + 1), q.direction === 'negative') }));
+  };
+  it('notices agreeing with opposites, and swinging between similar statements', () => {
+    expect(findContradictions('moralFoundations', questions, answering(() => 7))).toHaveLength(6);
+    expect(findContradictions('moralFoundations', questions, answering((i) => (i % 2 ? 1 : 7)))).toHaveLength(6);
+  });
+  it('leaves consistent and ordinary mixed answers alone', () => {
+    expect(findContradictions('moralFoundations', questions, answering((_i, negative) => (negative ? 1 : 7)))).toEqual([]);
+    expect(findContradictions('moralFoundations', questions, answering((i, negative) => (negative ? 3 : 4 + (i % 3))))).toEqual([]);
+    expect(findContradictions('moralFoundations', questions, answering(() => 4))).toEqual([]);
+  });
+});
+
