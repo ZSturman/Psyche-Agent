@@ -15,7 +15,7 @@ export default function VersionFooter() {
   const short = sha.slice(0, 7);
 
   return (
-    <footer className="border-t border-border/60 bg-card/40 py-4 pb-20 text-center text-xs sm:pb-4 text-muted-foreground">
+    <footer className="border-t border-border/60 bg-card/40 py-4 text-center text-xs text-muted-foreground">
       <nav aria-label="Legal" className="mb-2 flex flex-wrap justify-center gap-x-4 gap-y-1">
         <Link href="/support" className="font-medium text-foreground hover:underline">
           Crisis support

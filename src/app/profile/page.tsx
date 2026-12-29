@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import ClientOnly from '@/components/ui/ClientOnly';
+import EvidenceNote from '@/components/assessment/EvidenceNote';
 import {
   ASSESSMENT_DEFINITIONS_ARRAY,
   AssessmentFieldRecord,
@@ -129,7 +130,7 @@ function ProfileDashboard() {
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-3xl">
             <p className="text-sm uppercase tracking-[0.25em] text-primary mb-3">Profile Dashboard</p>
-            <h1 className="text-3xl font-bold sm:text-4xl">Measured, placeholder, and missing stay distinct</h1>
+            <h1 className="text-3xl font-bold sm:text-4xl">Your answers, kept apart from guesses</h1>
             <p className="text-muted-foreground mt-3 text-base sm:text-lg">
               Type code: <span className="font-mono font-semibold text-foreground">{typeCode}</span>. This dashboard shows every supported module without fabricating the ones you have not taken.
             </p>
@@ -137,6 +138,7 @@ function ProfileDashboard() {
               Scores describe how you answered some questions. They are not a diagnosis or a prediction, and wellbeing scores are not a mental-health check. If you are struggling, see{' '}
               <Link href="/support" className="underline">where to find support</Link>.
             </p>
+            <EvidenceNote about="both" />
           </div>
 
           <div className="flex flex-wrap gap-3">
@@ -174,7 +176,7 @@ function ProfileDashboard() {
           <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
             <div className="text-sm text-muted-foreground mb-1">Measured modules</div>
             <div className="text-3xl font-bold">{summary.measured}</div>
-            <p className="text-sm text-muted-foreground mt-2">Directly measured or imported results with real user data.</p>
+            <p className="text-sm text-muted-foreground mt-2">Scores from your own answers, or that you added yourself.</p>
           </div>
           <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
             <div className="text-sm text-muted-foreground mb-1">Default-only modules</div>

@@ -42,7 +42,7 @@ export default function PersonaCarousel({
   variant = 'compact',
 }: PersonaCarouselProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const touchStartRef = useRef<number | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [activeTag, setActiveTag] = useState<string | null>(null);
 
   const allTags = useMemo(() => {
@@ -95,12 +95,14 @@ export default function PersonaCarousel({
 
   // Touch swipe support
   const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartRef.current = e.touches[0].clientX;
+    touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
   };
   const handleTouchEnd = (e: React.TouchEvent) => {
     if (touchStartRef.current === null) return;
-    const diff = e.changedTouches[0].clientX - touchStartRef.current;
-    if (Math.abs(diff) > 40) goTo(diff > 0 ? -1 : 1);
+    const diff = e.changedTouches[0].clientX - touchStartRef.current.x;
+    const drop = e.changedTouches[0].clientY - touchStartRef.current.y;
+    // Mostly sideways, so scrolling the page does not change the persona.
+    if (Math.abs(diff) > 40 && Math.abs(diff) > Math.abs(drop) * 1.5) goTo(diff > 0 ? -1 : 1);
     touchStartRef.current = null;
   };
 

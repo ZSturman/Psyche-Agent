@@ -9,7 +9,8 @@ import { useDialog } from '@/components/ui/useDialog';
 type Status = 'idle' | 'sending' | 'success' | 'error';
 
 /**
- * Floating feedback button + modal. Posts JSON to NEXT_PUBLIC_FEEDBACK_ENDPOINT
+ * Feedback button + modal. It floats on wide screens. On phones it would cover
+ * the Send button, so there it sits below the footer. Posts JSON to NEXT_PUBLIC_FEEDBACK_ENDPOINT
  * (Formspree or compatible). Without one it offers NEXT_PUBLIC_FEEDBACK_EMAIL,
  * or GitHub issues if that is not set either.
  */
@@ -70,10 +71,10 @@ export default function FeedbackWidget() {
           setErrorMessage(null);
         }}
         aria-label="Send feedback"
-        className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-lg hover:opacity-90 transition-opacity"
+        className="mx-auto my-3 flex items-center sm:fixed sm:bottom-4 sm:right-4 sm:z-40 sm:m-0 gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-lg hover:opacity-90 transition-opacity"
       >
         <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
-        <span className="hidden sm:inline">Feedback</span>
+        <span>Feedback</span>
       </button>
 
       {open ? (

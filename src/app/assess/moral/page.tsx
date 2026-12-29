@@ -10,6 +10,7 @@ import { loadProfile, saveProfile } from '@/lib/storage';
 import { createEmptyProfile, updateAssessment } from '@/lib/profile';
 import { AssessmentAnswer } from '@/types/profile';
 import { track } from '@/lib/analytics';
+import EvidenceNote from '@/components/assessment/EvidenceNote';
 
 export default function MoralAssessmentPage() {
   const router = useRouter();
@@ -54,6 +55,8 @@ export default function MoralAssessmentPage() {
             Open external Moral Foundations questionnaires
             <ArrowUpRight className="h-4 w-4" />
           </a>
+
+          <EvidenceNote about="moral" />
 
           <div className="mt-8 flex flex-col gap-4">
             <button

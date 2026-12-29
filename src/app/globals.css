@@ -96,6 +96,13 @@ body {
   }
 }
 
+/* Safari on iPhone and iPad zooms the page when a text box uses smaller text. */
+@media (pointer: coarse) {
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+}
+
 /* Screen-reader-only utility (kept for any inline labels that need it). */
 .sr-only {
   position: absolute;

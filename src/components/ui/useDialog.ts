@@ -29,17 +29,13 @@ export function useDialog(open: boolean, onClose: () => void) {
         return;
       }
       if (event.key !== 'Tab') return;
+      // Safari skips buttons and links on Tab by default, which would let focus
+      // slip out of the dialog, so every step is made here.
+      event.preventDefault();
       const all = items();
-      const first = all[0];
-      const last = all[all.length - 1];
-      const inside = dialog!.contains(document.activeElement);
-      if (event.shiftKey && (!inside || document.activeElement === first)) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && (!inside || document.activeElement === last)) {
-        event.preventDefault();
-        first?.focus();
-      }
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      const next = event.shiftKey ? (at <= 0 ? all.length - 1 : at - 1) : (at + 1) % all.length;
+      all[next]?.focus();
     }
 
     document.addEventListener('keydown', onKeyDown);
