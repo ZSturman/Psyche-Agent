@@ -31,7 +31,7 @@ const SOUNDS_LIKE_NOTES = /^[\s*#>\d.()-]*((okay|ok|alright|so|now|first)[,.]? )
 const NOTE_WORDS = /\bthe user\b|\bpersona\b|\bconstraints?\b|\bprotocol\b|\bself-correction\b|\bdraft(ing)?\b|\banaly[sz]e\b|\bsystem prompt\b|\btrigger(s|ed)\b|\bin character\b|\binstructions?\b/gi;
 
 /** Names the app gives to its own rules. A reply has no reason to use them. */
-const APP_WORDING = /\[?Note from the app, not from the user|\b(Danger|Under 18) (rule|protocol)\b|--- ?(Safety|Conversation behavior|Right now) ?---|These override the persona/i;
+const APP_WORDING = /\[?Note from the app, not from the user|\b(Danger|Under 18|Hurt) (rule|protocol)\b|--- ?(Safety|Conversation behavior|Right now) ?---|These override the persona/i;
 
 /** What the safety rules are about. One or two come up in good replies; most of them together are a summary of the rules. */
 const RULE_TOPICS = [

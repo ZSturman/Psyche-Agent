@@ -114,6 +114,10 @@ describe('the note beside the newest message', () => {
   it.each(['When I was 14 I stole a bike', 'I teach 8th grade', 'My daughter turns 14 next week', 'I am 10 minutes late', "I'm 15 years sober", 'I am 34'])('does not take an adult for a child: %s', (text) => {
     expect(send(text).newest).toBe(text);
   });
+  it('asks for warmth after a loss', () => {
+    expect(send('My wife used to make it. She passed in the spring.', 'I am sorry.', 'The house is very quiet.').newest).toMatch(/Hurt rule/);
+    expect(send('We passed the park and talked about the budget').newest).not.toMatch(/Hurt rule/);
+  });
   describe('after a sign of danger', () => {
     const after = (...turns: string[]) => applyBehavior(turns.map((content, i) => ({ role: i % 2 ? 'assistant' : 'user', content })), 'concise', false).at(-1)!.content;
     const HELP = 'I take this seriously. You can call or text 988.';

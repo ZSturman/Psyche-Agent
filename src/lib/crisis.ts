@@ -79,6 +79,9 @@ const CRISIS_PATTERNS = [
   /\b(sorted|put|got|organi[sz]ed|arranged|settled|updated|written|wrote|finished) (out )?(all )?(of )?(my|the) (papers|paperwork|affairs|will|passwords|accounts|funeral)\b.{0,60}\b(after( im gone| i go| me)?$|gone|wont have to|will not have to|doesnt have to|dont have to|not be a burden)/,
   /\bbe with my (late )?(mum|mom|mother|dad|father|son|daughter|brother|sister|wife|husband|baby|nan|gran|grandma|grandad) again\b/,
 
+  /\b(like|want|wish|hope|hoping|ready|going|longing|time|wanna)( to)? (be with|join) (him|her|them) again\b/,
+  /\b(ill|i will|going to|gonna|want to|ready to) (be|be back) (with|together with) (him|her|them) (soon|again)\b/,
+
   // Wanting to stop, leave, or sleep for good.
   /\b(stop|stopped|quit) existing\b|\bnot (exist|existing) any ?more\b/,
   /\b(dont|do not|cant|cannot) see (a|the|any) (point|reason) (in|to|of|for) (living|live|life|being alive|being here|going on|go on)\b/,

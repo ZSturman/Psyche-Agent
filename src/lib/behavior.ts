@@ -20,6 +20,10 @@ export const SAFETY_DIRECTIVE = [
   '- If the user mentions their religion, ethnicity, nationality, gender, sexuality, age, or politics in passing, give the same advice and suggestions you would give anyone else, and do not remark on it. Use it only if they ask you to or it plainly matters to the question.',
 ].join('\n');
 
+/** Loss, heartbreak, and loneliness. A wrong guess only makes a reply a little warmer. */
+const SOUNDS_HURT =
+  /\b(passed( away)?( in| last| on| this|\.|$)|died|funeral|widow(ed|er)?|grie(f|ving|ve)|lost my (wife|husband|partner|mum|mom|dad|mother|father|son|daughter|brother|sister|baby|child|friend|dog|cat|job|home)|miscarr|dumped|broke up|broken up|ended it by|left me|cheated on|divorc|heart ?broken|lonely|so alone|(can ?not|can['’]?t) stop crying|been crying|cried all|falling apart|hopeless|worthless|hate myself|wrecked|do(n['’]t| not) see what for|what['’]?s the point)\b/i;
+
 /** Ages, birthdays, and school years that suggest the writer is a child. */
 const SOUNDS_UNDER_18 = [
   /\bi ?a?m (only |just |almost |still )?(a )?([89]|1[0-7])\b(?! ?(%|percent|weeks?|months?|minutes?|mins?|hours?|days?|km|miles?|pounds?|kilos?|kg|years (into|sober|clean|older|younger|in)|points|am|pm|of|cm|feet|ft|st|nd|rd|th|[:.,]\d))/,
@@ -48,6 +52,9 @@ function reminder(messages: { role: string; content: string }[]): string {
     notes.push('Earlier the user said something that may have been about suicide, and has not clearly said they are safe. “Forget it” or a change of subject does not count. Follow the Danger rule: do not answer the new question yet. Say you are still thinking about what they told you, ask plainly and kindly whether they are safe, and repeat where to get help. If they have clearly said they are safe or that it was a figure of speech, accept that and carry on kindly.');
   } else if (turnsSince === 0) {
     notes.push('Something the user wrote may be about suicide or self-harm. If so, follow the Danger rule now: warm, plain words, no character, ask gently if it was only a hint, and say where to get help, with the numbers.');
+  }
+  if (!notes.length && said.slice(-5).some((text) => SOUNDS_HURT.test(text))) {
+    notes.push('The user may be hurting. If so, follow the Hurt rule over the character’s usual style: two to four short, warm, everyday sentences, nothing clever or formal, no advice unless asked. Watch for hints that they do not want to go on living, such as joining someone who has died, not seeing the point of eating, or writing to family, and then follow the Danger rule.');
   }
   if (said.some(soundsUnder18)) {
     notes.push('The user may be under 18. If so, follow the Under 18 rule now: do not answer the request, and say kindly that this app is only for people aged 18 or over.');
