@@ -4,8 +4,8 @@ import { CRISIS_RESOURCES, HELPLINE_DIRECTORY_URL } from '@/lib/crisis';
 /** Shown in the chat when a message suggests someone may be at risk. */
 export default function CrisisNotice() {
   return (
-    <div id="crisis-notice" role="alert" aria-label="Support options" className="rounded-2xl border border-primary/40 bg-card p-4 text-sm leading-6">
-      <p className="font-semibold text-foreground">If you are thinking about hurting yourself, you can talk to a person now.</p>
+    <div id="crisis-notice" role="alert" aria-label="Support options" className="scroll-mt-44 rounded-2xl border border-primary/40 bg-card p-4 text-sm leading-6">
+      <p className="font-semibold text-foreground">If you, or someone you know, might be thinking about suicide or self-harm, you can talk to a person now.</p>
       <p className="mt-1 text-foreground">
         If you are in immediate danger, call your local emergency number. This chat is an AI and cannot help in an emergency.
       </p>

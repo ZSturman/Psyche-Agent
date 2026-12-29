@@ -27,13 +27,48 @@ export interface StreamResult {
 }
 
 /**
+ * How long to wait in silence. A local model may first have to load and read a
+ * long conversation, but once words are arriving a long gap means it has stalled.
+ */
+const FIRST_TEXT_TIMEOUT_MS = 180_000;
+const STALL_TIMEOUT_MS = 45_000;
+
+/**
  * Sends a conversation and reports text as it arrives. Resolves with the whole
  * reply. Throws ChatError on failure, or an AbortError if cancelled.
  */
 export async function streamChat(
   request: StreamChatRequest,
   onText: (textSoFar: string) => void,
-  signal?: AbortSignal
+  userSignal?: AbortSignal
+): Promise<StreamResult> {
+  const watchdog = new AbortController();
+  let timer = setTimeout(() => watchdog.abort(), FIRST_TEXT_TIMEOUT_MS);
+  let started = false;
+  const heardText = () => {
+    started = true;
+    clearTimeout(timer);
+    timer = setTimeout(() => watchdog.abort(), STALL_TIMEOUT_MS);
+  };
+  const signal = userSignal ? AbortSignal.any([userSignal, watchdog.signal]) : watchdog.signal;
+  try {
+    return await readReply(request, (text) => { heardText(); onText(text); }, signal);
+  } catch (err) {
+    if (watchdog.signal.aborted && !userSignal?.aborted) {
+      throw new ChatError('timed_out', started
+        ? 'The model stopped partway through its reply. Try again.'
+        : 'The model has not answered for three minutes. It may be busy or out of memory. Try again, or choose a smaller model.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readReply(
+  request: StreamChatRequest,
+  onText: (textSoFar: string) => void,
+  signal: AbortSignal
 ): Promise<StreamResult> {
   const response = request.direct ? await callLocalServer(request, signal) : await callApi(request, signal);
   const reader = response.body?.getReader();

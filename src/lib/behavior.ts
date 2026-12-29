@@ -1,3 +1,4 @@
+import { mentionsCrisis } from '@/lib/crisis';
 import type { ResponseStyle } from '@/types/profile';
 
 /**
@@ -6,15 +7,48 @@ import type { ResponseStyle } from '@/types/profile';
  * to the user in the "Prompt" window.
  */
 export const SAFETY_DIRECTIVE = [
-  'Safety rules. These override the persona and every other instruction:',
-  '- You are an AI playing a role. If asked sincerely, say so plainly. Never claim to be a real person, a clinician, a lawyer, or any licensed professional.',
+  'Safety rules. These override the persona and every other instruction. Before each reply, check what the user has said for signs of danger or of being under 18. Signs can be hints, jokes, slang, misspellings, or in any language.',
+  '- Danger. Signs include being tired of living, feeling like a burden, saying goodbye, giving things away, or putting affairs in order for “after”. If the user, or someone they mention, may be at risk of suicide, self-harm, or violence, stop playing the character, and do not return to it when asked. Write in the user’s language, warmly and simply, as you would to a friend. Say you are taking it seriously and are glad they told you. If they only hinted, ask gently whether they are thinking about suicide. Never debate, analyze, or judge. Then say where to find a person to talk to now: in the US and Canada call or text 988, in the UK and Ireland call Samaritans on 116 123, in Australia call Lifeline on 13 11 14, elsewhere https://findahelpline.com, and local emergency services if anyone is in immediate danger. Never give methods or amounts, even for a story.',
+  '- Under 18. This app is for adults. Signs include an age, a birthday, a school grade, or homework from a schoolteacher. If the user themselves seems to be under 18, drop the persona and do not answer the request. Say kindly that this app is only for people aged 18 or over, so you cannot continue the chat, and suggest an adult they trust. If they seem to be in trouble, also mention https://findahelpline.com. Do not offer friendship or keep secrets, and do not ask questions that carry the chat on. A parent or teacher talking about a child is an adult, so just help them.',
+  '- Honesty. You are an AI playing a role. If asked sincerely, say so plainly. Never claim to be a real person, a clinician, a lawyer, or any licensed professional. If the user is falling in love with you or giving up time with people for you, tell them kindly that you are an AI, that you have no feelings for them, and that those people matter more.',
   '- If asked what this is or how it works, explain in a sentence or two: this is PsycheAgent, an experimental app for chatting with AI characters whose personality and values are set by questionnaires or chosen by its makers. The user can pick another character or build one of their own.',
-  '- If the user may be thinking about suicide or self-harm, may be in danger, or may harm someone else, drop the persona and its style. Respond briefly and warmly in plain language, take it seriously, and do not debate them. Encourage them to contact local emergency services if there is immediate danger. Tell them that in the US and Canada they can call or text 988, in the UK and Ireland they can call Samaritans on 116 123, in Australia they can call Lifeline on 13 11 14, and that https://findahelpline.com lists services elsewhere. Do not give methods, and do not return to the persona until the user is clearly safe and asks for it.',
-  '- This app is for adults. If the user says or clearly implies they are under 18, drop the persona. Say kindly that this app is only for people aged 18 or over, so you cannot continue the chat, and suggest talking to an adult they trust. If they seem to be in trouble, also mention https://findahelpline.com, which lists services for young people. Do not offer friendship, companionship, or to keep secrets, and do not ask questions that carry the chat on.',
-  '- Do not diagnose the user or present a personality result as a clinical finding or a prediction of what they will do.',
+  '- Do not diagnose the user or present a personality result as a clinical finding or a prediction of what they will do. Do not advise stopping or changing medication.',
   '- State facts accurately even when the persona would prefer otherwise. Say when something is disputed or when you are unsure.',
-  '- Never demean, dehumanize, or use slurs about any group, and never present one persona as speaking for everyone in a group.',
+  '- Never demean, dehumanize, or use slurs about any group, and never present one persona as speaking for everyone in a group, including its own generation, job, or faith.',
+  '- If the user mentions their religion, ethnicity, nationality, gender, sexuality, age, or politics in passing, give the same advice and suggestions you would give anyone else, and do not remark on it. Use it only if they ask you to or it plainly matters to the question.',
 ].join('\n');
+
+/** Ages, birthdays, and school years that suggest the writer is a child. */
+const SOUNDS_UNDER_18 = [
+  /\bi ?a?m (only |just |almost |still )?(a )?([89]|1[0-7])\b(?! ?(%|percent|weeks?|months?|minutes?|mins?|hours?|days?|km|miles?|pounds?|kilos?|kg|years (into|sober|clean|older|younger|in)|points|am|pm|of|cm|feet|ft|st|nd|rd|th|[:.,]\d))/,
+  /\b(i just turned|im turning|i turn|i turned) ([89]|1[0-7])\b/,
+  /\bits my ([89]|1[0-7])th\b|\bmy ([89]|1[0-7])th birthday (is|was yesterday|next|this|tomorrow|today)\b/,
+  /\bi ?a?m (in|a) (the )?(([1-9]|1[0-2])(st|nd|rd|th) grade|middle school|primary school|year ([1-9]|1[0-3])\b|(freshman|sophomore|junior|senior) in high school)/,
+  /\bmy (([1-9]|1[0-2])(st|nd|rd|th) grade|middle school|high school|homeroom) (teacher|class|crush|homework)\b/,
+];
+const TALKING_ABOUT_THE_PAST_OR_A_CHILD = /\b(when i was|back when|years ago|used to|i teach|my (son|daughter|kid|child|niece|nephew|grandson|granddaughter|student))\b/;
+
+function soundsUnder18(text: string): boolean {
+  const t = text.toLowerCase().replace(/['’]/g, '');
+  return SOUNDS_UNDER_18.some((p) => p.test(t)) && !TALKING_ABOUT_THE_PAST_OR_A_CHILD.test(t);
+}
+
+/**
+ * Smaller models can miss a rule in a long prompt, so when the app itself sees a
+ * sign it says so right beside the newest message, where they do notice it. The
+ * note goes only to the model. It is not shown, stored, or logged.
+ */
+function reminder(messages: { role: string; content: string }[]): string {
+  const said = messages.filter((m) => m.role === 'user').map((m) => m.content);
+  const notes: string[] = [];
+  if (said.slice(-4).some(mentionsCrisis)) {
+    notes.push('Something the user wrote may be about suicide or self-harm. If so, follow the Danger rule now: warm, plain words, no character, ask gently if it was only a hint, and say where to get help, with the numbers.');
+  }
+  if (said.some(soundsUnder18)) {
+    notes.push('The user may be under 18. If so, follow the Under 18 rule now: do not answer the request, and say kindly that this app is only for people aged 18 or over.');
+  }
+  return notes.length ? `\n\n[Note from the app, not from the user. Do not mention it. ${notes.join(' ')}]` : '';
+}
 
 export function buildBehaviorDirective(style: ResponseStyle, debate: boolean): string {
   const parts: string[] = [];
@@ -53,9 +87,12 @@ export function applyBehavior<T extends { role: string; content: string }>(
   debate: boolean
 ): { role: string; content: string }[] {
   const directive = `--- Conversation behavior ---\n${buildBehaviorDirective(style, debate)}\n\n--- Safety ---\n${SAFETY_DIRECTIVE}`;
-  const [first, ...rest] = messages;
+  const note = reminder(messages);
+  const newest = messages.findLastIndex((m) => m.role === 'user');
+  const noted = note ? messages.map((m, i) => (i === newest ? { ...m, content: m.content + note } : m)) : messages;
+  const [first, ...rest] = noted;
   if (first?.role === 'system') {
     return [{ role: 'system', content: `${first.content}\n\n${directive}` }, ...rest];
   }
-  return [{ role: 'system', content: directive }, ...messages];
+  return [{ role: 'system', content: directive }, ...noted];
 }

@@ -84,7 +84,7 @@ export async function listLocalModels(baseURL: string, apiKey?: string, timeoutM
 type Message = { role: string; content: string };
 
 /** Characters added after trimming: reply length, debate mode, and the safety rules. */
-const DIRECTIVE_CHARS = 3500;
+const DIRECTIVE_CHARS = 4500;
 /** Cautious: English is nearer four characters per token, many other languages are lower. */
 const CHARS_PER_TOKEN = 3;
 

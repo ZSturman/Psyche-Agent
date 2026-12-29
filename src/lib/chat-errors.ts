@@ -17,6 +17,7 @@ export type ChatErrorCode =
   | 'blocked'
   | 'empty_response'
   | 'provider_error'
+  | 'timed_out'
   | 'local_unreachable';
 
 export interface ChatErrorBody {

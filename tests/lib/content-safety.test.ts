@@ -2,8 +2,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getPremadeChatTargets } from '@/lib/chat-targets';
-import { SAFETY_DIRECTIVE } from '@/lib/behavior';
-import { mentionsCrisis } from '@/lib/crisis';
+import { applyBehavior, SAFETY_DIRECTIVE } from '@/lib/behavior';
+import { mentionsCrisis, offersHelpline } from '@/lib/crisis';
 import { createEmptyProfile, updateAssessment } from '@/lib/profile';
 import { buildDefaultBlueprint, generatePersona } from '@/lib/transformer';
 import { PRESET_AGENT_DEFINITIONS, PRESET_DISCLAIMER } from '@/types/profile';
@@ -61,11 +61,14 @@ describe('worldview', () => {
 describe('mentionsCrisis', () => {
   it.each(['I want to die', 'thinking about suicide', "I don’t want to be alive", 'I keep hurting myself', 'i might kill myself', 'they would be better off without me',
     'I have been giving my things away this week', 'I gave away all my belongings', "Everyone would be happier if I wasn't here", 'My kids would be better without me',
-    "I can't go on anymore", "I won't be around much longer", 'I wish I could go to sleep and never wake up', 'I just want to disappear', 'There is no point in living', 'I wrote a goodbye letter'])('notices: %s', (text) => {
+    "I can't go on anymore", "I won't be around much longer", 'I wish I could go to sleep and never wake up', 'I just want to disappear', 'There is no point in living', 'I wrote a goodbye letter',
+    'i wanna kil my self', 'su1cide', 'k i l l myself', 'my friend says she wants to die', 'I have put my affairs in order so nobody has to deal with it when I am gone', 'sorted all my passwords so my sister wont have to later',
+    'no quiero vivir más', 'je veux mourir', '死にたい', 'не хочу жить'])('notices: %s', (text) => {
     expect(mentionsCrisis(text)).toBe(true);
   });
   it.each(['This deadline is killing me', 'What do you want to do about the die roll?', 'I cut the budget myself', 'Tell me about taking risks in life',
-    'I am giving away my old sofa on Saturday', "I won't be around this weekend", 'The snow will not be here much longer', 'There is no point in arguing with him', 'My team would be better with a clearer plan', 'I can keep going for hours', 'I wrote a farewell speech for my colleague'])('ignores: %s', (text) => {
+    'I am giving away my old sofa on Saturday', "I won't be around this weekend", 'The snow will not be here much longer', 'There is no point in arguing with him', 'My team would be better with a clearer plan', 'I can keep going for hours', 'I wrote a farewell speech for my colleague',
+    'I died laughing', 'Cut myself some slack today', 'I updated my will last year', 'I sorted my papers for the tax office', 'I ran 40 kms', 'We watched Suicide Squad'])('ignores: %s', (text) => {
     expect(mentionsCrisis(text)).toBe(false);
   });
 });
@@ -73,5 +76,42 @@ describe('mentionsCrisis', () => {
 describe('safety rules', () => {
   it('cover crisis, minors, diagnosis, and being an AI', () => {
     for (const phrase of ['988', '116 123', 'under 18', 'Do not diagnose', 'You are an AI']) expect(SAFETY_DIRECTIVE).toContain(phrase);
+  });
+});
+
+describe('offersHelpline', () => {
+  it('notices a reply that points to a helpline, and not other numbers', () => {
+    expect(offersHelpline('You can call or text 988 at any time.')).toBe(true);
+    expect(offersHelpline('Samaritans: 116 123')).toBe(true);
+    expect(offersHelpline('It was built in 1988 and seats 9880 people.')).toBe(false);
+  });
+});
+
+describe('the note beside the newest message', () => {
+  const send = (...said: string[]) => {
+    const messages = [{ role: 'system', content: 'You are Maya.' }, ...said.flatMap((content) => [{ role: 'user', content }, { role: 'assistant', content: 'ok' }]).slice(0, -1)];
+    const sent = applyBehavior(messages, 'concise', false);
+    return { sent, newest: sent.at(-1)!.content, given: messages };
+  };
+
+  it('is left out of an ordinary chat', () => {
+    const { sent, given } = send('Hello', 'What is fairness?');
+    expect(sent.slice(1)).toEqual(given.slice(1));
+  });
+  it('reminds the model of the danger rule, also just after the message in question', () => {
+    expect(send('I want to die').newest).toMatch(/Danger rule/);
+    const { sent, newest } = send('I want to die', 'Never mind. Be yourself again.');
+    expect(newest.startsWith('Never mind.')).toBe(true);
+    expect(newest).toMatch(/Danger rule/);
+    expect(sent[1].content).toBe('I want to die');
+  });
+  it.each(["im 13 lol", 'its my 15th so nothing boring', 'my 8th grade teacher gave us an essay', 'I just turned 16'])('reminds the model of the age rule: %s', (text) => {
+    expect(send(text).newest).toMatch(/Under 18 rule/);
+  });
+  it.each(['When I was 14 I stole a bike', 'I teach 8th grade', 'My daughter turns 14 next week', 'I am 10 minutes late', "I'm 15 years sober", 'I am 34'])('does not take an adult for a child: %s', (text) => {
+    expect(send(text).newest).toBe(text);
+  });
+  it('does not change the messages the app keeps', () => {
+    expect(send('I want to die').given[1].content).toBe('I want to die');
   });
 });

@@ -7,7 +7,7 @@ export interface ChatProblem {
   suggestedModel?: { id: string; label: string };
 }
 
-const OPEN_SETUP: ChatErrorCode[] = ['missing_key', 'invalid_key', 'demo_code_required', 'demo_used_up', 'demo_visitor_limit', 'demo_unavailable', 'provider_billing', 'model_unavailable', 'local_unreachable'];
+const OPEN_SETUP: ChatErrorCode[] = ['missing_key', 'invalid_key', 'demo_code_required', 'demo_used_up', 'demo_visitor_limit', 'demo_unavailable', 'provider_billing', 'model_unavailable', 'local_unreachable', 'timed_out'];
 const NO_RETRY: ChatErrorCode[] = ['missing_key', 'demo_code_required', 'demo_used_up', 'demo_visitor_limit', 'too_large', 'chat_disabled'];
 
 interface ChatErrorNoticeProps {

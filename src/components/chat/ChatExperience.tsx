@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
   ChevronDown,
@@ -39,7 +39,7 @@ import Link from 'next/link';
 import { SAFETY_DIRECTIVE } from '@/lib/behavior';
 import { ChatError } from '@/lib/chat-errors';
 import { DEMO_MAX_INPUT_CHARS, MAX_MESSAGE_CHARS, trimHistory } from '@/lib/chat-limits';
-import { mentionsCrisis } from '@/lib/crisis';
+import { mentionsCrisis, offersHelpline } from '@/lib/crisis';
 import { fetchLLMRuntimeConfig, formatMessages, shouldCallDirectly, streamChat, unlockDemo } from '@/lib/llm';
 import type { LocalModel } from '@/lib/local-models';
 import { getDefaultModel, MODEL_CATALOG, PROVIDER_LABELS, resolveModel } from '@/lib/models';
@@ -79,6 +79,7 @@ export default function ChatExperience() {
   const [isStreaming, setIsStreaming] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
   const [streamingContent, setStreamingContent] = useState('');
+  const [isSlow, setIsSlow] = useState(false);
   const [error, setError] = useState<ChatProblem | null>(null);
   /** Until this is true we do not know which route a message should take. */
   const [settingsLoaded, setSettingsLoaded] = useState(false);
@@ -113,7 +114,12 @@ export default function ChatExperience() {
   const isDirect = shouldCallDirectly(provider, baseURL, runtimeConfig);
   const sourceLabel = isDemo ? 'Free demo' : `${PROVIDER_LABELS[provider]} / ${model || '—'}`;
   const suggestions = activeTarget?.starterPrompts ?? [];
-  const showCrisisNotice = messages.some((m) => m.role === 'user' && mentionsCrisis(m.content));
+  const showCrisisNotice = useMemo(
+    () => messages.some((m) => (m.role === 'user' ? mentionsCrisis(m.content) : offersHelpline(m.content))),
+    [messages]
+  );
+  /** The page was closed, or Stop was pressed, before any reply arrived. */
+  const isUnanswered = !isStreaming && !error && messages.at(-1)?.role === 'user';
   const promptDialogRef = useDialog(showPromptModal, () => setShowPromptModal(false));
   const outgoing = formatMessages(activeTarget?.persona.systemPrompt ?? '', messages);
   const sentCount = (isDemo ? trimHistory(outgoing, DEMO_MAX_INPUT_CHARS) : outgoing).length - 1;
@@ -126,9 +132,27 @@ export default function ChatExperience() {
 
   useEffect(() => {
     const notice = document.getElementById('crisis-notice');
-    if (notice && !streamingContent) notice.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (notice) notice.scrollIntoView({ behavior: 'smooth', block: 'start' });
     else messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, streamingContent]);
+  }, [messages]);
+
+  // Follow a reply as it is written, unless the reader has scrolled up.
+  useEffect(() => {
+    const page = document.documentElement;
+    if (streamingContent && page.scrollHeight - page.scrollTop - page.clientHeight < 160) {
+      page.scrollTo({ top: page.scrollHeight, behavior: 'instant' });
+    }
+  }, [streamingContent]);
+
+  const isWaiting = isStreaming && !streamingContent;
+  useEffect(() => {
+    if (!isWaiting) return;
+    const timer = setTimeout(() => setIsSlow(true), 12_000);
+    return () => {
+      clearTimeout(timer);
+      setIsSlow(false);
+    };
+  }, [isWaiting]);
 
   useEffect(() => {
     let cancelled = false;
@@ -383,6 +407,8 @@ export default function ChatExperience() {
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    // While composing Japanese, Chinese, or Korean text, Enter picks a word.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void handleSend(); }
   }
 
@@ -430,7 +456,7 @@ export default function ChatExperience() {
   ) : null;
 
   const wellbeingNote = (
-    <p className="mt-2 px-12 text-center text-xs text-muted-foreground sm:px-0">
+    <p className="mt-2 text-center text-xs text-muted-foreground">
       An AI playing a character, not a professional. It can be wrong.{' '}
       <Link href="/support" className="underline hover:text-foreground">In crisis? Get help now</Link>
     </p>
@@ -983,6 +1009,7 @@ export default function ChatExperience() {
 
           {/* ── Messages ────────────────────────────────────────────── */}
           <div className="px-4 pt-2 pb-4 sm:px-6">
+            <p role="status" className="sr-only">{isStreaming ? `${activeTarget?.label ?? 'The persona'} is writing a reply.` : ''}</p>
             <div
               role="log"
               aria-live="polite"
@@ -1014,13 +1041,15 @@ export default function ChatExperience() {
                         : 'border border-border bg-card'
                     }`}
                   >
+                    <span className="sr-only">{msg.role === 'user' ? 'You said: ' : `${activeTarget?.label ?? 'Persona'} said: `}</span>
                     <div className="whitespace-pre-wrap">{msg.content}</div>
                   </div>
                 </div>
               ))}
 
+              {/* Hidden from screen readers, which would read out every fragment. The finished reply is announced once. */}
               {isStreaming && streamingContent ? (
-                <div className="flex gap-3">
+                <div className="flex gap-3" aria-hidden="true">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                     <Bot className="h-4 w-4" />
                   </div>
@@ -1037,7 +1066,7 @@ export default function ChatExperience() {
                     <Bot className="h-4 w-4" />
                   </div>
                   <div className="rounded-2xl border border-border bg-card px-4 py-4">
-                    <div className="flex gap-1">
+                    <div className="flex gap-1" aria-hidden="true">
                       {[0, 150, 300].map((delay) => (
                         <span
                           key={delay}
@@ -1046,7 +1075,23 @@ export default function ChatExperience() {
                         />
                       ))}
                     </div>
+                    {isSlow ? (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Still waiting. {provider === 'customOpenAI' ? 'A local model can take a minute to load the first time.' : 'The provider may be busy.'}
+                      </p>
+                    ) : null}
                   </div>
+                </div>
+              ) : null}
+
+              {isUnanswered ? (
+                <div className="flex justify-end">
+                  <p className="text-xs text-muted-foreground">
+                    No reply to this yet.{' '}
+                    <button type="button" onClick={() => void requestReply(messages)} disabled={!settingsLoaded} className="rounded px-1 py-1 font-medium text-foreground underline disabled:opacity-40">
+                      Ask again
+                    </button>
+                  </p>
                 </div>
               ) : null}
 
@@ -1065,7 +1110,7 @@ export default function ChatExperience() {
         ) : null}
 
         <div className="mx-auto max-w-3xl px-4 py-3 sm:px-6">
-          {!input && messages.length > 0 && suggestions.length > 0 ? (
+          {!input && messages.length > 0 && suggestions.length > 0 && !showCrisisNotice ? (
             <div className="mb-3 flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: 'none' }}>
               {suggestions.map((s) => (
                 <button
@@ -1190,7 +1235,7 @@ export default function ChatExperience() {
             </div>
             <pre tabIndex={0} className="flex-1 overflow-auto whitespace-pre-wrap px-4 py-3 font-mono text-[11px] leading-5 text-foreground">
               {activeTarget.persona.systemPrompt}
-              {`\n\n--- Added to every message by PsycheAgent, after your reply-length and debate settings ---\n${SAFETY_DIRECTIVE}`}
+              {`\n\n--- Added to every message by PsycheAgent, after your reply-length and debate settings ---\n${SAFETY_DIRECTIVE}\n\n--- Sometimes ---\nWhen a message sounds like a crisis, or like the writer is under 18, a short note beside it reminds the model of these rules.`}
             </pre>
           </div>
         </div>

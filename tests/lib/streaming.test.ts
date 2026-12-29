@@ -55,6 +55,28 @@ describe('streamChat', () => {
     await expect(streamChat(request, () => {})).rejects.toMatchObject({ code: 'provider_error', message: 'Stopped.' });
   });
 
+  describe('when the model goes quiet', () => {
+    /** Sends the given text, then never finishes unless it is cancelled. */
+    const quietAfter = (...chunks: string[]) =>
+      vi.fn(async (_url: string, init: RequestInit) => new Response(new ReadableStream({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk));
+          init.signal!.addEventListener('abort', () => controller.error(new DOMException('Aborted', 'AbortError')));
+        },
+      })));
+    afterEach(() => vi.useRealTimers());
+
+    it.each([['before the first word', [], 180_000], ['halfway through', [token('Hi')], 45_000]] as const)('gives up %s', async (_when, chunks, wait) => {
+      vi.useFakeTimers();
+      vi.stubGlobal('fetch', quietAfter(...chunks));
+      const outcome = streamChat(request, () => {}).then(() => 'answered', (err) => (err as ChatError).code);
+      await vi.advanceTimersByTimeAsync(wait - 1_000);
+      expect(await Promise.race([outcome, 'still waiting'])).toBe('still waiting');
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(await outcome).toBe('timed_out');
+    });
+  });
+
   it('rejects an empty reply', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => streamOf('data: [DONE]\n\n')));
     await expect(streamChat(request, () => {})).rejects.toMatchObject({ code: 'empty_response' });
