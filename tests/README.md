@@ -1,11 +1,12 @@
 # Tests
 
-This project uses a three-tier test pyramid:
+Four kinds of test, from fastest to slowest:
 
 | Tier | Tool | Location | Run with |
 | --- | --- | --- | --- |
 | Unit + integration | [Vitest](https://vitest.dev) + Testing Library | `tests/lib/`, `tests/components/` | `npm run test` |
 | End-to-end | [Playwright](https://playwright.dev) | `tests/e2e/*.spec.ts` (excluding `visual.spec.ts`) | `npm run test:e2e` |
+| Visitor scenarios | Playwright, with a real local model | `tests/scenarios/` | `npm run scenarios` |
 | Visual regression | Playwright `toHaveScreenshot` | `tests/e2e/visual.spec.ts` | Linux only — see below |
 
 ## Common commands
@@ -18,7 +19,9 @@ npm run test:coverage   # with v8 coverage report (text/html/lcov)
 
 # Playwright (end-to-end + visual)
 npx playwright install chromium      # one-time browser install
-npm run test:e2e                     # runs against `npm run start` on port 3100
+npm run test:e2e                     # Chromium, desktop and phone, on port 3100
+npm run test:browsers                # also Firefox, and WebKit as desktop, iPhone, and iPad
+npm run test:ios -- <simulator id>   # Apple's own Safari in a simulator
 
 # Visual regression (Linux only — see notes below)
 npx playwright test tests/e2e/visual.spec.ts
@@ -30,8 +33,20 @@ The Playwright config in `playwright.config.ts` boots `next start` on
 `ALLOWED_ORIGINS=http://localhost:${PORT}` so the chat-policy middleware
 behaves as it does in production.
 
-No test calls a real provider. Unit tests replace `fetch`, and browser tests answer
-for a local model server.
+No test calls a real provider. Unit tests replace `fetch`. Browser tests use
+`tests/e2e/fake-model-server.mjs`, a pretend model on port 4978 that can stall, stop
+halfway, vanish, or reply with private notes when a message asks for it.
+
+`npm run test:browsers` runs six setups at once. On a busy computer that causes timeouts
+that are not faults in the app, so rerun failures with
+`npx playwright test --last-failed --workers=2`.
+
+To use browsers that are already installed, set `CHROME_BIN`, `FIREFOX_BIN`, or
+`WEBKIT_BIN` to the program. Playwright's WebKit is close to Safari but is not Safari.
+
+Scenarios need the app (`npm run local -- start`) and a model in LM Studio. They fail if
+anything that looks like private notes is drawn on the page, even for a moment. Read the
+saved conversations in `build/scenarios/` as well: a pass does not mean a good reply.
 
 ## Visual regression baselines
 

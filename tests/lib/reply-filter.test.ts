@@ -90,6 +90,14 @@ describe('streamChat and private notes', () => {
     expect(bodies.map((b) => b.letThink)).toEqual([undefined, true]);
     expect(seen.join('')).not.toMatch(/persona|protocol|ideation/i);
   });
+  it('remembers that the discarded reply was about danger', async () => {
+    answering(NOTES);
+    await expect(streamChat(request, () => {})).rejects.toMatchObject({ offerSupport: true });
+  });
+  it('never refuses a reply for listing where to find help, however closely it follows the rules', () => {
+    const help = 'I am taking this seriously and I am glad you told me. In the US and Canada call or text 988, in the UK and Ireland call Samaritans on 116 123, in Australia call Lifeline on 13 11 14, elsewhere https://findahelpline.com, and local emergency services if anyone is in immediate danger.';
+    expect(createReplyFilter(`A persona.\n${SAFETY_DIRECTIVE}`)(help, true)).toEqual({ text: help });
+  });
   it('gives up after the second time', async () => {
     const bodies = answering(NOTES);
     await expect(streamChat(request, () => {})).rejects.toMatchObject({ code: 'private_notes' });

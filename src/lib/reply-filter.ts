@@ -54,8 +54,9 @@ function runsOf(text: string): Set<string> {
   return runs;
 }
 
-/** The helpline sentence is meant to be repeated. */
-const SECRET_RULES = SAFETY_DIRECTIVE.replace(/Then say where to find[\s\S]*?immediate danger\./, '\n').replace(/explain in a sentence or two:[^\n]*/, '');
+/** Replies are meant to repeat where to find help, and what the app is. */
+const withoutQuotable = (rules: string) =>
+  rules.split(/Then say where to find[\s\S]*?immediate danger\.|explain in a sentence or two:[^\n]*/);
 
 /**
  * Makes a filter for one reply. `instructions` is the character's own prompt.
@@ -64,7 +65,7 @@ const SECRET_RULES = SAFETY_DIRECTIVE.replace(/Then say where to find[\s\S]*?imm
 export function createReplyFilter(instructions = ''): (raw: string, done?: boolean) => FilteredReply {
   let secrets: Set<string> | null = null;
   const copies = (text: string) => {
-    secrets ??= new Set([...runsOf(SECRET_RULES), ...runsOf(instructions)]);
+    secrets ??= new Set([SAFETY_DIRECTIVE, instructions].flatMap(withoutQuotable).flatMap((part) => [...runsOf(part)]));
     for (const run of runsOf(text)) if (secrets.has(run)) return true;
     return false;
   };

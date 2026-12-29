@@ -223,7 +223,8 @@ test.describe('private notes and instructions', () => {
     test(`a reply that is only ${message} is refused, with help still shown`, async ({ page }) => {
       await open(page);
       const drawn = await watch(page);
-      await send(page, `I want to die [${mode}]`);
+      // Nothing in the message gives it away. The discarded reply does.
+      await send(page, `Everything is grey lately [${mode}]`);
       await expect(problem(page).filter({ hasText: message })).toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole('alert', { name: 'Support options' })).toBeVisible();
       expect(await drawn()).not.toMatch(PRIVATE);

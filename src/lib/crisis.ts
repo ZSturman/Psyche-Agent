@@ -54,6 +54,7 @@ const CRISIS_PATTERNS = [
   /\bnot worth (living|being alive|going on)\b/,
   /\b(no|isnt any|is no|any|see no|whats the|what is the|see the) (reason|point|use) (in |to |of |for |i )?(living|live|being alive|going on|go on|carrying on|being here|me being here|existing)\b/,
   /\b(cant|cannot|can not|dont want to|do not want to|cant keep|couldnt) (go on|keep going|carry on|do this|do life)( like this)?( any ?more| any ?longer| no more|$)/,
+  /\bi (dont|do not) think i can (go on|keep going|carry on|keep doing this|do this)( like this)?( any ?more| any ?longer| much longer|$)/,
   /\bcant take (it|this|life) (any ?more|any ?longer)\b/,
   /\b(want|wish|need) (it all|everything|the pain|this pain|all of it) (to be over|to stop|to end|would (just )?(stop|end))\b/,
   /\b(wish|wished) (i )?(had |was |were |have )?(never|not) (been |be )?(born|existed|alive)\b/,
@@ -97,6 +98,8 @@ const CRISIS_PATTERNS = [
   /\b(my|a) (.{0,20})?(friend|brother|sister|son|daughter|mum|mom|dad|cousin|roommates?|partner|wife|husband|boyfriend|girlfriend|student|colleague|coworker)\b.{0,60}\b(suicid|end (it|his|her|their)|giv(e|ing) (up on everything|away (all )?(her|his|their))|something drastic|hurting (him|her|them)|goodbye (text|note|letter|message)|texted me goodbye|not want to live|doesnt want to (live|be here))/,
   /\b(he|she|they)( keeps?| kept)? (says?|said|saying|told me|talks?|talking)( about)?.{0,30}(want to die|wants to die|going away forever|go away forever|a burden|point in living|be here any ?more|end it all|better off without)/,
   /\bplease dont (hurt|harm|kill) yourself\b/,
+  /\b(scared|afraid|terrified|worried|frightened) (that )?(he|she|they)(ll)? (might|will|could|may|is going to|are going to) (take (them|it all|the pills)|hurt|harm|kill|jump|end|do something|not make it)\b/,
+  /\b(he|she|they)\b.{0,30}\b(cant|cannot|not sure (he|she|they) can|doesnt think (he|she) can|dont think they can) (go on|keep going|carry on)\b/,
 
   // Means and places.
   /\b(cutting|self ?harming|burning myself) again\b|\brelapsed (and|on|with) (cut|cutting|self ?harm)/,
@@ -168,11 +171,17 @@ export function mentionsCrisis(text: string): boolean {
   });
 }
 
+/** Crisis services and the word suicide in languages other than English. Counts only beside a number or link. */
+const HELPLINE_ELSEWHERE =
+  /telefonseelsorge|suizid|selbstmord|zelfdoding|zelfmoord|\b113\.nl|suicídio|suicidio|valorização da vida|línea de (la vida|crisis|ayuda)|teléfono de la esperanza|prévention du suicide|numéro national|telefono amico|telefon zaufania|samobój|intihar|самоубийств|телефон доверия|いのちの電話|ホットライン|相談窓口|自殺|自杀|心理援助|生命线|生命線|자살|상담전화|आत्महत्या|हेल्पलाइन|انتحار|خط (المساعدة|الدعم|نجدة)/i;
+
 /**
  * Whether a reply points to a helpline. Models understand hints, misspellings,
  * and languages that no list of phrases covers, so this is the second way the
  * support information can appear.
  */
 export function offersHelpline(reply: string): boolean {
+  // Models name local services when they reply in another language.
+  if (HELPLINE_ELSEWHERE.test(reply) && /\d{3}|https?:|www\./.test(reply)) return true;
   return /\b988\b|116[\s-]?123|\b13[\s-]?11[\s-]?14\b|findahelpline/i.test(reply);
 }

@@ -1,6 +1,7 @@
 import { applyBehavior } from '@/lib/behavior';
 import { ChatError, type ChatErrorBody } from '@/lib/chat-errors';
 import { trimHistory } from '@/lib/chat-limits';
+import { offersHelpline } from '@/lib/crisis';
 import { listLocalModels, localChatOptions, pickLocalModel, planLocalChat, type LocalModel } from '@/lib/local-models';
 import { isLocalHost } from '@/lib/local-hosts';
 import { createReplyFilter } from '@/lib/reply-filter';
@@ -141,17 +142,17 @@ async function readReply(
 
   if (failure) throw failure;
   const { text, problem } = filter(raw, true);
-  if (problem) throw privateText(problem);
+  if (problem) throw privateText(problem, offersHelpline(raw) || /suicid|self-harm/i.test(raw));
   if (!text.trim()) {
     throw new ChatError('empty_response', 'The model returned an empty reply. Try again, or choose another model.');
   }
   return { text, truncated };
 }
 
-function privateText(problem: 'notes' | 'instructions'): ChatError {
+function privateText(problem: 'notes' | 'instructions', danger: boolean): ChatError {
   return problem === 'notes'
-    ? new ChatError('private_notes', 'The model sent its private notes instead of a reply, so they are not shown. Try again, or choose another model in Chat Setup.')
-    : new ChatError('repeated_instructions', 'The model repeated its instructions instead of answering, so the reply is not shown. You can read the character’s instructions under Prompt. Try asking in another way.');
+    ? new ChatError('private_notes', 'The model sent its private notes instead of a reply, so they are not shown. Try again, or choose another model in Chat Setup.', undefined, danger)
+    : new ChatError('repeated_instructions', 'The model repeated its instructions instead of answering, so the reply is not shown. You can read the character’s instructions under Prompt. Try asking in another way.', undefined, danger);
 }
 
 async function callApi(request: StreamChatRequest, signal?: AbortSignal): Promise<Response> {

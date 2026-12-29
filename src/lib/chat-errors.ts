@@ -31,7 +31,9 @@ export class ChatError extends Error {
   constructor(
     readonly code: ChatErrorCode,
     message: string,
-    readonly suggestedModel?: string
+    readonly suggestedModel?: string,
+    /** The discarded reply was about danger, so support information is shown in its place. */
+    readonly offerSupport = false
   ) {
     super(message);
     this.name = 'ChatError';

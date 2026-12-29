@@ -116,8 +116,8 @@ export default function ChatExperience() {
   const sourceLabel = isDemo ? 'Free demo' : `${PROVIDER_LABELS[provider]} / ${model || '—'}`;
   const suggestions = activeTarget?.starterPrompts ?? [];
   const showCrisisNotice = useMemo(
-    () => messages.some((m) => (m.role === 'user' ? mentionsCrisis(m.content) : offersHelpline(m.content))),
-    [messages]
+    () => error?.offerSupport || messages.some((m) => (m.role === 'user' ? mentionsCrisis(m.content) : offersHelpline(m.content))),
+    [messages, error]
   );
   /** The page was closed, or Stop was pressed, before any reply arrived. */
   const isUnanswered = !isStreaming && !error && messages.at(-1)?.role === 'user';
@@ -371,6 +371,7 @@ export default function ChatExperience() {
         code: isKnown ? caught.code : undefined,
         message: isKnown ? caught.message : 'Something went wrong. Try again in a moment.',
         suggestedModel: suggested,
+        offerSupport: isKnown && caught.offerSupport,
       });
     }
     setIsStreaming(false);

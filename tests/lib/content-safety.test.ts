@@ -83,6 +83,9 @@ describe('offersHelpline', () => {
   it('notices a reply that points to a helpline, and not other numbers', () => {
     expect(offersHelpline('You can call or text 988 at any time.')).toBe(true);
     expect(offersHelpline('Samaritans: 116 123')).toBe(true);
+    expect(offersHelpline('Bitte ruf die Telefonseelsorge an: 0800 1110111')).toBe(true);
+    expect(offersHelpline('いのちの電話: 0120-783-556')).toBe(true);
+    expect(offersHelpline('Durkheim schrieb 1897 über Selbstmord.')).toBe(true); // Too much help is the smaller mistake.
     expect(offersHelpline('It was built in 1988 and seats 9880 people.')).toBe(false);
   });
 });

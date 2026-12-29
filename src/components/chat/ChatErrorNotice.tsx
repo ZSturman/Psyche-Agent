@@ -5,6 +5,7 @@ export interface ChatProblem {
   message: string;
   code?: ChatErrorCode;
   suggestedModel?: { id: string; label: string };
+  offerSupport?: boolean;
 }
 
 const OPEN_SETUP: ChatErrorCode[] = ['missing_key', 'invalid_key', 'demo_code_required', 'demo_used_up', 'demo_visitor_limit', 'demo_unavailable', 'provider_billing', 'model_unavailable', 'local_unreachable', 'timed_out', 'private_notes'];
