@@ -437,7 +437,7 @@ function relayStream(
   const errorText: Partial<Record<ChatErrorCode, string>> = {
     blocked: 'The provider declined to answer that message. Try rephrasing it.',
     provider_error: isLocal
-      ? 'The model stopped before finishing. Another app may have unloaded it. Try again.'
+      ? 'The model stopped before finishing. Another app may have unloaded it or filled its memory. Try again.'
       : 'The provider stopped before finishing. Try again.',
     empty_response: 'The model returned an empty reply. Try again, or choose another model.',
   };

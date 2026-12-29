@@ -56,6 +56,8 @@ npm run start
 
 `npm run build` compiles the app and runs TypeScript checks through the Next.js build. `npm run start` serves the built app.
 
+**`npm run start` can be opened by other devices on your network.** Add `-- -H localhost` to prevent that. `npm run dev` and `npm run local` are open only to your own computer.
+
 ## Checks
 
 ```bash

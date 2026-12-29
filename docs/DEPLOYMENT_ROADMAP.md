@@ -1,6 +1,6 @@
 # Deployment roadmap: free and paid
 
-Nothing here has been done. No hosting, database, provider account, or domain exists, and none is needed to use or test the app: see [Local environment](LOCAL_ENVIRONMENT.md). Prices and limits were checked on 2026-12-28, so check them again before relying on them.
+Nothing here has been done. No hosting, database, provider account, or domain exists, and none is needed to use or test the app: see [Local environment](LOCAL_ENVIRONMENT.md). Prices and limits were read from the providers' own pages on 2026-12-28 and 29, except where noted. They change often, so check them again before relying on them.
 
 ## What runs where
 
@@ -13,7 +13,7 @@ Nothing here has been done. No hosting, database, provider account, or domain ex
 | Invitations, sessions, limits | Yes, with the local stand-in | Yes, with Upstash's free plan | Only at high volume |
 | Evaluation and scenarios | Yes | Not applicable | No |
 
-A hosted site cannot use the model on your computer to answer other people. Opening your computer to the internet for that is not recommended.
+A hosted site cannot use the model on your computer to answer other people unless you open a path to it. See [A private site with your own model](#a-private-site-with-your-own-model).
 
 ## Stages
 
@@ -32,7 +32,7 @@ The site is online, and each visitor brings a key or a local model. It needs no 
 
 Adds Upstash and a provider's free plan, with personal invitations.
 
-- **Limit:** Groq's free plan allows about 100 requests a day in total and 8,000 tokens a minute. That is about five testers sending 20 messages each.
+- **Limit:** Groq's free plan allows 100 requests a day in total, 8,000 tokens a minute, and 200,000 tokens a day. That is about 70 messages a day for everyone together, and about three a minute.
 - **Privacy:** testers' messages and persona instructions go to the provider. They can include political and religious views, so tell testers first.
 - **Avoid Gemini's free plan** for this. Google may use that content to improve its products.
 
@@ -44,14 +44,56 @@ The same setup with billing on. The daily and monthly limits apply, along with a
 
 Vercel's free plan is for [personal, non-commercial use](https://vercel.com/legal/terms), so earning money from the project means its Pro plan or another host. A domain is extra. Get the privacy page and terms reviewed first.
 
-## Free hosting options
+## Free hosting
 
-| Host | Free plan | Work needed | Watch for |
+| Host | Lasts | Limits | Watch for |
 | --- | --- | --- | --- |
-| Vercel Hobby | Yes, non-commercial | None. The app is a standard Next.js project | Password protection for the whole site is a paid extra |
-| Cloudflare Workers | [100,000 requests a day](https://developers.cloudflare.com/workers/platform/limits/) | The [OpenNext adapter](https://opennext.js.org/cloudflare), and a replacement for the visitor-address header the limits rely on | 10 ms of processor time per request and a 3 MiB size limit. Not tried with this app |
+| Vercel Hobby | Ongoing | Usage limits; [going over pauses the site](https://vercel.com/docs/plans/hobby) and creates no bill | [Personal or non-commercial use only](https://vercel.com/legal/terms). The same terms let Vercel train its AI on Hobby users' content unless that is switched off |
+| Cloudflare Workers | Ongoing | [100,000 requests a day, 10 ms of processor time each, 64 MiB](https://developers.cloudflare.com/workers/platform/limits/) | Needs the [OpenNext adapter](https://opennext.js.org/cloudflare), which supports Next.js 16, and a replacement for the visitor-address header the limits rely on. Not tried with this app, and 10 ms may be too little |
+| Netlify Free | Ongoing | [300 credits a month](https://www.netlify.com/pricing/) | What happens when credits run out was not confirmed |
 
-**Suggestion:** Vercel Hobby while the project earns nothing.
+**Suggestion:** Vercel Hobby while the project earns nothing. The app needs no changes there.
+
+## Free model services
+
+None was used or signed up for.
+
+| Service | Kind | Limits | Watch for |
+| --- | --- | --- | --- |
+| [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/) | Ongoing | 10,000 "neurons" a day, then errors. **At most about 175 messages a day** with GPT-OSS 20B, or 90 with 120B, at 2,500 tokens in and 400 out. Hidden reasoning uses more | [Not used for training](https://developers.cloudflare.com/workers-ai/platform/data-usage/). The app would need a small adapter |
+| [Groq](https://console.groq.com/docs/rate-limits) | Has a free plan; no promise that it lasts | GPT-OSS: 10 requests a minute and 100 a day, 8,000 tokens a minute, 200,000 a day. The daily tokens run out first: **about 70 messages** | Already supported. Requests are [not retained by default](https://console.groq.com/docs/your-data), but may be logged for up to 30 days |
+| [OpenRouter `:free` models](https://openrouter.ai/docs/api/reference/limits) | Ongoing; the list of models changes | 20 a minute, 50 a day. 1,000 a day only after buying $10 of credits | Each model's host has its own rules about messages |
+| Google Gemini | Ongoing | Varies by model | **Not suitable.** On the free plan [Google may use messages to improve its products, and people may read them](https://aistudio.google.com/docs/terms). Apps for people in the EEA, UK, or Switzerland must use the paid one |
+| Hugging Face | Ongoing account, no useful allowance | [No included credits for free users](https://huggingface.co/docs/inference-providers/pricing) | |
+| Cerebras | **Trial only** | [$5 for 30 days](https://inference-docs.cerebras.ai/support/rate-limits) | Needs a payment card |
+| Mistral | Billing appears to be required | | From [a secondary source](https://klymentiev.com/blog/free-llm-api), not Mistral |
+| GitHub Models | **Closed** on [30 July 2026](https://docs.github.com/en/github-models/use-github-models/prototyping-with-ai-models) | | |
+
+Quotas are for the whole site, not for each tester. They suit a rehearsal with a few people, not a launch.
+
+**Chrome's built-in model** ([Prompt API](https://developer.chrome.com/docs/ai/get-started)) runs on the visitor's own computer, free and private. It needs desktop Chrome 148 or later, 22 GB of free disk, and a strong computer. It is not used by the app and was not tested: the model is not installed here, and it is a large download.
+
+## A private site with your own model
+
+Can a hosted page use a model on someone's own computer? Yes, but it depends on the browser. This was tested with a stand-in for a hosted `https` page and a model server on the same computer.
+
+| Browser | Result |
+| --- | --- |
+| Chrome 160 | Works after the visitor allows ["local network access"](https://developer.chrome.com/blog/local-network-access). If they refuse, the app explains how to undo it |
+| Firefox 162 | Works |
+| Safari (WebKit 27.2) | [Blocked, with no setting to allow it](https://bugs.webkit.org/show_bug.cgi?id=171934). The app says so and suggests another browser, a key, or running the app locally |
+
+The model server must also allow requests from the site's address (CORS), and the model must be on the **visitor's** computer. For testers without one, these are the ways to share yours. **None has been set up, and each needs your approval first.**
+
+| Way | Cost | Who can reach it | Judgement |
+| --- | --- | --- | --- |
+| **[Tailscale Serve](https://tailscale.com/kb/1312/serve)**, sharing the *app*, not LM Studio | $0 for [up to 6 people, non-commercial](https://tailscale.com/pricing) | Only people you add to your private network | **Best fit** for a few trusted testers. Everyone installs Tailscale. The app's limits and invitations stay in front of the model. Not tried |
+| [Cloudflare Tunnel with Access](https://www.cloudflare.com/plans/zero-trust-services/) | $0 for up to 50 people, but probably needs a domain of your own (not checked) | People who pass a sign-in page | Works without installing anything. A mistake in the rules would open it to the internet |
+| Tailscale Funnel, ngrok, or opening a router port | $0 or more | **Anyone on the internet** | Do not use |
+
+With any of them, your Mac must stay on and awake, one or two people can chat at a time, and other apps using LM Studio slow down. Never share LM Studio's own address: by default it asks for no password, and it can load and unload models.
+
+## Supporting services
 
 | Service | Free plan | Data it sees |
 | --- | --- | --- |
@@ -63,7 +105,7 @@ Vercel's free plan is for [personal, non-commercial use](https://vercel.com/lega
 
 **Not measured.** No paid model was run, because that would cost money. What is known:
 
-- The local results in [Evaluation](EVALUATION.md) show that a 12B model already follows personas clearly, so personality is not the reason to pay.
+- The local results in [Evaluation](EVALUATION.md) show that a 12B model already follows personas clearly, so persona quality is not the reason to pay.
 - A hosted model needs no download, no spare memory, and no computer of your own. For testers, that is the real advantage.
 - To find out, run the same evaluation against a paid model with a fixed small budget, and compare it with the saved baseline. The suite talks to LM Studio today, so it would need a small addition to send a key.
 

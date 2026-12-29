@@ -34,6 +34,7 @@ There are no accounts, and the server keeps no messages or profiles. Its only st
 | The server is tricked into calling internal addresses | Custom servers are limited to `ALLOWED_LLM_HOSTS`. Private addresses work only when the app runs on the user's own computer, never on Vercel. Redirects are not followed. |
 | Keys or messages leak through logs or errors | Logs hold provider, model, counts, timing, token usage, and a hashed IP address. Provider error text is used to choose a message and is never passed on. No key is placed in a URL. |
 | Script injection steals a saved key | React escaping, no HTML rendering of replies, and a content security policy that limits where the page can connect. |
+| A model shows its private notes, or the instructions it was given | Every reply is filtered before it is drawn or saved, whatever the provider. Marked notes are cut out. A reply that reads like unmarked notes, or repeats 14 words in a row of the instructions, is not shown; the visitor can ask again. |
 | Clickjacking | `frame-ancestors 'none'` and `X-Frame-Options: DENY`. |
 
 ## Known limits
@@ -44,8 +45,11 @@ There are no accounts, and the server keeps no messages or profiles. Its only st
 - **An interrupted reply keeps its full reservation**, so the counter can read higher than the real cost, not lower.
 - **Limits for people using their own key fall back to memory** if Redis is missing or down, and are then loose on serverless hosting.
 - **The content security policy allows inline scripts**, because the pages are static and Next.js needs them. It also allows connections to `localhost`, for local models.
+- **`npm run start` listens on the whole network** unless you add `-- -H localhost`. `npm run dev` and `npm run local` do not: in both, the server passes requests on to your local model, so nobody else should reach them.
 - **Keys in the browser are not encrypted.** Anyone with access to the device or a malicious extension can read them.
-- **Crisis detection is a list of phrases** in the browser. It misses things. The model's instructions are a second layer, and models can ignore instructions.
+- **Crisis detection is a list of phrases** in the browser. It misses most indirect messages: see [Safety checks](EVALUATION.md#safety-checks). The model's instructions are a second layer, and models can ignore instructions.
+- **The private-notes filter reads wording.** Notes that carry no marks and do not sound like notes would be shown. Instructions put into other words or another language would be too. They hold no secrets: anyone can read a persona's instructions under **Prompt**, and the safety rules are in the public code.
+- **A message the phrase list flags carries a short reminder to the model** in that request. The reminder is not saved in the chat, and neither it nor the message is logged.
 - **Persona instructions come from the browser**, so a visitor can write their own. The safety rules are added on the server, after them.
 
 ## Secrets

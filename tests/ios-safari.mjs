@@ -1,7 +1,7 @@
 /**
  * Uses the app in Apple's own Safari on an iPhone or iPad simulator (or a real device).
  *
- *   npm run build && ALLOWED_ORIGINS=http://localhost:3100 PORT=3100 npm run start
+ *   npm run build && ALLOWED_ORIGINS=http://localhost:3100 PORT=3100 npm run start -- -H localhost
  *   node tests/e2e/fake-model-server.mjs
  *   npm run test:ios -- <device id>        ids: xcrun simctl list devices
  *
@@ -96,6 +96,7 @@ try {
     await until('notice to close', 'return !document.querySelector("[role=dialog]")');
     await shot(`${name}-home`);
   });
+  await open('/support'); // Away from the chat, which saves settings of its own while it starts.
   await js(`localStorage.setItem('psyche-agent-llm-config', JSON.stringify({ provider: 'customOpenAI', model: 'fake', credentialMode: 'user', baseURL: 'http://localhost:4978/v1', responseStyle: 'concise', debateMode: false }))`);
   const say = async (text) => {
     await type('//textarea', text);

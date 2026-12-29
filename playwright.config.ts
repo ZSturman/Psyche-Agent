@@ -27,7 +27,8 @@ export default defineConfig({
     { name: 'ipad', use: { ...devices['iPad (gen 7)'], ...installed('WEBKIT_BIN') } },
   ],
   webServer: [{
-    command: `PORT=${PORT} npm run start`,
+    // Only this computer can open it. By default Next.js listens on the whole network.
+    command: `PORT=${PORT} npm run start -- -H localhost`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

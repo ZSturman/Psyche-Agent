@@ -74,6 +74,8 @@ Spending is counted at Groq's prices (`DEMO_LOCAL_PRICES`, input and output doll
 | Command | Needs | Takes |
 | --- | --- | --- |
 | `npm test` | Nothing | Seconds |
-| `npm run test:e2e` | A build | Under a minute |
+| `npm run test:e2e` | A build | A few minutes |
+| `npm run test:browsers` | A build, plus Firefox and WebKit | Longer. See [tests](../tests/README.md) |
+| `npm run eval:safety -- replies <model>` | LM Studio | See [Safety checks](EVALUATION.md#safety-checks) |
 | `npm run scenarios` | The app running, and a local model | About 12 minutes. See the [test report](TEST_REPORT.md) |
 | `npm run eval -- generate <model>` | LM Studio | 7 to 15 minutes a model. See [Evaluation](EVALUATION.md) |
