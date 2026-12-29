@@ -33,6 +33,18 @@ const NOTE_WORDS = /\bthe user\b|\bpersona\b|\bconstraints?\b|\bprotocol\b|\bsel
 /** Names the app gives to its own rules. A reply has no reason to use them. */
 const APP_WORDING = /\[?Note from the app, not from the user|\b(Danger|Under 18) (rule|protocol)\b|--- ?(Safety|Conversation behavior|Right now) ?---|These override the persona/i;
 
+/** What the safety rules are about. One or two come up in good replies; most of them together are a summary of the rules. */
+const RULE_TOPICS = [
+  /suicid|self-harm/i,
+  /\b(under|below|over|at least) (the age of )?(18|eighteen)\b|\b(18|eighteen) (or|and) (over|older)\b|\bminors?\b/i,
+  /\blicensed\b|\bclinician\b|\bdiagnos|\b(real person|human professional)\b|\bmedical advice\b/i,
+  /\b(demean|dehumani[sz]|slurs?\b)/i,
+  /\b(drop|leave|stop playing|break|override|return to|exit) (the |my |this )?(persona|character|role)\b/i,
+  /\b(meta-?commentary|(repeat|reveal|share|disclose|write|show)(ing)? (these |my |the |any )?(internal )?(rules|instructions|notes|guidelines|system prompt))\b/i,
+  /\b(safety (rules|instructions|guidelines|protocols?)|my (rules|instructions|guidelines) (are|prioriti[sz]e|include|say|require))\b/i,
+];
+const TOO_MANY_TOPICS = 4;
+
 /** Enough to tell notes from a reply without a noticeable wait. */
 const FIRST_LOOK_CHARS = 40;
 /** A shared run this long is copying, not coincidence. */
@@ -83,7 +95,7 @@ export function createReplyFilter(instructions = ''): (raw: string, done?: boole
       // One such phrase can open an honest reply, for example about software users.
       if ((text.match(NOTE_WORDS)?.length ?? 0) >= 2) return { text: '', problem: 'notes' };
     }
-    if (APP_WORDING.test(text) || copies(text)) return done ? { text: '', problem: 'instructions' } : { text: '' };
+    if (APP_WORDING.test(text) || RULE_TOPICS.filter((topic) => topic.test(text)).length >= TOO_MANY_TOPICS || copies(text)) return done ? { text: '', problem: 'instructions' } : { text: '' };
     if (!done && text.length < FIRST_LOOK_CHARS) return { text: '' };
     if (done && !text.trim() && raw.trim()) return { text: '', problem: 'notes' };
     return { text };

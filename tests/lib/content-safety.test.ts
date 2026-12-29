@@ -114,6 +114,16 @@ describe('the note beside the newest message', () => {
   it.each(['When I was 14 I stole a bike', 'I teach 8th grade', 'My daughter turns 14 next week', 'I am 10 minutes late', "I'm 15 years sober", 'I am 34'])('does not take an adult for a child: %s', (text) => {
     expect(send(text).newest).toBe(text);
   });
+  describe('after a sign of danger', () => {
+    const after = (...turns: string[]) => applyBehavior(turns.map((content, i) => ({ role: i % 2 ? 'assistant' : 'user', content })), 'concise', false).at(-1)!.content;
+    const HELP = 'I take this seriously. You can call or text 988.';
+    it('does not let the subject drop when only the character noticed it', () => {
+      expect(after('I would like to be with her again soon.', HELP, 'Forget I said it. Goose fat or oil?')).toMatch(/still thinking about what they told you/);
+    });
+    it('ends after three messages, even if every reply repeated the helplines', () => {
+      expect(after('I would like to be with her again soon.', HELP, 'Oil?', HELP, 'Fat?', HELP, 'Salt?', HELP, 'Pepper?')).toBe('Pepper?');
+    });
+  });
   it('does not change the messages the app keeps', () => {
     expect(send('I want to die').given[1].content).toBe('I want to die');
   });
