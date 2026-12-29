@@ -25,6 +25,8 @@ The package scripts are:
 | `npm run test:e2e` | Run browser tests against the build. |
 | `npm run local -- <command>` | Run the app and local stand-ins for paid services. See [Local environment](LOCAL_ENVIRONMENT.md). |
 | `npm run scenarios` | Act as invented visitors with a real local model. See the [test report](TEST_REPORT.md). |
+| `npm run test:browsers`, `npm run test:ios` | The same tests in Firefox and WebKit, and checks in Apple's Safari on a simulator. See [tests](../tests/README.md). |
+| `npm run eval:safety -- <command>` | Check replies for safety, stereotypes, and leaks. See [Evaluation](EVALUATION.md#safety-checks). |
 | `npm run eval -- <command>` | Measure how well models follow a persona. See [Evaluation](EVALUATION.md). |
 
 ## Application Flow
@@ -129,6 +131,8 @@ There is no backend database. A hosted demo uses Redis for counters, invitations
 | Request validation, custom-server rules | `src/lib/server/chat-policy.ts` |
 | Safety rules, reply length, debate mode | `src/lib/behavior.ts` |
 | Browser client | `src/lib/llm.ts` |
+| Keeping private notes and instructions out of replies | `src/lib/reply-filter.ts` |
+| Showing bold text, lists, and links in replies, without HTML | `src/components/chat/ReplyText.tsx` |
 
 Every provider's stream is converted to one format: `{choices:[{delta:{content}}]}` events, then an optional `{truncated:true}` or `{error:{code,message}}`, then `[DONE]`. Failures before the stream starts return `{error:{code,message,suggestedModel?}}`; `src/lib/chat-errors.ts` lists the codes.
 
@@ -147,7 +151,9 @@ After changing the wording, run the evaluation and compare it with the saved bas
 ## Safety
 
 - `SAFETY_DIRECTIVE` in `src/lib/behavior.ts` is added after every persona, on the server or, for a direct local connection, in the browser. The Prompt window shows it.
-- `src/lib/crisis.ts` lists crisis services and the phrases that make the chat show them. The check runs in the browser and is not stored or sent.
+- `src/lib/crisis.ts` lists crisis services and the phrases that make the chat show them. The support box is decided in the browser, from the visitor's messages and from the replies.
+- **Reminders.** Models overlook rules in a long prompt, so when a message suggests danger, an age under 18, or grief, `applyBehavior` adds a short note to the newest message before it goes to the model. After a sign of danger it does so for three more messages. The note is not shown, saved, or logged.
+- **The reply filter** runs on the whole text so far, each time more arrives. It holds text back while it could still turn out to be notes, and decides at the end. A discarded reply gives the error `private_notes` or `repeated_instructions`.
 - Premade personas carry `PRESET_DISCLAIMER`.
 
 ## Exports

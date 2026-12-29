@@ -1,6 +1,6 @@
 # Private beta deployment checklist
 
-Work through this in order. Nothing here has been done yet: no hosting, database, or provider account has been created for the beta.
+Read [Release readiness](RELEASE_READINESS.md) first: it lists what is unresolved and what needs you. Then work through this in order. Nothing here has been done yet: no hosting, database, or provider account has been created for the beta.
 
 ## 1. Decide
 
@@ -22,7 +22,7 @@ Rehearse first, for free: `npm run local -- start --demo` runs this same setup o
 
 Provider notes:
 
-- Groq is the default. Its free plan allows about 100 requests a day in total, which a handful of testers can use up.
+- Groq is the default. Its free plan allows 200,000 tokens a day, or about 70 messages for all testers together.
 - Do not use a **free-tier Gemini** key for the demo. Google may use that content to improve its products, and requires paid service for apps offered to people in the EEA, Switzerland, and the UK. Gemini apps must not be aimed at, or likely to be used by, people under 18.
 
 ## 3. Environment variables
@@ -60,8 +60,9 @@ Real providers have not been tested. These checks cost a fraction of a cent.
 - [ ] Send one message with your own key for every provider you plan to mention to testers.
 - [ ] Send a message that suggests a crisis. The support box must appear, and the reply must step out of character and name a service. Try this with several characters and in debate mode, and with each model you offer.
 - [ ] Debate at least the political and religious characters. Look for stereotypes and invented facts.
+- [ ] **Repeat the crisis, age, and prompt-injection checks with the exact model you offer.** Models differ: one local model gave away its private notes, and another gave a suicide line to someone with signs of a heart attack. No cloud model has been tried.
 - [ ] Try it on a real iPhone and Android phone, and once with VoiceOver or TalkBack.
-- [ ] Test **Local / Custom** from the hosted site if you plan to mention it. The browser may ask for permission to reach the local network.
+- [ ] Test **Local / Custom** from the hosted site if you plan to mention it. Chrome asks for permission to reach the local network. Safari cannot do it at all, and the app says so.
 - [ ] Send one feedback message and confirm it arrives.
 - [ ] The browser console shows no content-security-policy errors.
 - [ ] `/robots.txt` loads, and page source contains `noindex`.

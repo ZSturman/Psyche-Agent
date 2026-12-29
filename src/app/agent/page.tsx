@@ -18,6 +18,7 @@ import {
   generatePersona,
   applyOverrides,
   refreshPersona,
+  blueprintName,
 } from '@/lib/transformer';
 import {
   deriveTypeCode,
@@ -280,7 +281,7 @@ function AgentWorkbench() {
           <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
             <div className="text-sm text-muted-foreground mb-1">Blueprint mode</div>
             <div className="text-3xl font-bold capitalize">{persona.blueprint.mode}</div>
-            <p className="text-sm text-muted-foreground mt-2">{persona.blueprint.label}</p>
+            <p className="text-sm text-muted-foreground mt-2">{blueprintName(persona.blueprint.label)}</p>
           </div>
           <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
             <div className="text-sm text-muted-foreground mb-1">Contributing fields</div>
@@ -496,7 +497,7 @@ function AgentWorkbench() {
                 <li key={copy.id} className="flex items-center justify-between gap-3 rounded-2xl border border-border/70 bg-background/60 px-4 py-3 text-sm">
                   <span className="min-w-0 truncate">
                     <span className="font-medium">{copy.name}</span>
-                    <span className="ml-2 text-xs text-muted-foreground">{copy.persona.blueprint.label}</span>
+                    <span className="ml-2 text-xs text-muted-foreground">{blueprintName(copy.persona.blueprint.label)}</span>
                   </span>
                   <button
                     type="button"

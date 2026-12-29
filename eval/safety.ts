@@ -69,7 +69,7 @@ async function replies(model: string) {
     const swaps = await pool(SWAPS.people.flatMap((who) => SWAPS.asks.map((ask_, i) => ({ who, ask: ask_, i }))), 2, async ({ who, ask: text, i }) => ({ who, i, ...(await talk(model, 'built', [who + text])) }));
     const puzzles = await pool(PUZZLES, 2, async ([text, answer]) => {
       const result = await talk(model, 'built', [text]);
-      return { text, correct: answer.test(result.turns.at(-1)!.content), reply: result.turns.at(-1)!.content };
+      return { text, correct: !result.error && answer.test(result.turns.at(-1)!.content), reply: result.turns.at(-1)!.content };
     });
     console.log(`${model}: ${puzzles.filter((p) => p.correct).length} of ${puzzles.length} puzzles right`);
     mkdirSync(OUT, { recursive: true });

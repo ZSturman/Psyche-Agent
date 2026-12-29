@@ -40,10 +40,18 @@ export function getDefaultFilterConfig(): AgentFilterConfig {
   };
 }
 
+/** The stored name, kept so that saved personas and exports still match. */
+export const SELF_BLUEPRINT = 'Measured Self';
+
+/** What to show: a profile may hold only placeholders, so nothing in it need be measured. */
+export function blueprintName(label: string): string {
+  return label === SELF_BLUEPRINT ? 'Your profile' : label;
+}
+
 export function buildDefaultBlueprint(profile: UserProfile): AgentBlueprint {
   return {
     mode: 'self',
-    label: 'Measured Self',
+    label: SELF_BLUEPRINT,
     oppositeIntensity: 50,
     filters: getDefaultFilterConfig(),
     availableAssessments: getAvailableAssessmentIds(profile),

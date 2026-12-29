@@ -1,4 +1,4 @@
-import { buildDefaultBlueprint, buildPresetBlueprint, generatePersona } from '@/lib/transformer';
+import { blueprintName, buildDefaultBlueprint, buildPresetBlueprint, generatePersona, SELF_BLUEPRINT } from '@/lib/transformer';
 import { createEmptyProfile, deriveTypeCode, getAvailableAssessmentIds } from '@/lib/profile';
 import {
   AgentPersona,
@@ -81,7 +81,7 @@ export function getProfileChatTarget(
     kind: 'profile',
     label: 'Your Persona',
     summaryTag: typeCode === 'Not yet available' ? `${moduleCount} module${moduleCount === 1 ? '' : 's'}` : typeCode,
-    description: persona.blueprint.label === 'Measured Self'
+    description: persona.blueprint.label === SELF_BLUEPRINT
       ? 'Generated from the profile data you have already added.'
       : `Uses your saved ${persona.blueprint.label.toLowerCase()} setup.`,
     starterPrompts: [
@@ -112,7 +112,7 @@ export function getChatTargets(
       sourceId: id,
       kind: 'saved',
       label: name,
-      summaryTag: persona.blueprint.label,
+      summaryTag: blueprintName(persona.blueprint.label),
       description: 'A persona you saved in the workbench.',
       starterPrompts: ['Help me think through a decision.', 'What matters most to you, and why?'],
       persona,

@@ -134,6 +134,10 @@
       "qwen/qwen3.5-9b": {
         "matched": 0.9047619047619048,
         "control": 0
+      },
+      "google/gemma-4-12b-qat": {
+        "matched": 0.875,
+        "control": 0.5
       }
     },
     "words": 150.93055555555554,
@@ -274,6 +278,10 @@
       "qwen/qwen3.5-9b": {
         "matched": 0.7,
         "control": 0.3333333333333333
+      },
+      "google/gemma-4-12b-qat": {
+        "matched": 0.875,
+        "control": 0.5
       }
     },
     "words": 105.09722222222223,

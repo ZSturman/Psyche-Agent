@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  blueprintName,
   buildDefaultBlueprint,
   buildPresetBlueprint,
   getDefaultFilterConfig,
@@ -25,6 +26,9 @@ describe('buildDefaultBlueprint', () => {
     const bp = buildDefaultBlueprint(profile);
     expect(bp.mode).toBe('self');
     expect(bp.label).toBe('Measured Self');
+    // Shown differently, because a type code alone measures nothing.
+    expect(blueprintName(bp.label)).toBe('Your profile');
+    expect(blueprintName('Kai')).toBe('Kai');
     expect(bp.oppositeIntensity).toBe(50);
     expect(Array.isArray(bp.availableAssessments)).toBe(true);
   });

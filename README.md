@@ -17,11 +17,11 @@ The screenshots below use a small local demo profile with an `INTJ` type-code im
 
 | Chat first | Add data |
 | --- | --- |
-| ![PsycheAgent chat home with premade personas and a saved local persona option.](docs/assets/screenshots/home-chat.png) | ![PsycheAgent add-data screen showing a type-code import and modular assessment cards.](docs/assets/screenshots/add-data.png) |
+| ![PsycheAgent chat home with a premade character chosen and a local model connected.](docs/assets/screenshots/home-chat.png) | ![PsycheAgent add-data screen showing type-code and JSON import.](docs/assets/screenshots/add-data.png) |
 
 | Profile dashboard | Agent workbench |
 | --- | --- |
-| ![PsycheAgent profile dashboard showing measured, default-only, and not-yet-taken module counts.](docs/assets/screenshots/profile-dashboard.png) | ![PsycheAgent agent workbench showing known modules, blueprint mode, contributing fields, and export controls.](docs/assets/screenshots/agent-workbench.png) |
+| ![PsycheAgent profile dashboard showing measured, default-only, and not-yet-taken module counts.](docs/assets/screenshots/profile-dashboard.png) | ![PsycheAgent agent workbench showing export controls, known modules, blueprint mode, and contributing fields.](docs/assets/screenshots/agent-workbench.png) |
 
 ## What This Project Does
 
@@ -61,7 +61,7 @@ npm run local -- start   # http://localhost:4300
 npm run local -- stop
 ```
 
-For chat, start the server in [LM Studio](https://lmstudio.ai) with any chat model. The app finds it and picks a model. See [Running everything on your own computer](docs/LOCAL_ENVIRONMENT.md).
+For chat, start the server in [LM Studio](https://lmstudio.ai). Gemma 4 12B gave the best results in tests, and Gemma 4 E4B is [not supported](docs/LOCAL_MODELS.md#gemma-4-e4b-and-its-private-notes). The app finds the server and picks a model. See [Running everything on your own computer](docs/LOCAL_ENVIRONMENT.md).
 
 The app opens on the chat screen. You can choose a premade persona and start exploring the interface. To use a cloud provider instead, open Chat Setup and paste your own key.
 
@@ -75,6 +75,7 @@ The app opens on the chat screen. You can choose a premade persona and start exp
 | Native assessments | 16-type personality and Moral Foundations questionnaires can be taken directly in the app. |
 | Import-first modules | Big Five, HEXACO, VIA, RIASEC, Attachment, PERMA, and Basic Needs can be entered from outside results. |
 | Persona workbench | Build from your profile, use presets, create opposite agents, or tune a custom target. |
+| Private notes stay private | Some models think aloud. Every reply is checked, and notes or instructions are not shown. |
 | Local-first storage | Profiles, personas, chat sessions, and model settings are saved in the browser. Messages go to the AI provider you use. |
 | Provider choice | OpenAI, Anthropic, Groq, Mistral, Google, or a local model. Retired models are replaced with a notice. |
 | Optional free demo | An operator can offer a shared key with daily and monthly spending limits. |
@@ -96,6 +97,7 @@ The README keeps the main path light on purpose. These supporting docs go deeper
 - [Local environment](docs/LOCAL_ENVIRONMENT.md), for running and rehearsing everything for free.
 - [Local models](docs/LOCAL_MODELS.md), for which model to use and how they compare.
 - [Evaluation](docs/EVALUATION.md), for how well personas follow a profile, and what that does not prove.
+- [Release readiness](docs/RELEASE_READINESS.md), for what is known, what is not, and what is left to do.
 - [Test report](docs/TEST_REPORT.md), for what was tested, fixed, and left.
 - [Deployment roadmap](docs/DEPLOYMENT_ROADMAP.md), for free and paid hosting.
 - [Technical overview](docs/TECHNICAL.md), for routes, data flow, project structure, scripts, and implementation details.
@@ -122,6 +124,8 @@ Models and prices are in one file, `src/lib/models.ts`.
 - **Not affiliated** with or endorsed by The Myers-Briggs Company, NERIS Analytics (16Personalities), or the authors of Moral Foundations Theory.
 
 ## Current Limits
+
+**No real person has tested PsycheAgent yet.** Its tests use invented visitors and local models. It can miss signs that someone is in distress. See [Release readiness](docs/RELEASE_READINESS.md).
 
 PsycheAgent is a proof of concept for adults aged 18 or over. It has no accounts, share pages, or database; sharing works through exported files.
 
