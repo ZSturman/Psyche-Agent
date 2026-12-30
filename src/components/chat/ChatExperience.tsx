@@ -895,7 +895,7 @@ export default function ChatExperience() {
     <div className="flex flex-1 flex-col">
 
       {/* ── Top bar ─────────────────────────────────────────────────────── */}
-      <div className="sticky top-14 z-30 border-b border-border bg-card/95 backdrop-blur-sm">
+      <div className="sticky top-14 z-30 [@media(max-height:32em)]:static border-b border-border bg-card/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 sm:px-6">
           <div className="min-w-0">
             <h1 className="inline truncate text-sm font-semibold text-foreground">
@@ -1131,7 +1131,7 @@ export default function ChatExperience() {
       </div>
 
       {/* ── Sticky input bar ────────────────────────────────────────────── */}
-      <div className="sticky bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur-sm">
+      <div className="sticky bottom-0 z-20 [@media(max-height:20em)]:static border-t border-border bg-card/95 backdrop-blur-sm">
         {(errorNotice && !settingsPanel) || modelNotice ? (
           <div className="mx-auto max-w-3xl space-y-2 px-4 pt-3 sm:px-6">{settingsPanel ? null : errorNotice}{modelNotice}</div>
         ) : null}

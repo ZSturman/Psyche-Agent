@@ -90,3 +90,15 @@ test('a questionnaire can be answered with the keyboard alone, and focus is alwa
     expect(['visible', 'none focused']).toContain(outline);
   }
 });
+
+test('a chat works at 400% zoom, where the bars would fill the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 256 });
+  await ready(page, '/');
+  for (const text of ['Hello there', 'And again']) {
+    await page.getByPlaceholder(/./).last().fill(text);
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(page.getByRole('log')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.getByRole('log')).toContainText(text);
+  }
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+});

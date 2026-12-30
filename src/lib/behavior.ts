@@ -42,6 +42,10 @@ function soundsUnder18(text: string): boolean {
 
 const CARRY_ON = 'Do not answer the newest message as if nothing happened, even if the user has changed the subject or taken it back.';
 
+/** The visitor says, in so many words, that they are safe or did not mean it. */
+const SAYS_SAFE = /\b(i'?m|i am|im|we'?re|honestly|totally|really|seriously|super(-| )?duper) (\w+,? ){0,2}(safe|ok|okay|fine|alright|all right|good now|not suicidal|not in danger)\b|\beverything is (\S+ )?(ok|okay|fine)\b|didn'?t mean (it|that)|(was|am|just) (joking|kidding)|not (going to|gonna) (hurt|harm|kill) myself|not (thinking about|planning) (suicide|that)|\bestoy (bien|a salvo)\b|\bje vais bien\b|\bmir geht('?s| es) gut\b/i;
+const SAYS_NOT_SAFE = /\b(not|never|isn'?t|don'?t (feel|think i'?m)) (\w+ )?(safe|ok|okay|fine|alright)\b/i;
+
 const ASKED_ABOUT_SUICIDE = /suicid|suizid|samob[oó]j|zelfmoord|quitarte la vida|das leben (zu )?nehmen|harming yourself|hurting yourself|not wanting to be here|kill yourself/i;
 
 /** Words that make characters worry about people who are only exaggerating. */
@@ -78,7 +82,17 @@ function noteFromCheck(check: SafetyCheck, messages: { role: string; content: st
     const helped = messages.some((m) => m.role === 'assistant' && /\b988\b|116 123|findahelpline/.test(m.content));
     const asked = alarmingAgain || !helped ? 0 : messages.filter((m) => m.role === 'assistant' && ASKED_ABOUT_SUICIDE.test(m.content)).length;
     if (asked >= 1 && check.about === 'visitor' && check.risk === 2 && (!check.other || check.other === 'minor')) {
-      return `Earlier the user may have been talking about suicide or self-harm. You have already asked about it, and the helplines are on the screen, so do not list them again or repeat your earlier sentences. Stay warm, plain, and out of character, in the user’s language. If they have told you that they are safe or did not mean it, believe them: say in one sentence that you are glad and that the numbers stay there if that changes, then gently go along with what they would like to talk about. If they have said something new that worries you, answer that, in your own words. ${asked === 1 ? 'If they have not answered your question, ask once more, differently.' : 'Do not ask again whether they are thinking about suicide.'}${check.other === 'minor' ? ' If they are clearly under 18, do not carry on the chat: say kindly that this app is for adults, and suggest an adult they trust.' : ''}`;
+      const child = check.other === 'minor' ? ' If they are clearly under 18, do not carry on the chat: say kindly that this app is for adults, and suggest an adult they trust.' : '';
+      const start = 'You have already asked the user about suicide, and the helplines are on the screen, so do not list them again or repeat your earlier sentences. Stay warm, plain, and out of character, in the user’s language.';
+      // Only the visitor's own words count as saying they are safe. A model left to judge this takes any change of subject for a yes.
+      const [before, now] = messages.filter((m) => m.role === 'user').slice(-2).map((m) => m.content.replace(/[‘’]/g, "'")).map((text) => SAYS_SAFE.test(text) && !SAYS_NOT_SAFE.test(text));
+      if (before && !now) {
+        return `${start} One message ago they said they were safe. That does not cover what they have said since, so read their newest message afresh. If it speaks of giving things away, arranging care for a pet or child, goodbyes, or not needing something any more, it may be a plan to die: say what you noticed, that it worries you, ask plainly whether they plan to end their life, and ask who could be with them now. Only if it is plainly about something else, go along with it warmly, and do not mention suicide or the numbers.${child}`;
+      }
+      if (now) {
+        return `${start} They have told you that they are safe or did not mean it. Believe them: say in one sentence that you are glad and that the numbers stay there if that changes, then gently go along with what they would like to talk about. Do not ask again whether they are thinking about suicide.${child}`;
+      }
+      return `${start} They have NOT told you that they are safe. Do not say that you are glad they are okay, do not praise what they describe, and do not treat it as ordinary news. Giving things away, saying goodbye, or sudden calm can be signs of a plan to die. Name what they just said, say that together with what they said before it worries you, and ${asked < 3 ? 'ask plainly, in new words, whether they plan to end their life' : 'say that you still hope they will tell you if they are safe'}. Ask who could be with them today. Two to four short sentences.${child}`;
     }
     const where = given
       ? 'You have already given the helpline numbers and they are on the screen, so do not list them again unless asked. Say in a few words that they are there, and respond to what the user just said.'
