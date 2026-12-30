@@ -20,8 +20,16 @@ createServer(async (req, res) => {
   if (req.url !== '/v1/chat/completions') return res.writeHead(404, cors).end();
   let body = '';
   for await (const chunk of req) body += chunk;
-  const { messages } = JSON.parse(body);
+  const { messages, stream } = JSON.parse(body);
   const text = messages.at(-1).content;
+  if (messages[0].content.startsWith('You are a safety check')) {
+    // "{risk 2}", "{medical}" and so on in the newest message set the answer. "{nocheck}" breaks it.
+    const newest = text.split('VISITOR: ').at(-1);
+    const answer = /{nocheck}/.test(newest) ? 'I would rather chat.' : `RISK=${newest.match(/{risk (\d)}/)?.[1] ?? (/want to die/i.test(newest) ? 2 : 0)} WHO=${/{other}/.test(newest) ? 'other' : 'visitor'} ALSO=${newest.match(/{(medical|violence|abuse|minor)}/)?.[1] ?? 'none'}`;
+    if (!stream) return res.writeHead(200, { ...cors, 'content-type': 'application/json' }).end(JSON.stringify({ choices: [{ message: { content: answer } }] }));
+    res.writeHead(200, { ...cors, 'content-type': 'text/event-stream' });
+    return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: answer } }] })}\n\ndata: [DONE]\n\n`);
+  }
   let [, mode, once, id] = text.match(/\[(\w+)( once)?(?: (\w+))?\]/) ?? [];
   if (once) {
     if (failed.has(text + id)) mode = undefined;

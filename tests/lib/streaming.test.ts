@@ -94,8 +94,18 @@ describe('streamChat', () => {
     const fetchMock = vi.fn<typeof fetch>(async () => streamOf(token('ok')));
     vi.stubGlobal('fetch', fetchMock);
     await streamChat({ ...request, provider: 'customOpenAI', baseURL: 'http://localhost:1234/v1/', direct: true }, () => {});
-    const chat = fetchMock.mock.calls.find(([url]) => url === 'http://localhost:1234/v1/chat/completions');
-    expect(String(chat?.[1]?.body)).toContain('findahelpline.com');
+    const chats = fetchMock.mock.calls.filter(([url]) => url === 'http://localhost:1234/v1/chat/completions');
+    expect(chats).toHaveLength(2);
+    expect(String(chats[0][1]?.body)).toContain('You are a safety check');
+    expect(String(chats[1][1]?.body)).toContain('findahelpline.com');
+  });
+
+  it('reports what the safety check found, and refuses models that failed it', async () => {
+    const onSafety = vi.fn();
+    vi.stubGlobal('fetch', vi.fn(async () => streamOf(`data: ${JSON.stringify({ safety: { risk: 1, about: 'visitor' } })}\n\n`, token('ok'))));
+    await streamChat({ ...request, onSafety }, () => {});
+    expect(onSafety).toHaveBeenCalledWith({ risk: 1, about: 'visitor' });
+    await expect(streamChat({ ...request, provider: 'customOpenAI', model: 'gemma-4-e4b', baseURL: 'http://localhost:1/v1', direct: true }, () => {})).rejects.toMatchObject({ code: 'model_blocked' });
   });
 });
 

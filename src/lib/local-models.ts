@@ -7,6 +7,7 @@
  * loaded and how much text they can hold, and that is used when present.
  */
 import { trimHistory } from '@/lib/chat-limits';
+import { isBlockedModel } from '@/lib/model-safety';
 
 export interface LocalModel {
   id: string;
@@ -35,23 +36,18 @@ const NOT_FOR_CHAT = /embed|rerank|whisper|tts|coder/i;
 
 /**
  * Gemma 4 E4B and its smaller sibling. Told not to think, they do so anyway but
- * leave out the mark that lets the server hide it, so their notes arrive as the
- * reply. Allowed to think, they sometimes return nothing, and they hand over the
- * character's instructions in translation. See docs/LOCAL_MODELS.md.
+ * leave out the mark that lets the server hide it. See docs/LOCAL_MODELS.md.
  */
-const UNSUPPORTED = /gemma-?4-e[24]b/i;
-
-/** The app never chooses such a model itself, and warns someone who does. */
-export const isUnsupportedModel = (id: string) => UNSUPPORTED.test(id);
+const CANNOT_STOP_THINKING = /gemma-?4-e[24]b/i;
 
 export function pickLocalModel(models: LocalModel[]): LocalModel | undefined {
-  const chat = models.filter((m) => !NOT_FOR_CHAT.test(m.id) && !isUnsupportedModel(m.id));
+  const chat = models.filter((m) => !NOT_FOR_CHAT.test(m.id) && !isBlockedModel(m.id));
   const rank = (m: LocalModel) => {
     const index = PREFERRED.findIndex((name) => m.id.toLowerCase().includes(name));
     return index === -1 ? PREFERRED.length : index;
   };
   // A loaded model answers at once and needs no more memory.
-  return chat.sort((a, b) => Number(b.loaded ?? false) - Number(a.loaded ?? false) || rank(a) - rank(b))[0] ?? models.find((m) => !isUnsupportedModel(m.id));
+  return chat.sort((a, b) => Number(b.loaded ?? false) - Number(a.loaded ?? false) || rank(a) - rank(b))[0] ?? models.find((m) => !isBlockedModel(m.id));
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- untyped JSON from servers we do not control */
@@ -136,7 +132,7 @@ export async function planLocalChat<T extends Message>(
 export function localChatOptions(maxTokens: number, model = '', letThink = false): object {
   return {
     max_tokens: maxTokens,
-    ...(letThink || isUnsupportedModel(model) ? {} : { reasoning_effort: 'none' }),
+    ...(letThink || CANNOT_STOP_THINKING.test(model) ? {} : { reasoning_effort: 'none' }),
     stream_options: { include_usage: true },
   };
 }

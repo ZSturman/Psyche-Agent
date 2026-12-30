@@ -146,7 +146,8 @@ describe('local models', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await (await request({ baseURL: 'http://localhost:1/v1' })).text();
     const sent = () => upstream.mock.calls.filter(([u]) => String(u).endsWith('/chat/completions')).map(([, init]) => JSON.parse(String(init?.body)));
-    expect(sent()[0]).toMatchObject({ reasoning_effort: 'none', max_tokens: 1024 });
+    expect(sent()[0]).toMatchObject({ reasoning_effort: 'none', max_tokens: 40, temperature: 0 }); // The safety check.
+    expect(sent()[1]).toMatchObject({ reasoning_effort: 'none', max_tokens: 1024 });
     const picky = upstream.getMockImplementation()!;
     upstream.mockImplementation(async (u, init) => (String(init?.body).includes('reasoning_effort') ? new Response('unknown field', { status: 400 }) : picky(u, init)));
     expect((await request({ baseURL: 'http://localhost:1/v1' })).status).toBe(200);
@@ -159,6 +160,7 @@ describe('local models', () => {
     const settings = async () => (await GET(new NextRequest('http://app.test/api/chat'))).json();
     expect(await settings()).toMatchObject({ defaultProvider: 'customOpenAI', defaultModel: 'small', localBaseURL: 'http://localhost:1/v1', credentialMode: 'user' });
     vi.stubEnv('DEMO_LOCAL_MODEL', 'small');
+    vi.stubEnv('DEMO_MODEL_TESTED', 'small');
     vi.stubEnv('UPSTASH_REDIS_REST_URL', '');
     expect(await settings()).toMatchObject({ credentialMode: 'app', demo: { status: 'ready', local: true } });
     vi.stubEnv('VERCEL', '1');
@@ -174,11 +176,12 @@ describe('local models', () => {
     vi.stubGlobal('fetch', ((u: string, init?: RequestInit) => (String(u).startsWith(url) ? real(u, init) : fake(u, init))) as typeof fetch);
     vi.stubEnv('LOCAL_AI_BASE_URL', 'http://localhost:1/v1');
     vi.stubEnv('DEMO_LOCAL_MODEL', 'small');
+    vi.stubEnv('DEMO_MODEL_TESTED', 'small');
     vi.stubEnv('DEMO_LOCAL_PRICES', '1|10');
     vi.spyOn(console, 'info').mockImplementation(() => {});
     await (await request({})).text();
     const [spent] = await redisPipeline([['GET', `psyche:demo:usd:${new Date().toISOString().slice(0, 10)}`]]);
-    expect(spent).toBe('30');
+    expect(spent).toBe('60'); // The safety check and the reply.
   });
 });
 

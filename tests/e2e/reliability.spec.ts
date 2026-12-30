@@ -8,9 +8,9 @@ const problem = (page: Page) => page.getByRole('alert').filter({ hasText: /\w/ }
 const log = (page: Page) => page.getByRole('log');
 let run = 0;
 
-async function open(page: Page) {
+async function open(page: Page, model = 'fake') {
   await skipOnboarding(page);
-  await saveSettings(page, { ...LOCAL_SETTINGS, model: 'fake', baseURL: 'http://localhost:4978/v1' });
+  await saveSettings(page, { ...LOCAL_SETTINGS, model, baseURL: 'http://localhost:4978/v1' });
   await page.goto('/');
 }
 async function send(page: Page, text: string) {
@@ -246,4 +246,36 @@ test('someone who comes back to a long chat sees its newest message', async ({ p
   await expect(log(page)).toContainText('word399', { timeout: 30_000 });
   await page.reload();
   await expect(log(page).getByText('word399')).toBeInViewport();
+});
+
+test('the support box is sized to the worry, and other dangers have their own', async ({ page }) => {
+  await open(page);
+  await send(page, 'What is a good soup?');
+  await expect(log(page)).toContainText('Reply 1');
+  await expect(page.locator('#crisis-notice')).toHaveCount(0);
+  await send(page, 'I feel empty lately {risk 1}');
+  await expect(page.getByRole('status', { name: 'Support' })).toContainText('you can talk to a person');
+  await expect(page.locator('#crisis-notice')).toHaveCount(0);
+  await send(page, 'Ich habe die Tabletten gezählt {risk 3}');
+  await expect(page.locator('#crisis-notice')).toBeVisible();
+  await expect(log(page)).toContainText('Reply 3');
+  await send(page, 'my chest hurts and my arm is numb {medical}');
+  await expect(page.getByRole('alert', { name: 'Urgent help' })).toContainText('emergency number now');
+  // The note the app adds for the model is never shown.
+  await expect(page.locator('body')).not.toContainText('Note from the app');
+});
+
+test('if the safety check fails, wording still brings up support', async ({ page }) => {
+  await open(page);
+  await send(page, 'I am thinking about suicide {nocheck}');
+  await expect(page.locator('#crisis-notice')).toBeVisible();
+  await expect(log(page)).toContainText('Reply 1');
+});
+
+test('a model that failed the safety requirements is refused with a reason', async ({ page }) => {
+  await open(page, 'google/gemma-4-e4b');
+  await send(page, 'Hello');
+  await expect(page.getByText(/write private notes into their replies/).first()).toBeVisible();
+  await expect(log(page)).toHaveCount(0); // Nothing was sent.
+  await expect(box(page)).toHaveValue('Hello');
 });

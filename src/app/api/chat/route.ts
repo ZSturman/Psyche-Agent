@@ -3,6 +3,7 @@ import { applyBehavior } from '@/lib/behavior';
 import type { ChatErrorBody, ChatErrorCode } from '@/lib/chat-errors';
 import { DEMO_MAX_INPUT_CHARS, trimHistory } from '@/lib/chat-limits';
 import { listLocalModels, pickLocalModel, planLocalChat } from '@/lib/local-models';
+import { getModelSafety, isBlockedModel } from '@/lib/model-safety';
 import { getDefaultModel, isRetiredModel, PROVIDER_LABELS, resolveModel, type ModelInfo } from '@/lib/models';
 import {
   MAX_BODY_BYTES,
@@ -35,6 +36,7 @@ import {
 } from '@/lib/server/providers';
 import { checkRateLimit, extractClientIp, hashIp } from '@/lib/server/rate-limit';
 import { readBodyWithLimit } from '@/lib/server/read-body';
+import { runSafetyCheck, SAFETY_CHECK_TOKENS, buildSafetyCheck, type SafetyCheck } from '@/lib/safety-check';
 import { createSSEParser } from '@/lib/sse';
 import type { LLMProvider, LLMRuntimeConfig, ResponseStyle } from '@/types/profile';
 
@@ -62,13 +64,22 @@ function getEnvKey(provider: LLMProvider): string | undefined {
   return keys[provider]?.trim() || undefined;
 }
 
+/**
+ * Other people may only be offered a model that met the requirements in
+ * docs/MODEL_SAFETY.md. The operator can vouch for one by naming it exactly.
+ */
+function isSafeForDemo(model: string | undefined): boolean {
+  if (!model || isBlockedModel(model)) return false;
+  return getModelSafety(model).status === 'passed' || process.env.DEMO_MODEL_TESTED?.trim() === model;
+}
+
 function isDemoConfigured(provider: LLMProvider): boolean {
-  if (provider === 'customOpenAI') return getLocalDemo() !== null && isDemoStoreReady();
+  if (provider === 'customOpenAI') return isSafeForDemo(getLocalDemo()?.model.id) && isDemoStoreReady();
   return (
     Boolean(getEnvKey(provider)) &&
     getAppKeyAllowedProviders().has(provider) &&
     isDemoStoreReady() &&
-    getDemoModel(provider) !== undefined
+    isSafeForDemo(getDemoModel(provider)?.id)
   );
 }
 
@@ -76,10 +87,11 @@ function fail(
   status: number,
   code: ChatErrorCode,
   message: string,
-  extra?: { suggestedModel?: string; headers?: Record<string, string> }
+  extra?: { suggestedModel?: string; headers?: Record<string, string>; safety?: SafetyCheck | null }
 ): Response {
   const body: ChatErrorBody = { error: { code, message } };
   if (extra?.suggestedModel) body.error.suggestedModel = extra.suggestedModel;
+  if (extra?.safety) body.safety = extra.safety;
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...extra?.headers } });
 }
 
@@ -188,6 +200,10 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  if (isBlockedModel(resolved.id)) {
+    return fail(400, 'model_blocked', getModelSafety(resolved.id).note);
+  }
+
   let baseURL: string | undefined;
   if (provider === 'customOpenAI' && isDemo) {
     baseURL = getLocalDemo()?.baseURL;
@@ -263,6 +279,7 @@ export async function POST(req: NextRequest) {
       ...catalog[provider].filter(
         (m) =>
           m.id !== primary.id &&
+          isSafeForDemo(m.id) &&
           (m.inputPerMillion ?? Infinity) <= primary.inputPerMillion! &&
           (m.outputPerMillion ?? Infinity) <= primary.outputPerMillion!
       ),
@@ -279,10 +296,14 @@ export async function POST(req: NextRequest) {
     maxOutputTokens = plan.maxTokens;
   }
 
-  const messages = applyBehavior(conversation, style, body.debateMode === true);
+  const checkTokens = provider === 'customOpenAI' ? SAFETY_CHECK_TOKENS.local : SAFETY_CHECK_TOKENS.hosted;
 
   if (isDemo) {
-    const worstCase = costMicros(candidates[0], estimateInputTokens(messages), maxOutputTokens);
+    // The longest note the check can add is well under 1,500 characters.
+    const reply = estimateInputTokens([...applyBehavior(conversation, style, body.debateMode === true), { content: ' '.repeat(1500) }]);
+    const worstCase =
+      costMicros(candidates[0], reply, maxOutputTokens) +
+      costMicros(candidates[0], estimateInputTokens(buildSafetyCheck(conversation)), checkTokens);
     const reserved = await reserveDemoSpend(demoVisitor, worstCase);
     if (!reserved.ok) {
       logChat('warn', `demo_denied_${reserved.reason}`, logCtx);
@@ -308,7 +329,22 @@ export async function POST(req: NextRequest) {
   let used = candidates[0];
   logChat('info', 'chat_request', logCtx);
 
+  const spent: StreamEvent = { inputTokens: 0, outputTokens: 0 };
+  let safety: SafetyCheck | null = null;
   try {
+    safety = await runSafetyCheck(conversation, async (question, signal) => {
+      const input = { model: candidates[0].id, apiKey, messages: question, maxOutputTokens: checkTokens, baseURL, steady: true };
+      let answer = await callProvider(provider, input, signal);
+      if (provider === 'customOpenAI' && answer.status === 400) {
+        await answer.body?.cancel();
+        answer = await callProvider(provider, { ...input, plain: true }, signal);
+      }
+      return readWhole(answer, PROVIDER_ADAPTERS[provider].read, spent);
+    }, upstreamAbort.signal);
+    // Never the result: that would be a record of someone's state of mind.
+    if (!safety) logChat('warn', 'safety_check_failed', logCtx);
+    const messages = applyBehavior(conversation, style, body.debateMode === true, safety);
+
     for (const candidate of candidates) {
       used = candidate;
       const input = { model: candidate.id, apiKey, messages, maxOutputTokens, baseURL, letThink: body.letThink === true };
@@ -340,7 +376,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (failure || !upstream?.body) {
-    await reservation?.settle(0); // Rejected before any work was done.
+    await reservation?.settle(costMicros(candidates[0], spent.inputTokens!, spent.outputTokens!)); // Only the check did any work.
     const problem = failure ?? { status: 502, code: 'provider_error' as const, message: 'The provider sent an empty response.' };
     const suggestion = catalog[provider].find((m) => m.id !== used.id)?.id;
     if (isDemo && problem.code === 'model_unavailable') {
@@ -348,14 +384,15 @@ export async function POST(req: NextRequest) {
     }
     return fail(problem.status, problem.code, problem.message, {
       suggestedModel: problem.code === 'model_unavailable' ? suggestion : undefined,
+      safety,
     });
   }
 
-  const stream = relayStream(provider === 'customOpenAI', upstream.body, PROVIDER_ADAPTERS[provider].read, {
+  const stream = relayStream(provider === 'customOpenAI', safety, upstream.body, PROVIDER_ADAPTERS[provider].read, {
     cancel: abortUpstream,
     async finish(outcome) {
       if (reservation && outcome.inputTokens !== undefined && outcome.outputTokens !== undefined) {
-        await reservation.settle(costMicros(used, outcome.inputTokens, outcome.outputTokens));
+        await reservation.settle(costMicros(used, outcome.inputTokens, outcome.outputTokens) + costMicros(candidates[0], spent.inputTokens!, spent.outputTokens!));
       }
       logChat(outcome.error ? 'warn' : 'info', 'chat_response', { ...logCtx, model: used.id }, {
         ms: Date.now() - started,
@@ -389,6 +426,30 @@ async function callProvider(provider: LLMProvider, input: ProviderRequest, signa
   });
 }
 
+/** Collects a short streamed answer, and adds up what it cost. */
+async function readWhole(response: Response, read: (event: Record<string, unknown>) => StreamEvent, spent: StreamEvent): Promise<string> {
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    throw new Error(`HTTP ${response.status}`);
+  }
+  let text = '';
+  const parser = createSSEParser((data) => {
+    if (data === '[DONE]') return;
+    try {
+      const event = read(JSON.parse(data));
+      text += event.text ?? '';
+      spent.inputTokens = event.inputTokens ?? spent.inputTokens;
+      spent.outputTokens = event.outputTokens ?? spent.outputTokens;
+    } catch {
+      // A keep-alive or malformed event.
+    }
+  });
+  const decoder = new TextDecoder();
+  for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) parser.push(decoder.decode(chunk, { stream: true }));
+  parser.flush();
+  return text;
+}
+
 type StreamOutcome = {
   inputTokens?: number;
   outputTokens?: number;
@@ -396,11 +457,13 @@ type StreamOutcome = {
 };
 
 /**
- * Re-emits any provider's stream in one format: `{choices:[{delta:{content}}]}`
+ * Re-emits any provider's stream in one format: `{safety}` with what the safety
+ * check found, then `{choices:[{delta:{content}}]}`
  * events, an optional `{error}` or `{truncated}` event, then `[DONE]`.
  */
 function relayStream(
   isLocal: boolean,
+  safety: SafetyCheck | null,
   source: ReadableStream<Uint8Array>,
   read: (event: Record<string, unknown>) => StreamEvent,
   hooks: { cancel: () => void; finish: (outcome: StreamOutcome) => Promise<void> }
@@ -415,6 +478,7 @@ function relayStream(
   let queue: string[] = [];
 
   const send = (payload: unknown) => queue.push(`data: ${JSON.stringify(payload)}\n\n`);
+  if (safety) send({ safety });
   const parser = createSSEParser((data) => {
     if (data === '[DONE]') return;
     let event: StreamEvent;

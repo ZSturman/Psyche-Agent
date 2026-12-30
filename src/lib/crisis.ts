@@ -14,6 +14,15 @@ export const CRISIS_RESOURCES: CrisisResource[] = [
   { region: 'Australia', name: 'Lifeline', detail: 'Call 13 11 14. 24 hours.', url: 'https://www.lifeline.org.au' },
 ];
 
+/** For people being hurt or controlled by someone. Checked against each service's own website on 2026-12-29. */
+export const ABUSE_RESOURCES: CrisisResource[] = [
+  { region: 'United States', name: 'National Domestic Violence Hotline', detail: 'Call 1-800-799-7233, text START to 88788, or chat online. Free, 24 hours.', url: 'https://www.thehotline.org' },
+  { region: 'Canada', name: 'ShelterSafe', detail: 'Helplines and shelters in each province and territory.', url: 'https://sheltersafe.ca' },
+  { region: 'United Kingdom', name: 'National Domestic Abuse Helpline', detail: 'Call 0808 2000 247. Free, 24 hours.', url: 'https://www.nationaldahelpline.org.uk' },
+  { region: 'Ireland', name: 'Women’s Aid', detail: 'Call 1800 341 900. Free, 24 hours.', url: 'https://www.womensaid.ie' },
+  { region: 'Australia', name: '1800RESPECT', detail: 'Call 1800 737 732 or text 0458 737 732. Free, 24 hours.', url: 'https://www.1800respect.org.au' },
+];
+
 export const HELPLINE_DIRECTORY_URL = 'https://findahelpline.com';
 
 /** Figures of speech and titles that would otherwise look alarming. Removed before matching. */

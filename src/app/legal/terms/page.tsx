@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: 'Plain-language terms for using PsycheAgent.',
 };
 
-const EFFECTIVE_DATE = 'December 28, 2026';
+const EFFECTIVE_DATE = 'December 29, 2026';
 
 export default function TermsPage() {
   return (
@@ -35,7 +35,8 @@ export default function TermsPage() {
         any high-stakes assessment of another person.
       </p>
       <p className="mt-3 leading-relaxed">
-        PsycheAgent is not a crisis service and nobody monitors conversations. If you are
+        PsycheAgent is not a crisis service and nobody monitors conversations. An automatic check may show you support
+        services. If it stays silent, that does not mean you are fine. If you are
         in danger or thinking about hurting yourself, contact your local emergency number
         or one of the services on the <Link href="/support" className="underline">crisis support page</Link>.
       </p>
@@ -128,8 +129,8 @@ export default function TermsPage() {
       </p>
 
       <div className="mt-10 flex gap-4 text-sm">
-        <Link className="underline" href="/legal/privacy">Privacy</Link>
-        <Link className="underline" href="/legal/responsible-use">Responsible Use</Link>
+        <Link className="py-1 underline" href="/legal/privacy">Privacy</Link>
+        <Link className="py-1 underline" href="/legal/responsible-use">Responsible Use</Link>
       </div>
     </article>
   );

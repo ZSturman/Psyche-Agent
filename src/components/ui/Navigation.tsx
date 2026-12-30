@@ -61,7 +61,7 @@ export default function Navigation() {
                 key={href}
                 href={href}
                 aria-current={isActive ? 'page' : undefined}
-                className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors sm:text-sm ${
+                className={`rounded-lg px-2 py-1.5 sm:px-2.5 text-xs font-medium transition-colors sm:text-sm ${
                   isActive
                     ? 'bg-primary/10 text-primary'
                     : 'text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -78,7 +78,7 @@ export default function Navigation() {
               type="button"
               onClick={() => setMoreOpen((s) => !s)}
               aria-expanded={moreOpen}
-              className={`inline-flex items-center gap-0.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors sm:text-sm ${
+              className={`inline-flex items-center gap-0.5 rounded-lg px-2 py-1.5 sm:px-2.5 text-xs font-medium transition-colors sm:text-sm ${
                 isMoreActive
                   ? 'bg-primary/10 text-primary'
                   : 'text-muted-foreground hover:bg-muted hover:text-foreground'

@@ -25,8 +25,8 @@ export default function ResponsibleUsePage() {
 
       <h2 className="mt-8 text-xl font-semibold">What the questionnaires can and cannot tell you</h2>
       <p className="mt-3 leading-relaxed">
-        The in-app questionnaires are informal. The moral one adapts ideas and wording from the published Moral
-        Foundations Questionnaire, and neither is the official version of any test or has been validated in this form. Sixteen-type systems are popular, but researchers have long criticized them: many people
+        The in-app questionnaires are informal. We wrote them ourselves around ideas from published theories. Neither
+        is the official version of any test, and neither has been validated. Sixteen-type systems are popular, but researchers have long criticized them: many people
         get a different type when they retake one, and most people score near the middle rather than at either end.
         Trait models such as the Big Five have much stronger support. Moral Foundations Theory is an active research
         area, and its categories are still debated. Treat a result as a way to start a conversation.
@@ -45,8 +45,9 @@ export default function ResponsibleUsePage() {
         Some conversations here touch on hard subjects, and debate mode is meant to push back. Stop whenever you want.
         PsycheAgent is not therapy, it does not know you, and a wellbeing score is not a mental-health check.
         If you are in crisis or thinking about hurting yourself, please contact one of the services on
-        the <Link href="/support" className="underline">crisis support page</Link>. If a message suggests a crisis, the
-        chat shows those services too. That check runs in your browser, misses things, and is not reported to anyone.
+        the <Link href="/support" className="underline">crisis support page</Link>. If a conversation suggests a
+        crisis, the chat shows those services too. An AI model makes that judgement, so it misses things and is
+        sometimes wrong. It is not reported to anyone.
       </p>
 
       <h2 className="mt-8 text-xl font-semibold">Measured vs placeholder vs missing</h2>
@@ -88,8 +89,8 @@ export default function ResponsibleUsePage() {
       </p>
 
       <div className="mt-10 flex gap-4 text-sm">
-        <Link className="underline" href="/legal/privacy">Privacy</Link>
-        <Link className="underline" href="/legal/terms">Terms of Use</Link>
+        <Link className="py-1 underline" href="/legal/privacy">Privacy</Link>
+        <Link className="py-1 underline" href="/legal/terms">Terms of Use</Link>
       </div>
     </article>
   );

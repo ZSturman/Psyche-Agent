@@ -21,6 +21,8 @@ export interface ProviderRequest {
   plain?: boolean;
   /** Local servers only: do not turn hidden reasoning off. */
   letThink?: boolean;
+  /** The one-line safety check, which should not vary. Local servers only: others may reject the setting. */
+  steady?: boolean;
 }
 
 export interface StreamEvent {
@@ -156,7 +158,7 @@ export const PROVIDER_ADAPTERS: Record<LLMProvider, ProviderAdapter> = {
     ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low', include_reasoning: false } : {}),
   })),
   mistral: openAICompatible('https://api.mistral.ai/v1', ({ maxOutputTokens }) => ({ max_tokens: maxOutputTokens })),
-  customOpenAI: openAICompatible('', ({ model, maxOutputTokens, plain, letThink }) => (plain ? {} : localChatOptions(maxOutputTokens, model, letThink))),
+  customOpenAI: openAICompatible('', ({ model, maxOutputTokens, plain, letThink, steady }) => (plain ? {} : { ...localChatOptions(maxOutputTokens, model, letThink), ...(steady ? { temperature: 0 } : {}) })),
   anthropic,
   google,
 };

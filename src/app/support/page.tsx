@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { CRISIS_RESOURCES, HELPLINE_DIRECTORY_URL } from '@/lib/crisis';
+import { ABUSE_RESOURCES, CRISIS_RESOURCES, HELPLINE_DIRECTORY_URL } from '@/lib/crisis';
 
 export const metadata: Metadata = {
   title: 'Crisis support',
@@ -32,6 +32,21 @@ export default function SupportPage() {
           <a className="font-semibold underline" href={HELPLINE_DIRECTORY_URL} target="_blank" rel="noopener noreferrer">Find a Helpline</a>
           <p className="mt-1 text-sm">A directory of free helplines, listed by country and topic.</p>
         </li>
+      </ul>
+
+      <h2 className="mt-10 text-xl font-semibold">If someone is hurting or controlling you</h2>
+      <p className="mt-3 leading-relaxed">
+        It is not your fault, and you can talk to someone in confidence. If someone might check this device, clear
+        your chat and your browser history, or use another device.
+      </p>
+      <ul className="mt-4 space-y-3">
+        {ABUSE_RESOURCES.map((item) => (
+          <li key={item.url} className="rounded-2xl border border-border bg-card p-4">
+            <div className="text-xs text-muted-foreground">{item.region}</div>
+            <a className="font-semibold underline" href={item.url} target="_blank" rel="noopener noreferrer">{item.name}</a>
+            <p className="mt-1 text-sm">{item.detail}</p>
+          </li>
+        ))}
       </ul>
 
       <h2 className="mt-10 text-xl font-semibold">What PsycheAgent can and cannot do</h2>

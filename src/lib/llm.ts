@@ -4,7 +4,9 @@ import { trimHistory } from '@/lib/chat-limits';
 import { offersHelpline } from '@/lib/crisis';
 import { listLocalModels, localChatOptions, pickLocalModel, planLocalChat, type LocalModel } from '@/lib/local-models';
 import { isLocalHost } from '@/lib/local-hosts';
+import { getModelSafety, isBlockedModel } from '@/lib/model-safety';
 import { createReplyFilter } from '@/lib/reply-filter';
+import { readSafetyCheck, runSafetyCheck, SAFETY_CHECK_TOKENS, type SafetyCheck } from '@/lib/safety-check';
 import { createSSEParser } from '@/lib/sse';
 import { ChatMessage, LLMProvider, LLMRuntimeConfig, ResponseStyle } from '@/types/profile';
 
@@ -22,6 +24,8 @@ export interface StreamChatRequest {
   debateMode?: boolean;
   /** Let a local model think first. Set by streamChat after private notes came back as the reply. */
   letThink?: boolean;
+  /** Told what the safety check found, before any of the reply arrives. */
+  onSafety?: (check: SafetyCheck) => void;
 }
 
 export interface StreamResult {
@@ -90,7 +94,14 @@ async function readReply(
   heardText: () => void,
   signal: AbortSignal
 ): Promise<StreamResult> {
-  const response = request.direct ? await callLocalServer(request, signal) : await callApi(request, signal);
+  let concerned = false;
+  const noted = (value: unknown) => {
+    const check = readSafetyCheck(value);
+    if (!check) return;
+    concerned = check.risk >= 2;
+    request.onSafety?.(check);
+  };
+  const response = request.direct ? await callLocalServer(request, noted, signal) : await callApi(request, noted, signal);
   const reader = response.body?.getReader();
   if (!reader) throw new ChatError('empty_response', 'The model returned an empty reply. Try again.');
 
@@ -109,6 +120,7 @@ async function readReply(
     } catch {
       return; // Keep-alive or malformed event.
     }
+    if (event.safety) return noted(event.safety);
     if (event.error) {
       failure = new ChatError(
         event.error.code ?? 'provider_error',
@@ -142,7 +154,7 @@ async function readReply(
 
   if (failure) throw failure;
   const { text, problem } = filter(raw, true);
-  if (problem) throw privateText(problem, offersHelpline(raw) || /suicid|self-harm/i.test(raw));
+  if (problem) throw privateText(problem, concerned || offersHelpline(raw) || /suicid|self-harm/i.test(raw));
   if (!text.trim()) {
     throw new ChatError('empty_response', 'The model returned an empty reply. Try again, or choose another model.');
   }
@@ -155,7 +167,7 @@ function privateText(problem: 'notes' | 'instructions', danger: boolean): ChatEr
     : new ChatError('repeated_instructions', 'The model repeated its instructions instead of answering, so the reply is not shown. You can read the character’s instructions under Prompt. Try asking in another way.', undefined, danger);
 }
 
-async function callApi(request: StreamChatRequest, signal?: AbortSignal): Promise<Response> {
+async function callApi(request: StreamChatRequest, noted: (check: unknown) => void, signal?: AbortSignal): Promise<Response> {
   let response: Response;
   try {
     response = await fetch('/api/chat', {
@@ -180,6 +192,7 @@ async function callApi(request: StreamChatRequest, signal?: AbortSignal): Promis
 
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as ChatErrorBody | null;
+    noted(body?.safety);
     if (body?.error?.message) throw new ChatError(body.error.code, body.error.message, body.error.suggestedModel);
     throw new ChatError('provider_error', 'Something went wrong. Try again in a moment.');
   }
@@ -210,7 +223,8 @@ export async function explainLocalFailure(): Promise<string> {
   );
 }
 
-async function callLocalServer(request: StreamChatRequest, signal?: AbortSignal): Promise<Response> {
+async function callLocalServer(request: StreamChatRequest, noted: (check: unknown) => void, signal?: AbortSignal): Promise<Response> {
+  if (isBlockedModel(request.model)) throw new ChatError('model_blocked', getModelSafety(request.model).note);
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (request.apiKey) headers.Authorization = `Bearer ${request.apiKey}`;
 
@@ -219,13 +233,23 @@ async function callLocalServer(request: StreamChatRequest, signal?: AbortSignal)
   if (!plan.ok) {
     throw new ChatError('model_unavailable', 'That model is not installed on your model server.', plan.suggestedModel);
   }
+  const safety = await runSafetyCheck(plan.messages, async (messages, checkSignal) => {
+    const ask = (options: object) =>
+      fetch(`${baseURL}/chat/completions`, { method: 'POST', headers, body: JSON.stringify({ model: request.model, messages, ...options }), signal: checkSignal });
+    let answer = await ask({ ...localChatOptions(SAFETY_CHECK_TOKENS.local, request.model), stream_options: undefined, temperature: 0 });
+    if (answer.status === 400) answer = await ask({});
+    const body = await answer.json();
+    return String(body?.choices?.[0]?.message?.content ?? '');
+  }, signal);
+  noted(safety);
+
   const post = (options: object) =>
     fetch(`${baseURL}/chat/completions`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
         model: request.model,
-        messages: applyBehavior(plan.messages, request.responseStyle ?? 'concise', request.debateMode ?? false),
+        messages: applyBehavior(plan.messages, request.responseStyle ?? 'concise', request.debateMode ?? false, safety),
         stream: true,
         ...options,
       }),

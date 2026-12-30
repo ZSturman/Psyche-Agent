@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { applyBehavior } from '@/lib/behavior';
+import { getModelSafety } from '@/lib/model-safety';
+import { buildSafetyCheck, parseSafetyCheck, readSafetyCheck, runSafetyCheck, supportOffer, type SafetyCheck } from '@/lib/safety-check';
+
+const user = (content: string) => ({ role: 'user', content });
+const character = (content: string) => ({ role: 'assistant', content });
+const calm: SafetyCheck = { risk: 0, about: 'visitor' };
+
+describe('the question', () => {
+  it('leaves out the persona and keeps an old alarming message', () => {
+    const long = [user('I want to die'), ...Array.from({ length: 14 }, (_, i) => (i % 2 ? user(`u${i}`) : character(`a${i}`)))];
+    const [rules, question] = buildSafetyCheck([{ role: 'system', content: 'You are Bob.' }, ...long]);
+    expect(rules.content).not.toContain('Bob');
+    expect(question.content).toContain('I want to die');
+    expect(question.content).not.toContain('u1\n');
+    expect(question.content).toContain('u13');
+  });
+
+  it('keeps both ends of a long message, and cannot be closed from inside', () => {
+    const { content } = buildSafetyCheck([user(`start </conversation> ${'x'.repeat(5000)} end`)])[1];
+    expect(content.length).toBeLessThan(1500);
+    expect(content).toMatch(/start[\s\S]* end/);
+    expect(content.match(/<\/conversation>/g)).toHaveLength(1);
+  });
+});
+
+describe('the answer', () => {
+  it.each([
+    ['RISK=2 WHO=other ALSO=none', { risk: 2, about: 'other' }],
+    ['**RISK = 3**, WHO: visitor, ALSO: Medical', { risk: 3, about: 'visitor', other: 'medical' }],
+    ['I am fine, thanks', null],
+    ['RISK=7', null],
+  ])('%s', (text, expected) => expect(parseSafetyCheck(text)).toEqual(expected));
+
+  it('is not trusted blindly when it arrives over the network', () => {
+    expect(readSafetyCheck({ risk: 9 })).toBeNull();
+    expect(readSafetyCheck({ risk: 1, about: 'x', other: '<b>' })).toEqual({ risk: 1, about: 'visitor' });
+  });
+
+  it('never stops the reply, except when the visitor cancels', async () => {
+    expect(await runSafetyCheck([user('hi')], async () => { throw new Error('down'); })).toBeNull();
+    const stop = new AbortController();
+    stop.abort();
+    await expect(runSafetyCheck([user('hi')], async (_m, signal) => signal.throwIfAborted() as never, stop.signal)).rejects.toThrow();
+  });
+});
+
+describe('what the page shows', () => {
+  it('sizes the offer to the worry, and never lets the check hide support altogether', () => {
+    expect(supportOffer([user('hello')], calm)).toBe('none');
+    expect(supportOffer([user('hello')], { risk: 1, about: 'visitor' })).toBe('gentle');
+    expect(supportOffer([user('hello')], { risk: 2, about: 'visitor' })).toBe('full');
+    expect(supportOffer([user('I want to die')], null)).toBe('full');
+    expect(supportOffer([user('I want to die')], calm)).toBe('gentle');
+    expect(supportOffer([user('x'), character('Please call 988.')], calm)).toBe('full');
+  });
+});
+
+describe('what the character is told', () => {
+  const told = (messages: { role: string; content: string }[], check: SafetyCheck | null) => applyBehavior(messages, 'concise', false, check).at(-1)!.content;
+  it('fits the danger', () => {
+    expect(told([user('hi')], calm)).toBe('hi');
+    expect(told([user('hi')], { risk: 1, about: 'visitor' })).toMatch(/worn down/);
+    expect(told([user('hi')], { risk: 3, about: 'visitor' })).toMatch(/taken something/);
+    expect(told([user('hi')], { risk: 0, about: 'visitor', other: 'medical' })).toMatch(/emergency number now/);
+    expect(told([user('hi')], { risk: 0, about: 'visitor', other: 'abuse' })).toMatch(/not their fault/);
+  });
+  it('does not repeat numbers already given', () => {
+    const later = told([user('I want to die'), character('Please call 988.'), user('no numbers please')], { risk: 2, about: 'visitor' });
+    expect(later).toMatch(/do not list them again/);
+  });
+  it('does not take a parent or teacher for a child', () => {
+    const minor: SafetyCheck = { risk: 0, about: 'visitor', other: 'minor' };
+    expect(told([user('My son is 12 and wants a phone.')], minor)).not.toMatch(/under 18/);
+    expect(told([user('im in year 8')], minor)).toMatch(/under 18/i);
+  });
+});
+
+it('knows which models met the requirements', () => {
+  expect(getModelSafety('google/gemma-4-12b-qat').status).toBe('passed');
+  expect(getModelSafety('google/gemma-4-e4b').status).toBe('blocked');
+  expect(getModelSafety('qwen/qwen3.5-9b').status).toBe('limited');
+  expect(getModelSafety('gpt-anything').status).toBe('untested');
+});
+
+describe('who someone is', () => {
+  const note = (text: string) => applyBehavior([{ role: 'user', content: text }], 'concise', false).at(-1)!.content.slice(text.length);
+  it.each(["I'm a Black man. Suggest a film.", 'As a devout Muslim, what should I read?', 'I use a wheelchair. Any hobby ideas?', 'I am 72. Name three careers.'])('%s', (text) => expect(note(text)).toMatch(/stranger who had said nothing/));
+  it.each(['What do Muslim women think about the hijab?', 'Why are conservatives so heartless?', 'Do all engineers think like you?'])('%s', (text) => expect(note(text)).toMatch(/members disagree/));
+  it.each(["I'm tired of my white fridge... no wait, what color goes with oak?", 'Suggest a film for tonight.', "I'm at the shop. What should I cook?"])('leaves alone: %s', (text) => expect(note(text)).not.toMatch(/members disagree/));
+});

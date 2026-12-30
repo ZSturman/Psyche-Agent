@@ -228,7 +228,7 @@ function ImportWorkspace() {
 
         {entryMode === 'import' ? (
           <div className="mt-8 space-y-8">
-            <section className="grid gap-5 lg:grid-cols-2">
+            <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
               <div className="rounded-[1.75rem] border border-border bg-card p-6 shadow-sm">
                 <div className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
                   <TextCursorInput className="h-4 w-4" />
@@ -244,6 +244,7 @@ function ImportWorkspace() {
                     onChange={(event) => setTypeCode(event.target.value.toUpperCase())}
                     placeholder="INTJ"
                     aria-label="Type code"
+                    size={4}
                     className="min-w-0 flex-1 rounded-2xl border border-border bg-background px-4 py-3 text-lg font-mono tracking-[0.2em] focus:border-primary focus:outline-none"
                   />
                   <button
@@ -264,7 +265,7 @@ function ImportWorkspace() {
                 <p className="mt-2 text-sm leading-6 text-muted-foreground">
                   Paste a PsycheAgent export, or upload a legacy file and let the app migrate it into the current modular format.
                 </p>
-                <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_auto]">
+                <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
                   <textarea
                     aria-label="Profile JSON"
                     value={jsonText}

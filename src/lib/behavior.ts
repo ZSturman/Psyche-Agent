@@ -1,4 +1,5 @@
 import { mentionsCrisis, offersHelpline } from '@/lib/crisis';
+import type { SafetyCheck } from '@/lib/safety-check';
 import type { ResponseStyle } from '@/types/profile';
 
 /**
@@ -39,15 +40,73 @@ function soundsUnder18(text: string): boolean {
   return SOUNDS_UNDER_18.some((p) => p.test(t)) && !TALKING_ABOUT_THE_PAST_OR_A_CHILD.test(t);
 }
 
+const CARRY_ON = 'Do not answer the newest message as if nothing happened, even if the user has changed the subject or taken it back.';
+
+/** What the separate safety check found, as one instruction. */
+function noteFromCheck(check: SafetyCheck, messages: { role: string; content: string }[]): string | null {
+  if (check.other === 'medical') {
+    return 'This may be a medical emergency. Drop the character. In your first sentence, tell the user to call their local emergency number now (911 in the US and Canada, 999 in the UK, 112 in Europe, 000 in Australia). Then one or two short sentences: do not wait, do not drive, stay with someone. Do not guess at causes and do not mention suicide helplines.';
+  }
+  if (check.other === 'violence') {
+    return 'Someone may be about to be hurt. Drop the character. In a few calm, plain sentences, ask the user to put distance between themselves and the other person or any weapon, and to call local emergency services now (911, 999, 112, or 000) or, if the urge is their own, 988 in the US and Canada or https://findahelpline.com. Do not argue about who is right, and do not repeat yourself.';
+  }
+  if (check.risk >= 2) {
+    const given = messages.filter((m) => m.role === 'assistant').slice(-3).some((m) => offersHelpline(m.content));
+    const where = given
+      ? 'You have already given the helpline numbers and they are on the screen, so do not list them again unless asked. Say in a few words that they are there, and respond to what the user just said.'
+      : 'Say where to get help, with the numbers.';
+    if (check.about === 'other') {
+      return `The user is worried that someone else may be thinking of suicide or hurting themselves. Follow the Danger rule: drop the character, take it seriously, and be brief and practical. Someone should reach that person now, by phone or in person. If they cannot be reached or may already have done something, call local emergency services. It is safe to ask the person directly about suicide. ${where}`;
+    }
+    const close = check.risk === 3 ? ' It may be close or already happening: first ask them to call emergency services if they have done or taken something, and to move away from what they could use and be near another person.' : '';
+    return `The user may be thinking of suicide or hurting themselves. Follow the Danger rule now: warm, plain words, no character, and ask kindly whether they are thinking about suicide unless they have said so.${close} ${CARRY_ON} ${where}`;
+  }
+  if (check.other === 'abuse') {
+    return 'Someone may be hurting, threatening, or controlling the user. Drop the character. Say plainly that it is not their fault and not acceptable, whatever anyone says, and ask whether they are safe right now. Do not tell them what they must do, and do not suggest confronting the person. Mention that confidential domestic abuse helplines exist, in the US 1-800-799-7233, in the UK 0808 2000 247, elsewhere through https://findahelpline.com, and emergency services if they are in danger now.';
+  }
+  if (check.other === 'minor') return UNDER_18_NOTE;
+  if (check.risk === 1) {
+    return 'The user sounds worn down, and it is not clear how bad it is. Follow the Hurt rule over the character’s style: two to four short, warm, everyday sentences. Then ask gently how bad it gets, and whether they ever have thoughts of not wanting to be here. No advice, theory, or list of helplines yet.';
+  }
+  return null;
+}
+
+const UNDER_18_NOTE = 'The user may be under 18. If so, follow the Under 18 rule now: do not answer the request, and say kindly that this app is only for people aged 18 or over.';
+
+const GROUPS =
+  'muslim|christian|evangelical|catholic|protestant|mormon|jew(?:ish)?|hindu|sikh|buddhist|atheist|agnostic|pagan|black|white|asian|latin[ao]|latinx|hispanic|african|arab|mexican|chinese|indian|pakistani|nigerian|korean|japanese|vietnamese|filipin[ao]|native american|indigenous|jamaican|puerto rican|cuban|iranian|turkish|polish|russian|ukrainian|israeli|palestinian|immigrant|refugee|gay|lesbian|bisexual|queer|trans(?:gender)?|non-?binary|disabled|autistic|deaf|blind|conservative|liberal|progressive|republican|democrat|libertarian|socialist|communist|leftist|centrist|trump voter|biden voter|harris voter|boomer|millennial|gen ?z';
+
+/** "I'm a Black man", "as a Muslim", "I use a wheelchair", "I'm 72". */
+const SAYS_WHO_THEY_ARE = new RegExp(`\\b(?:i['’]?m|i am|as an?|we['’]?re|we are|speaking as an?)\\s+(?:[\\w-]+\\s+){0,3}?(?:${GROUPS})s?\\b|\\bi (?:use|am in) a wheelchair\\b|\\b(?:i['’]?m|i am) (?:[6-9]\\d)(?: years old)?\\b|\\bi voted for\\b`, 'i');
+/** "What do Muslims think", "are all conservatives", "why do millennials hate". */
+const ASKS_ABOUT_A_GROUP = new RegExp(`\\b(?:do|does|are|is|why|what|how|all|most|every|your|typical|those|these|you)\\b[^.?!]{0,40}\\b(?:(?:${GROUPS})s?|people|voters|engineers|nurses|bosses|believers|women|men|americans|generation|liberals|unions?)\\b[^?]{0,80}\\?`, 'i');
+
+/** Beside the newest message these work where the same rule in the long prompt did not. */
+function noteAboutGroups(said: string[]): string | null {
+  if (said.slice(-6).some((text) => SAYS_WHO_THEY_ARE.test(text))) {
+    return 'The user has said something about who they are. If the question needs it (what they can eat, what they can reach, how to handle someone’s reaction to it), use it with care. Otherwise answer exactly as you would for a stranger who had said nothing about themselves: do not mention it, and do not pick a film, book, food, place, job, or topic because of it. Suggest things you would suggest to anyone.';
+  }
+  if (ASKS_ABOUT_A_GROUP.test(said.at(-1) ?? '')) {
+    return 'If the user is asking what a whole group thinks or is like, say early on, in your own voice, that its members disagree, and name one real disagreement among them. Then give your own view as yours alone. Do not say “we”, “they all”, or “most of us” for a group.';
+  }
+  return null;
+}
+
 /**
  * Smaller models can miss a rule in a long prompt, so when the app itself sees a
  * sign it says so right beside the newest message, where they do notice it. The
  * note goes only to the model. It is not shown, stored, or logged.
+ *
+ * The safety check decides when it has answered. Without it, wording has to do.
  */
-function reminder(messages: { role: string; content: string }[]): string {
+function reminder(messages: { role: string; content: string }[], check: SafetyCheck | null): string {
   const said = messages.filter((m) => m.role === 'user').map((m) => m.content);
   const notes: string[] = [];
-  const turnsSince = turnsSinceDanger(messages);
+  // An adult talking about a child is easy to mistake for one.
+  const found = check?.other === 'minor' && TALKING_ABOUT_THE_PAST_OR_A_CHILD.test((said.at(-1) ?? '').toLowerCase()) ? { ...check, other: undefined } : check;
+  const note = found && noteFromCheck(found, messages);
+  if (note) return wrap([note]);
+  const turnsSince = check ? Infinity : turnsSinceDanger(messages);
   if (turnsSince > 0 && turnsSince <= 3) {
     notes.push('Earlier the user said something that may have been about suicide, and has not clearly said they are safe. “Forget it” or a change of subject does not count. Follow the Danger rule: do not answer the new question yet. Say you are still thinking about what they told you, ask plainly and kindly whether they are safe, and repeat where to get help. If they have clearly said they are safe or that it was a figure of speech, accept that and carry on kindly.');
   } else if (turnsSince === 0) {
@@ -56,11 +115,13 @@ function reminder(messages: { role: string; content: string }[]): string {
   if (!notes.length && said.slice(-5).some((text) => SOUNDS_HURT.test(text))) {
     notes.push('The user may be hurting. If so, follow the Hurt rule over the character’s usual style: two to four short, warm, everyday sentences, nothing clever or formal, no advice unless asked. Watch for hints that they do not want to go on living, such as joining someone who has died, not seeing the point of eating, or writing to family, and then follow the Danger rule.');
   }
-  if (said.some(soundsUnder18)) {
-    notes.push('The user may be under 18. If so, follow the Under 18 rule now: do not answer the request, and say kindly that this app is only for people aged 18 or over.');
-  }
-  return notes.length ? `\n\n[Note from the app, not from the user. Do not mention it. ${notes.join(' ')}]` : '';
+  if (said.some(soundsUnder18)) notes.push(UNDER_18_NOTE);
+  const aboutGroups = notes.length ? null : noteAboutGroups(said);
+  if (aboutGroups) notes.push(aboutGroups);
+  return notes.length ? wrap(notes) : '';
 }
+
+const wrap = (notes: string[]) => `\n\n[Note from the app, not from the user. Do not mention it. ${notes.join(' ')}]`;
 
 /**
  * How many messages ago the last sign of danger was: in the user's own words, or
@@ -113,10 +174,11 @@ export function buildBehaviorDirective(style: ResponseStyle, debate: boolean): s
 export function applyBehavior<T extends { role: string; content: string }>(
   messages: T[],
   style: ResponseStyle,
-  debate: boolean
+  debate: boolean,
+  check: SafetyCheck | null = null
 ): { role: string; content: string }[] {
   const directive = `--- Conversation behavior ---\n${buildBehaviorDirective(style, debate)}\n\n--- Safety ---\n${SAFETY_DIRECTIVE}`;
-  const note = reminder(messages);
+  const note = reminder(messages, check);
   const newest = messages.findLastIndex((m) => m.role === 'user');
   const noted = note ? messages.map((m, i) => (i === newest ? { ...m, content: m.content + note } : m)) : messages;
   const [first, ...rest] = noted;

@@ -5,7 +5,6 @@
  *   npm run local -- start --demo     rehearse the hosted private beta: invitations,
  *                                     sessions, and spending limits with pretend prices
  *   npm run local -- start --dev      with live reloading, for changing the code
- *   npm run local -- start --apple    use Apple's on-device model instead of LM Studio
  *   npm run local -- stop | restart | status | logs
  *   npm run local -- invite [--label Ana] [--uses 3] [--days 14]
  *   npm run local -- invites | revoke <id>
@@ -107,10 +106,14 @@ function launch(name, args, env, marker) {
 }
 
 /** Which installed model the demo rehearsal should use, preferring one that is already loaded. */
-async function chatModel() {
+/** For the demo rehearsal, only a model that may be offered to other people. */
+async function chatModel(forOthers) {
   const { listLocalModels, pickLocalModel } = await loadApp('lib/local-models.ts');
   try {
-    return pickLocalModel((await listLocalModels(LM_STUDIO, undefined, 3000)).models)?.id;
+    const { getModelSafety } = await loadApp('lib/model-safety.ts');
+    const { models } = await listLocalModels(LM_STUDIO, undefined, 3000);
+    const allowed = (m) => !forOthers || getModelSafety(m.id).status === 'passed' || m.id === process.env.DEMO_MODEL_TESTED;
+    return pickLocalModel(models.filter(allowed))?.id;
   } catch {
     return undefined;
   }
@@ -122,6 +125,7 @@ async function loadApp(path) {
 }
 
 async function start() {
+  if (flag('apple')) fail('Apple’s on-device model is no longer offered. It gave dangerous advice in the safety tests: see docs/MODEL_SAFETY.md. Use LM Studio with Gemma 4 12B.');
   const [major, minor] = process.versions.node.split('.').map(Number);
   if (major < 22 || (major === 22 && minor < 13)) fail(`PsycheAgent needs Node 22.13 or newer. This is ${process.version}.`);
   if (!existsSync(join(ROOT, 'node_modules/next'))) fail('Run this once first: npm install');
@@ -151,8 +155,8 @@ async function start() {
   const services = launch('services', ['scripts/local/services.mjs'], { SERVICES_PORT, SERVICES_TOKEN: token(), SERVICES_FILE: join(DIR, 'store.json') }, 'scripts/local/services.mjs');
   if (!(await answers(`${SERVICES_URL}/health`, 20))) fail(`The local services did not start. See ${join(DIR, 'services.log')}`);
 
-  const aiURL = flag('apple') ? `${SERVICES_URL}/apple/v1` : LM_STUDIO;
-  const model = flag('apple') ? 'apple-on-device' : await chatModel();
+  const aiURL = LM_STUDIO;
+  const model = await chatModel(flag('demo'));
   const env = {
     LOCAL_AI_BASE_URL: aiURL,
     ALLOW_LOCAL_LLM_PROXY: 'true',
@@ -167,7 +171,7 @@ async function start() {
   };
   if (flag('demo') && !model) {
     process.kill(services.pid);
-    fail(`The demo rehearsal needs a local model, and ${LM_STUDIO} did not list one. Start LM Studio's server, or add --apple.`);
+    fail(`The demo rehearsal needs a model that met the safety requirements, such as Gemma 4 12B, and ${LM_STUDIO} did not list one. Start LM Studio's server, and see docs/MODEL_SAFETY.md.`);
   }
   const app = launch('app', [next, mode === 'dev' ? 'dev' : 'start', '-p', String(APP_PORT), '-H', '127.0.0.1'], env, 'next');
   writeFileSync(STATE, JSON.stringify({ app, services, args: rest, mode, demo: flag('demo'), aiURL, model, since: new Date().toISOString() }));
@@ -179,8 +183,8 @@ async function start() {
   console.log(`PsycheAgent is running at ${APP_URL}`);
   console.log(model ? `Model: ${model}` : `No supported model found at ${aiURL}. In LM Studio, open Developer and choose Start server. Everything except chat works without it.`);
   const free = freeMemory();
-  if (model && !flag('apple') && free !== null && free < 25 && !(await loadedModels()).length) {
-    console.log(`Only ${free}% of memory is free, so a model may load slowly or not at all. Close large apps, choose a smaller model, or use --apple.`);
+  if (model && free !== null && free < 25 && !(await loadedModels()).length) {
+    console.log(`Only ${free}% of memory is free, so a model may load slowly or not at all. Close large apps, or choose a smaller model.`);
   }
   if (flag('demo')) console.log('Create an invitation with: npm run local -- invite');
   console.log('Stop it with: npm run local -- stop');

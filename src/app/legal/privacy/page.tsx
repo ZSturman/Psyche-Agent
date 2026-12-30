@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: 'How PsycheAgent handles your data. No accounts, no tracking cookies.',
 };
 
-const EFFECTIVE_DATE = 'December 28, 2026';
+const EFFECTIVE_DATE = 'December 29, 2026';
 
 export default function PrivacyPage() {
   return (
@@ -56,22 +56,32 @@ export default function PrivacyPage() {
         it. In the free demo, messages go through our account with the provider named in Chat Setup.
       </p>
       <ul className="mt-2 list-disc pl-6 space-y-1 text-sm">
-        <li><a className="underline" href="https://openai.com/policies/row-privacy-policy/" target="_blank" rel="noopener noreferrer">OpenAI privacy policy</a></li>
-        <li><a className="underline" href="https://www.anthropic.com/legal/privacy" target="_blank" rel="noopener noreferrer">Anthropic privacy policy</a></li>
-        <li><a className="underline" href="https://groq.com/privacy-policy/" target="_blank" rel="noopener noreferrer">Groq privacy policy</a></li>
-        <li><a className="underline" href="https://legal.mistral.ai/terms/privacy-policy" target="_blank" rel="noopener noreferrer">Mistral privacy policy</a></li>
-        <li><a className="underline" href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google privacy policy</a></li>
+        <li><a className="inline-block py-1 underline" href="https://openai.com/policies/row-privacy-policy/" target="_blank" rel="noopener noreferrer">OpenAI privacy policy</a></li>
+        <li><a className="inline-block py-1 underline" href="https://www.anthropic.com/legal/privacy" target="_blank" rel="noopener noreferrer">Anthropic privacy policy</a></li>
+        <li><a className="inline-block py-1 underline" href="https://groq.com/privacy-policy/" target="_blank" rel="noopener noreferrer">Groq privacy policy</a></li>
+        <li><a className="inline-block py-1 underline" href="https://legal.mistral.ai/terms/privacy-policy" target="_blank" rel="noopener noreferrer">Mistral privacy policy</a></li>
+        <li><a className="inline-block py-1 underline" href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google privacy policy</a></li>
       </ul>
+
+      <h2 className="mt-8 text-xl font-semibold">The safety check</h2>
+      <p className="mt-3 leading-relaxed">
+        Before each reply, the app asks the same AI model one more question: does this conversation suggest that
+        someone is in danger, or that you are under 18? The last ten messages, and any earlier one that sounded
+        alarming, are sent again for this. It goes to the provider you chose and nobody else, and with your own key it adds a little to
+        your cost. The answer changes how the character replies and whether support services are shown. It is held in
+        this page&apos;s memory, and it is not saved, logged, or reported to anyone. No person sees it. It can be wrong in both
+        directions.
+      </p>
 
       <h2 className="mt-8 text-xl font-semibold">Server logs</h2>
       <p className="mt-3 leading-relaxed">
         For each chat request the server logs the provider, model, number of messages, whether your own key was used,
-        the result, how long it took, and a shortened, salted hash of your IP address. <strong>It does not log message
+        whether the reply arrived, whether the safety check could be made (not what it found), how long it took, and a shortened, salted hash of your IP address. <strong>It does not log message
         text, persona instructions, or API keys.</strong> See the{' '}
         <Link href="https://github.com/ZSturman/Psyche-Agent/blob/main/docs/SECURITY.md" className="underline">security notes</Link> for details.
       </p>
       <p className="mt-3 leading-relaxed">
-        Our hosting provider, Vercel, also processes standard request data such as IP address, browser type, and the
+        If this copy is hosted on Vercel, Vercel also processes standard request data such as IP address, browser type, and the
         page requested, and keeps logs for a limited time under its own policy.
       </p>
 
@@ -92,7 +102,7 @@ export default function PrivacyPage() {
       <h2 className="mt-8 text-xl font-semibold">Analytics and performance</h2>
       <p className="mt-3 leading-relaxed">
         When deployed on Vercel we enable <strong>Vercel Web Analytics</strong> and
-        <strong> Vercel Speed Insights</strong>. These are cookie-free, do not fingerprint
+        <strong> Vercel Speed Insights</strong>. They use no cookies and do not fingerprint
         visitors. They record page views, general details such as country, device type, and
         browser, and performance metrics (LCP, INP, CLS) so we can keep the app fast.
       </p>
@@ -177,8 +187,8 @@ export default function PrivacyPage() {
       </p>
 
       <div className="mt-10 flex gap-4 text-sm">
-        <Link className="underline" href="/legal/terms">Terms of Use</Link>
-        <Link className="underline" href="/legal/responsible-use">Responsible Use</Link>
+        <Link className="py-1 underline" href="/legal/terms">Terms of Use</Link>
+        <Link className="py-1 underline" href="/legal/responsible-use">Responsible Use</Link>
       </div>
     </article>
   );

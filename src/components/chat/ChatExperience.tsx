@@ -39,9 +39,10 @@ import Link from 'next/link';
 import { SAFETY_DIRECTIVE } from '@/lib/behavior';
 import { ChatError } from '@/lib/chat-errors';
 import { DEMO_MAX_INPUT_CHARS, MAX_MESSAGE_CHARS, trimHistory } from '@/lib/chat-limits';
-import { mentionsCrisis, offersHelpline } from '@/lib/crisis';
 import { fetchLLMRuntimeConfig, formatMessages, shouldCallDirectly, streamChat, unlockDemo } from '@/lib/llm';
-import { isUnsupportedModel, type LocalModel } from '@/lib/local-models';
+import type { LocalModel } from '@/lib/local-models';
+import { getModelSafety, isBlockedModel } from '@/lib/model-safety';
+import { supportOffer, type SafetyCheck } from '@/lib/safety-check';
 import { getDefaultModel, MODEL_CATALOG, PROVIDER_LABELS, resolveModel } from '@/lib/models';
 import { getChatTargets, pickRandomPremadeTargetId } from '@/lib/chat-targets';
 import { track } from '@/lib/analytics';
@@ -49,7 +50,7 @@ import ReplyText from '@/components/chat/ReplyText';
 import PersonaCarousel from '@/components/chat/PersonaCarousel';
 import SetupPanel from '@/components/onboarding/SetupPanel';
 import ChatErrorNotice, { type ChatProblem } from '@/components/chat/ChatErrorNotice';
-import CrisisNotice from '@/components/chat/CrisisNotice';
+import SupportNotice from '@/components/chat/SupportNotice';
 import { useDialog } from '@/components/ui/useDialog';
 
 const FALLBACK_RUNTIME_CONFIG: LLMRuntimeConfig = {
@@ -102,6 +103,8 @@ export default function ChatExperience() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const wasTyping = useRef(false);
+  /** What the last safety check found. Kept in memory only, on purpose. */
+  const [safety, setSafety] = useState<SafetyCheck | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const byokTrackedRef = useRef(false);
   /** Local model names cannot be guessed, so remember the last one when switching away. */
@@ -115,9 +118,9 @@ export default function ChatExperience() {
   const isDirect = shouldCallDirectly(provider, baseURL, runtimeConfig);
   const sourceLabel = isDemo ? 'Free demo' : `${PROVIDER_LABELS[provider]} / ${model || '—'}`;
   const suggestions = activeTarget?.starterPrompts ?? [];
-  const showCrisisNotice = useMemo(
-    () => error?.offerSupport || messages.some((m) => (m.role === 'user' ? mentionsCrisis(m.content) : offersHelpline(m.content))),
-    [messages, error]
+  const support = useMemo(
+    () => (error?.offerSupport ? 'full' : supportOffer(messages, safety)),
+    [messages, error, safety]
   );
   /** The page was closed, or Stop was pressed, before any reply arrived. */
   const isUnanswered = !isStreaming && !error && messages.at(-1)?.role === 'user';
@@ -260,6 +263,7 @@ export default function ChatExperience() {
     if (targetId === activeTargetId) return;
     setActiveTargetId(targetId);
     setMessages(loadChatSession(targetId));
+    setSafety(null);
     setStreamingContent('');
     setError(null);
   }
@@ -281,6 +285,7 @@ export default function ChatExperience() {
     }
     if (provider === 'customOpenAI') {
       if (!baseURL.trim()) return { message: 'Set the base URL for your local server in Chat Setup.' };
+      if (isBlockedModel(model)) return { code: 'model_blocked', message: getModelSafety(model).note };
       if (!model.trim()) return { message: 'Enter a model id in Chat Setup, or use “Test connection” to list your models.' };
       return null;
     }
@@ -331,6 +336,8 @@ export default function ChatExperience() {
     setError(null);
     setIsStreaming(true);
     setStreamingContent('');
+    // Until this message is checked, its own wording counts, and a worry from before stays.
+    setSafety((previous) => (previous?.risk ? previous : null));
     const controller = new AbortController();
     abortRef.current = controller;
 
@@ -345,6 +352,7 @@ export default function ChatExperience() {
           direct: isDirect,
           responseStyle,
           debateMode,
+          onSafety: setSafety,
         },
         setStreamingContent,
         controller.signal
@@ -409,6 +417,7 @@ export default function ChatExperience() {
   function handleClear() {
     if (!activeTarget) return;
     setMessages([]);
+    setSafety(null);
     clearChatSession(activeTarget.targetId);
     setError(null);
   }
@@ -628,14 +637,9 @@ export default function ChatExperience() {
                 {discoveredModels.length > 0 ? (
                   <datalist id="custom-models-list">
                     {discoveredModels.map((m) => (
-                      <option key={m.id} value={m.id} label={isUnsupportedModel(m.id) ? `${m.id} (not supported)` : m.loaded ? `${m.id} (ready)` : m.id} />
+                      <option key={m.id} value={m.id} label={isBlockedModel(m.id) ? `${m.id} (not supported)` : m.loaded ? `${m.id} (ready)` : m.id} />
                     ))}
                   </datalist>
-                ) : null}
-                {isUnsupportedModel(model) ? (
-                  <p role="status" className="mt-2 text-sm text-muted-foreground">
-                    This model is not supported. In tests it sometimes returned nothing, and it gave away the character’s instructions. Choose another if you can.
-                  </p>
                 ) : null}
               </>
             ) : (
@@ -653,6 +657,7 @@ export default function ChatExperience() {
                 )}
               </select>
             )}
+            {!isDemo && model.trim() ? <p role="status" className="mt-2 text-sm text-muted-foreground">{getModelSafety(model).note}</p> : null}
           </div>
         </div>
 
@@ -828,6 +833,11 @@ export default function ChatExperience() {
                 {credentialMode === 'user' && provider !== 'customOpenAI' ? (
                   <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] uppercase tracking-wider text-muted-foreground">
                     your key
+                  </span>
+                ) : null}
+                {!isDemo && model.trim() && getModelSafety(model).status !== 'passed' ? (
+                  <span className="rounded-full border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                    {getModelSafety(model).status === 'untested' ? 'not safety-tested' : getModelSafety(model).status === 'limited' ? 'for your own use' : 'not supported'}
                   </span>
                 ) : null}
               </button>
@@ -1107,7 +1117,7 @@ export default function ChatExperience() {
                 </div>
               ) : null}
 
-              {showCrisisNotice ? <CrisisNotice /> : null}
+              <SupportNotice offer={support} other={safety?.other} />
 
               <div ref={messagesEndRef} />
             </div>
@@ -1122,7 +1132,7 @@ export default function ChatExperience() {
         ) : null}
 
         <div className="mx-auto max-w-3xl px-4 py-3 sm:px-6">
-          {!input && messages.length > 0 && suggestions.length > 0 && !showCrisisNotice ? (
+          {!input && messages.length > 0 && suggestions.length > 0 && support === 'none' && !safety?.other ? (
             <div className="mb-3 flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: 'none' }}>
               {suggestions.map((s) => (
                 <button

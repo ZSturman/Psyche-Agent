@@ -16,24 +16,24 @@ export default function VersionFooter() {
 
   return (
     <footer className="border-t border-border/60 bg-card/40 py-4 text-center text-xs text-muted-foreground">
-      <nav aria-label="Legal" className="mb-2 flex flex-wrap justify-center gap-x-4 gap-y-1">
-        <Link href="/support" className="font-medium text-foreground hover:underline">
+      <nav aria-label="Legal" className="mb-2 flex flex-wrap justify-center gap-x-3 gap-y-1">
+        <Link href="/support" className="px-1 py-1 font-medium text-foreground hover:underline">
           Crisis support
         </Link>
-        <Link href="/legal/privacy" className="hover:text-foreground hover:underline">
+        <Link href="/legal/privacy" className="px-1 py-1 hover:text-foreground hover:underline">
           Privacy
         </Link>
-        <Link href="/legal/terms" className="hover:text-foreground hover:underline">
+        <Link href="/legal/terms" className="px-1 py-1 hover:text-foreground hover:underline">
           Terms
         </Link>
-        <Link href="/legal/responsible-use" className="hover:text-foreground hover:underline">
+        <Link href="/legal/responsible-use" className="px-1 py-1 hover:text-foreground hover:underline">
           Responsible use
         </Link>
         <a
           href="https://github.com/ZSturman/Psyche-Agent"
           target="_blank"
           rel="noopener noreferrer"
-          className="hover:text-foreground hover:underline"
+          className="px-1 py-1 hover:text-foreground hover:underline"
         >
           Source
         </a>

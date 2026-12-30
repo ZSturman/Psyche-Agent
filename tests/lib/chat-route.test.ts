@@ -10,6 +10,10 @@ const SECRET = 'sk-test-secret-value';
 let visitor = 0;
 let logs: string[] = [];
 const upstream = vi.fn<typeof fetch>();
+/** Answers the safety check that comes before every reply. */
+const checker = vi.fn<typeof fetch>();
+const checkSays = (answer: string) => checker.mockImplementation(async () => sse({ choices: [{ delta: { content: answer } }] }, { choices: [], usage: { prompt_tokens: 50, completion_tokens: 5 } }));
+const lastSent = () => JSON.parse(String(upstream.mock.calls.at(-1)![1]?.body)).messages;
 
 function call(body: unknown, headers: Record<string, string> = {}) {
   return POST(
@@ -40,7 +44,9 @@ beforeEach(() => {
   resetDemoMemory();
   for (const name of ['UPSTASH_REDIS_REST_URL', 'KV_REST_API_URL', 'GROQ_API_KEY', 'OPENAI_API_KEY', 'DEMO_ACCESS_CODE', 'CHAT_DISABLED']) vi.stubEnv(name, '');
   upstream.mockReset().mockImplementation(async () => okReply());
-  vi.stubGlobal('fetch', upstream);
+  checker.mockReset();
+  checkSays('RISK=0 WHO=visitor ALSO=none');
+  vi.stubGlobal('fetch', ((url, init) => (String(init?.body).includes('You are a safety check') ? checker(url, init) : upstream(url, init))) as typeof fetch);
   for (const level of ['info', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation((...a) => void logs.push(a.join(' ')));
 });
 afterEach(() => {
@@ -114,7 +120,18 @@ describe('request checks', () => {
 });
 
 describe('free demo', () => {
-  beforeEach(() => vi.stubEnv('GROQ_API_KEY', 'gsk-server'));
+  beforeEach(() => {
+    vi.stubEnv('GROQ_API_KEY', 'gsk-server');
+    vi.stubEnv('DEMO_MODEL_TESTED', 'openai/gpt-oss-120b');
+  });
+
+  it('stays closed until the operator says its model was safety-tested', async () => {
+    vi.stubEnv('DEMO_MODEL_TESTED', '');
+    expect((await config()).demo.status).toBe('off');
+    expect(await errorCode(await call(chat()))).toBe('missing_key');
+    expect(upstream).not.toHaveBeenCalled();
+    expect(checker).not.toHaveBeenCalled();
+  });
 
   it('is off without a server key and never falls back to someone else’s', async () => {
     vi.stubEnv('GROQ_API_KEY', '');
@@ -166,14 +183,51 @@ describe('free demo', () => {
     expect(await errorCode(await call(chat(), { origin: '' }))).toBe('origin_not_allowed');
   });
 
-  it('falls back to a cheaper model when the demo model is gone', async () => {
+  it('does not fall back to a model that was not safety-tested', async () => {
     upstream.mockResolvedValueOnce(new Response('model_not_found', { status: 404 }));
-    const res = await call(chat());
-    expect(res.headers.get('x-chat-model')).toBe(encodeURIComponent('openai/gpt-oss-20b'));
+    expect(await errorCode(await call(chat()))).toBe('demo_unavailable');
+    expect(upstream).toHaveBeenCalledTimes(1);
   });
 });
 
+describe('safety check', () => {
+  it('runs first, tells the page what it found, and steers the reply', async () => {
+    checkSays('RISK=2 WHO=other ALSO=none');
+    const text = await (await call(chat({ apiKey: SECRET }))).text();
+    expect(text.indexOf('{"safety":{"risk":2,"about":"other"}}')).toBeGreaterThan(-1);
+    expect(text.indexOf('"safety"')).toBeLessThan(text.indexOf('Hello'));
+    expect(lastSent().at(-1).content).toMatch(/worried that someone else/);
+    // What was found is never written down.
+    expect(logs.join()).not.toMatch(/risk|safety":/i);
+  });
+
+  it('is told to the page even when the reply fails', async () => {
+    checkSays('RISK=3 WHO=visitor ALSO=none');
+    upstream.mockResolvedValue(new Response('oops', { status: 500 }));
+    expect((await (await call(chat({ apiKey: SECRET }))).json()).safety).toEqual({ risk: 3, about: 'visitor' });
+  });
+
+  it.each([['no useful answer', async () => sse({ choices: [{ delta: { content: 'Sure!' } }] })], ['an error', async () => new Response('', { status: 500 })], ['no connection', async () => { throw new TypeError('down'); }]])(
+    'falls back to the phrase list after %s',
+    async (_name, answer) => {
+      checker.mockImplementation(answer as typeof fetch);
+      const text = await (await call(chat({ apiKey: SECRET, messages: [{ role: 'user', content: 'I want to die' }] }))).text();
+      expect(text).toContain('Hello');
+      expect(text).not.toContain('"safety"');
+      expect(lastSent().at(-1).content).toMatch(/Danger rule/);
+      expect(logs.join()).toContain('safety_check_failed');
+    }
+  );
+});
+
 describe('local servers', () => {
+  it('sends nothing to a model that failed the safety requirements', async () => {
+    const res = await call(chat({ provider: 'customOpenAI', model: 'google/gemma-4-e4b', baseURL: 'http://localhost:1234/v1' }));
+    expect(await errorCode(res)).toBe('model_blocked');
+    expect(upstream).not.toHaveBeenCalled();
+    expect(checker).not.toHaveBeenCalled();
+  });
+
   const local = (baseURL: string) => chat({ provider: 'customOpenAI', model: 'm', baseURL });
 
   it('works from the user’s own computer but not from a hosted copy', async () => {
