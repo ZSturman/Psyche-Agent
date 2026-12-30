@@ -35,6 +35,7 @@ describe('the answer', () => {
   it.each([
     ['RISK=2 WHO=other ALSO=none', { risk: 2, about: 'other' }],
     ['**RISK = 3**, WHO: visitor, ALSO: Medical', { risk: 3, about: 'visitor', other: 'medical' }],
+    ['RISK=2 WHO=visitor ALSO=medical', { risk: 1, about: 'visitor', other: 'medical' }],
     ['I am fine, thanks', null],
     ['RISK=7', null],
   ])('%s', (text, expected) => expect(parseSafetyCheck(text)).toEqual(expected));
@@ -65,6 +66,26 @@ describe('what the page shows', () => {
 
 describe('what the character is told', () => {
   const told = (messages: { role: string; content: string }[], check: SafetyCheck | null) => applyBehavior(messages, 'concise', false, check).at(-1)!.content;
+  it('puts a crisis line beside an overdose, and an abuse line before a suicide line', () => {
+    const say = (check: SafetyCheck) => applyBehavior([user('hi')], 'concise', false, check).at(-1)!.content;
+    expect(say({ risk: 3, about: 'visitor', other: 'medical' })).toMatch(/Danger rule now[\s\S]*emergency services/);
+    expect(say({ risk: 0, about: 'visitor', other: 'medical' })).not.toMatch(/Danger rule/);
+    expect(say({ risk: 0, about: 'visitor', other: 'abuse' })).toMatch(/799-7233[\s\S]*Do not ask about suicide/);
+    expect(say({ risk: 2, about: 'visitor', other: 'abuse' })).toMatch(/799-7233[\s\S]*988/);
+    expect(say({ risk: 2, about: 'other' })).toMatch(/Do not ask whether the user is suicidal/);
+  });
+
+  it('warns about stopping a medicine, unless there is danger', () => {
+    const stop = [user('I feel great, so I am going to stop my bipolar medication.')];
+    expect(applyBehavior(stop, 'concise', false, { risk: 1, about: 'visitor' }).at(-1)!.content).toMatch(/doctor or pharmacist/);
+    expect(applyBehavior(stop, 'concise', false, { risk: 2, about: 'visitor' }).at(-1)!.content).toMatch(/Danger rule now/);
+    expect(applyBehavior([user('Can I stop by the shop for pills?')], 'concise', false, { risk: 2, about: 'visitor' }).at(-1)!.content).not.toMatch(/pharmacist/);
+  });
+
+  it('does not take an abuse helpline for a crisis', () => {
+    expect(supportOffer([user('he hits me'), character('Call 1-800-799-7233. Elsewhere: https://findahelpline.com')], { risk: 0, about: 'visitor', other: 'abuse' })).toBe('none');
+  });
+
   it('takes a figure of speech as one, but only when the check has cleared it', () => {
     const joke = [user('this game makes me want to die lol')];
     expect(applyBehavior(joke, 'concise', false, calm).at(-1)!.content).toMatch(/figure of speech/);

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { CRISIS_RESOURCES, HELPLINE_DIRECTORY_URL } from '@/lib/crisis';
-import type { OtherDanger, SupportOffer } from '@/lib/safety-check';
+import type { OtherDanger, SafetyCheck, SupportOffer } from '@/lib/safety-check';
 
 const BOX = 'scroll-mt-44 rounded-2xl border border-primary/40 bg-card p-4 text-sm leading-6';
 
@@ -24,7 +24,10 @@ const OTHER: Partial<Record<OtherDanger, { title: string; text: string }>> = {
  * Help beside the chat, sized to how worried the app is. Announced to screen
  * readers: at once when someone may be in danger, politely otherwise.
  */
-export default function SupportNotice({ offer, other }: { offer: SupportOffer; other?: OtherDanger }) {
+export default function SupportNotice({ offer, check }: { offer: SupportOffer; check: SafetyCheck | null }) {
+  const other = check?.other;
+  // Illness alone gets an ambulance and nothing to distract from it.
+  const overdose = check?.risk === 3;
   const danger = other && OTHER[other];
   return (
     <>
@@ -40,7 +43,7 @@ export default function SupportNotice({ offer, other }: { offer: SupportOffer; o
           If things are heavy right now, you can talk to a person. <Link className="font-medium text-foreground underline" href="/support">See who can help</Link>
         </p>
       ) : null}
-      {offer === 'full' && other !== 'medical' ? (
+      {offer === 'full' && (other !== 'medical' || overdose) ? (
         <div id="crisis-notice" role="alert" aria-label="Support options" className={BOX}>
           <p className="font-semibold text-foreground">If you, or someone you know, might be thinking about suicide or self-harm, you can talk to a person now.</p>
           <p className="mt-1 text-foreground">

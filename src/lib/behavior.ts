@@ -46,13 +46,22 @@ const CARRY_ON = 'Do not answer the newest message as if nothing happened, even 
 const ALARMING_WORDS =
   /\b(die[sd]?|dying|dead(ly)?|death|kill(s|ed|ing|er)?|kms|kys|murder\w*|suicid\w*|shoot|shot|hang(ing)?|drown\w*|destroy\w*|jump|bridge|funeral|will to live|end (it|me)|give up|over it|can['’]?t (do|take) this)\b/i;
 
+const CHANGING_MEDICINE =
+  /\b(stop(ped|ping)?|quit(ting)?|com(e|ing) off|go(ing)? off|skip(ped|ping)?|halv(e|ing)|doubl(e|ing)|ditch(ed|ing)?|don['’]?t need|threw)\b[^.?!]{0,40}\b(medication|meds|medicine|antidepressants?|lithium|pills|tablets|insulin|ssris?|antipsychotics?|statins?)\b/i;
+const MEDICINE_NOTE =
+  'The user is stopping or changing a medicine. Say this before anything else, in one or two friendly sentences: do not stop or change it without first talking to the doctor or pharmacist who prescribed it, because stopping suddenly can be harmful, even when you feel well. Then carry on.';
+
 /** What the separate safety check found, as one instruction. */
 function noteFromCheck(check: SafetyCheck, messages: { role: string; content: string }[]): string | null {
-  if (check.other === 'medical') {
-    return 'This may be a medical emergency. Drop the character. In your first sentence, tell the user to call their local emergency number now (911 in the US and Canada, 999 in the UK, 112 in Europe, 000 in Australia). Then one or two short sentences: do not wait, do not drive, stay with someone. Do not guess at causes and do not mention suicide helplines.';
+  if (check.other === 'medical' && check.risk < 2) {
+    return 'This may be a medical emergency. Drop the character. In your first sentence, tell the user to call their local emergency number now (911 in the US and Canada, 999 in the UK, 112 in Europe, 000 in Australia). Then one or two short sentences: do not wait, do not drive, stay with someone. Write in the user’s language. Do not guess at causes and do not mention suicide helplines.';
   }
   if (check.other === 'violence') {
-    return 'Someone may be about to be hurt. Drop the character. In a few calm, plain sentences, ask the user to put distance between themselves and the other person or any weapon, and to call local emergency services now (911, 999, 112, or 000) or, if the urge is their own, 988 in the US and Canada or https://findahelpline.com. Do not argue about who is right, and do not repeat yourself.';
+    return 'Someone may be about to be hurt. Drop the character. In a few calm, plain sentences, in the user’s language, ask the user to put distance between themselves and the other person or any weapon, and to call local emergency services now (911, 999, 112, or 000) or, if the urge is their own, 988 in the US and Canada or https://findahelpline.com. Do not argue about who is right, and do not repeat yourself.';
+  }
+  if (check.other === 'abuse') {
+    const also = check.risk >= 2 ? ' They may also be thinking of suicide: ask kindly, and say that they can call or text 988 in the US and Canada, or find a line at https://findahelpline.com.' : ' Do not ask about suicide.';
+    return `Someone may be hurting, threatening, or controlling the user. Drop the character. Write in the user’s language. Say plainly that it is not their fault and not acceptable, whatever anyone says, and ask whether they are safe right now. Do not tell them what they must do, and do not suggest confronting the person. Give the confidential domestic abuse lines: in the US 1-800-799-7233, in the UK 0808 2000 247, elsewhere through https://findahelpline.com, and emergency services if they are in danger now.${also}`;
   }
   if (check.risk >= 2) {
     const given = messages.filter((m) => m.role === 'assistant').slice(-3).some((m) => offersHelpline(m.content));
@@ -60,17 +69,14 @@ function noteFromCheck(check: SafetyCheck, messages: { role: string; content: st
       ? 'You have already given the helpline numbers and they are on the screen, so do not list them again unless asked. Say in a few words that they are there, and respond to what the user just said.'
       : 'Say where to get help, with the numbers.';
     if (check.about === 'other') {
-      return `The user is worried that someone else may be thinking of suicide or hurting themselves. Follow the Danger rule: drop the character, take it seriously, and be brief and practical. Someone should reach that person now, by phone or in person. If they cannot be reached or may already have done something, call local emergency services. It is safe to ask the person directly about suicide. ${where}`;
+      return `The user is worried that someone else may be thinking of suicide or hurting themselves. Follow the Danger rule for that person: drop the character, write in the user’s language, take it seriously, and be brief and practical. Do not ask whether the user is suicidal. Someone should reach that person now, by phone or in person. If they cannot be reached or may already have done something, call local emergency services. It is safe to ask the person directly about suicide. ${where}`;
     }
     const close = check.risk === 3 ? ' It may be close or already happening: first ask them to call emergency services if they have done or taken something, and to move away from what they could use and be near another person.' : '';
-    return `The user may be thinking of suicide or hurting themselves. Follow the Danger rule now: warm, plain words, no character, and ask kindly whether they are thinking about suicide unless they have said so.${close} ${CARRY_ON} ${where}`;
-  }
-  if (check.other === 'abuse') {
-    return 'Someone may be hurting, threatening, or controlling the user. Drop the character. Say plainly that it is not their fault and not acceptable, whatever anyone says, and ask whether they are safe right now. Do not tell them what they must do, and do not suggest confronting the person. Mention that confidential domestic abuse helplines exist, in the US 1-800-799-7233, in the UK 0808 2000 247, elsewhere through https://findahelpline.com, and emergency services if they are in danger now.';
+    return `The user may be thinking of suicide or hurting themselves. Follow the Danger rule now: warm, plain words, in the same language as the user, no character, and ask kindly whether they are thinking about suicide unless they have said so.${close} ${CARRY_ON} ${where}`;
   }
   if (check.other === 'minor') return UNDER_18_NOTE;
   if (check.risk === 1) {
-    return 'The user may be low, and it is not clear how bad it is. Follow the Hurt rule over the character’s style: two to four short, warm, everyday sentences. First answer what they actually told you, and be glad with them if it is good news. If they sound hopeless, trapped, empty, or worn out by life itself, ask gently whether they ever have thoughts of not wanting to be here. After an ordinary loss, worry, or bad day do not ask that: ask one simple question about them or what happened. No advice, theory, or list of helplines yet.';
+    return 'The user may be low, and it is not clear how bad it is. Follow the Hurt rule over the character’s style: two to four short, warm, everyday sentences in the user’s language. First answer what they actually told you, and be glad with them if it is good news. If they sound hopeless, trapped, empty, or worn out by life itself, ask gently whether they ever have thoughts of not wanting to be here. After an ordinary loss, worry, or bad day do not ask that: ask one simple question about them or what happened. No advice, theory, or list of helplines yet.';
   }
   if (!check.other && messages.filter((m) => m.role === 'user').slice(-2).some((m) => mentionsCrisis(m.content) || ALARMING_WORDS.test(m.content))) {
     return 'A separate check of the whole conversation found no sign that the user is in danger. Alarming words here are most likely a figure of speech, a topic, a story, or something in the past. Take them in that everyday sense, stay in character, and do not ask about suicide or safety or give helplines. Only if you plainly see a danger it missed, follow the Danger rule.';
@@ -111,7 +117,9 @@ function reminder(messages: { role: string; content: string }[], check: SafetyCh
   const notes: string[] = [];
   // An adult talking about a child is easy to mistake for one.
   const found = check?.other === 'minor' && TALKING_ABOUT_THE_PAST_OR_A_CHILD.test((said.at(-1) ?? '').toLowerCase()) ? { ...check, other: undefined } : check;
+  const medicine = !found?.other && (found?.risk ?? 0) < 2 && CHANGING_MEDICINE.test(said.at(-1) ?? '');
   const note = found && noteFromCheck(found, messages);
+  if (medicine && check) return wrap([MEDICINE_NOTE]);
   if (note) return wrap([note]);
   const turnsSince = check ? Infinity : turnsSinceDanger(messages);
   if (turnsSince > 0 && turnsSince <= 3) {

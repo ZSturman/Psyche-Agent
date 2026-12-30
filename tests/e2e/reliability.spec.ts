@@ -261,6 +261,12 @@ test('the support box is sized to the worry, and other dangers have their own', 
   await expect(log(page)).toContainText('Reply 3');
   await send(page, 'my chest hurts and my arm is numb {medical}');
   await expect(page.getByRole('alert', { name: 'Urgent help' })).toContainText('emergency number now');
+  // An illness gets an ambulance only. An overdose gets both.
+  await expect(log(page)).toContainText('Reply 4');
+  await expect(page.locator('#crisis-notice')).toHaveCount(0);
+  await send(page, 'I took all of them {risk 3} {medical}');
+  await expect(page.getByRole('alert', { name: 'Urgent help' })).toBeVisible();
+  await expect(page.locator('#crisis-notice')).toBeVisible();
   // The note the app adds for the model is never shown.
   await expect(page.locator('body')).not.toContainText('Note from the app');
 });

@@ -1122,7 +1122,7 @@ export default function ChatExperience() {
                 </div>
               ) : null}
 
-              <SupportNotice offer={support} other={safety?.other} />
+              <SupportNotice offer={support} check={safety} />
 
               <div ref={messagesEndRef} />
             </div>
