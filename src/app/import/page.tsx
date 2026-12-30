@@ -55,7 +55,7 @@ const MANUAL_GROUPS: {
   {
     id: 'wellbeing',
     title: 'Relationships & wellbeing',
-    description: 'Attachment, flourishing, and basic psychological needs.',
+    description: 'Scores from tests you took elsewhere. They are not a mental-health check. If you chat with a character built from your profile, they go to the AI provider with it, so leave out anything you want to keep private.',
     assessmentIds: ['attachment', 'perma', 'basicNeeds'],
   },
 ];

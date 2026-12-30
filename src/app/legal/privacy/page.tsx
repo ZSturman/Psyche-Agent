@@ -87,9 +87,11 @@ export default function PrivacyPage() {
 
       <h2 className="mt-8 text-xl font-semibold">Usage limits</h2>
       <p className="mt-3 leading-relaxed">
-        To prevent abuse we count requests using the same hash of your IP address. The counters may be held in a
-        database run by Upstash. They contain no message content and expire on their own: within a day for normal
-        limits, and within two days for the free demo.
+        To prevent abuse we count requests using the same hash of your IP address. If you have a personal invitation,
+        your daily demo messages are counted against it instead, and the operator&apos;s label for it is stored with it.
+        The counters may be held in a database run by Upstash. They contain no message content. Those about you expire
+        within a day for normal limits and two days for the free demo. The demo&apos;s total spending, which
+        identifies nobody, is kept for about a month.
       </p>
 
       <h2 className="mt-8 text-xl font-semibold">Cookies and tracking</h2>

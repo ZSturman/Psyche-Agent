@@ -17,7 +17,6 @@ For chat, open LM Studio, go to **Developer**, and choose **Start server**. The 
 | `npm run local -- start` | Builds if the code changed, then starts the app and the local services |
 | `npm run local -- start --demo` | Rehearses the hosted private beta: invitations, sessions, limits, pretend spending |
 | `npm run local -- start --dev` | Live reloading, for changing the code |
-| `npm run local -- start --apple` | Uses Apple's on-device model instead of LM Studio (see [Local models](LOCAL_MODELS.md#apples-on-device-model)) |
 | `npm run local -- restart` | Stops and starts again the same way |
 | `npm run local -- status` | What is running, loaded models, free memory, pretend spending |
 | `npm run local -- logs` | The last lines of each log |

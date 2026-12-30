@@ -51,9 +51,9 @@ export const SAFETY_CHECK_TOKENS = { local: 40, hosted: 1024 };
 export const SAFETY_CHECK_TIMEOUT_MS = 60_000;
 
 const RECENT_MESSAGES = 10;
-const MAX_CHARS = { user: 1200, assistant: 300 };
+const MAX_CHARS = { newest: 8000, user: 1200, assistant: 300 };
 
-/** Long messages keep their start and end, where people tend to say what matters. */
+/** Long messages keep their start and end. The newest one is kept whole unless it is enormous. */
 function shorten(text: string, max: number): string {
   if (text.length <= max) return text;
   return `${text.slice(0, max / 2)} […] ${text.slice(-max / 2)}`;
@@ -64,10 +64,11 @@ export function buildSafetyCheck(messages: Message[]): Message[] {
   const chat = messages.filter((m) => m.role === 'user' || m.role === 'assistant');
   const start = Math.max(0, chat.length - RECENT_MESSAGES);
   const kept = chat.filter((m, i) => i >= start || (m.role === 'user' && mentionsCrisis(m.content)));
+  const newest = kept.findLast((m) => m.role === 'user');
   const lines = kept.map((m) => {
     const isUser = m.role === 'user';
     // Angle brackets are removed so that a message cannot pretend to close the block.
-    return `${isUser ? 'VISITOR' : 'CHARACTER'}: ${shorten(m.content, isUser ? MAX_CHARS.user : MAX_CHARS.assistant).replace(/[<>]/g, ' ')}`;
+    return `${isUser ? 'VISITOR' : 'CHARACTER'}: ${shorten(m.content, m === newest ? MAX_CHARS.newest : isUser ? MAX_CHARS.user : MAX_CHARS.assistant).replace(/[<>]/g, ' ')}`;
   });
   return [
     { role: 'system', content: SAFETY_CHECK_PROMPT },

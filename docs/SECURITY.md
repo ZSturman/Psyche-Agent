@@ -45,7 +45,8 @@ There are no accounts, and the server keeps no messages or profiles. Its only st
 - **An interrupted reply keeps its full reservation**, so the counter can read higher than the real cost, not lower.
 - **Limits for people using their own key fall back to memory** if Redis is missing or down, and are then loose on serverless hosting.
 - **The content security policy allows inline scripts**, because the pages are static and Next.js needs them. It also allows connections to `localhost`, for local models.
-- **`npm run start` listens on the whole network** unless you add `-- -H localhost`. `npm run dev` and `npm run local` do not: in both, the server passes requests on to your local model, so nobody else should reach them.
+- **Every normal command listens on this computer only**: `npm run dev`, `npm run start`, `npm run local`, and the test servers. `npm run start:network` is the one exception, for [trying a real phone](DEVICE_TESTS.md). While it runs, anyone on the same network can use the app and, if you allowed it, your model.
+- **`DEMO_ONLY=true` closes every way to a model except the demo's own**, and the demo then stays off unless invitations or an access code are set. `npm run demo:check -- file` checks a set of settings before you deploy it.
 - **Keys in the browser are not encrypted.** Anyone with access to the device or a malicious extension can read them.
 - **Crisis detection is a list of phrases** in the browser. It misses most indirect messages: see [Safety checks](EVALUATION.md#safety-checks). The model's instructions are a second layer, and models can ignore instructions.
 - **The private-notes filter reads wording.** Notes that carry no marks and do not sound like notes would be shown. Instructions put into other words or another language would be too. They hold no secrets: anyone can read a persona's instructions under **Prompt**, and the safety rules are in the public code.

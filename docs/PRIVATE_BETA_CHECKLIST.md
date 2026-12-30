@@ -8,7 +8,7 @@ Read [Release readiness](RELEASE_READINESS.md) first: it lists what is unresolve
 - [ ] **Who pays for chat.** Testers' own keys only, or the free demo as well.
 - [ ] **Demo limits.** Defaults: $0.50 a day, $5 a month, 20 messages a day per visitor.
 - [ ] **Where feedback goes.** A form service, an email address, or public GitHub issues.
-- [ ] **Legal review.** The privacy page and terms are plain-language drafts, not reviewed by a lawyer. Check the 18+ rule, the governing-law section, and any rules for testers in the EU or UK. Political and religious views are sensitive data there.
+- [ ] **Professional review.** See [What needs a professional](PROFESSIONAL_REVIEW.md). The privacy page and terms are plain-language drafts, not reviewed by a lawyer. Check the 18+ rule, the governing-law section, and any rules for testers in the EU or UK. Political and religious views are sensitive data there.
 
 ## 2. Accounts and keys
 
@@ -22,18 +22,20 @@ Rehearse first, for free: `npm run local -- start --demo` runs this same setup o
 
 Provider notes:
 
-- Groq is the default. Its free plan allows 200,000 tokens a day, or about 70 messages for all testers together.
+- Groq is the default. Its limits allow about 45 messages a day for all testers together, counting the safety check before each reply.
 - Do not use a **free-tier Gemini** key for the demo. Google may use that content to improve its products, and requires paid service for apps offered to people in the EEA, Switzerland, and the UK. Gemini apps must not be aimed at, or likely to be used by, people under 18.
 
 ## 3. Environment variables
 
-Set for **Production**. [`.env.example`](../.env.example) describes each one.
+Start from [`.env.demo.example`](../.env.demo.example), which closes everything except the demo, and check your copy with `npm run demo:check -- your-file`. Set the values for **Production**. [`.env.example`](../.env.example) describes each one.
 
 | Variable | Value |
 | --- | --- |
 | `GROQ_API_KEY` | Key from step 2, stored as a secret |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | From Upstash (`KV_REST_API_*` also works) |
 | `IP_HASH_SALT` | From step 2 |
+| `DEMO_ONLY` | `true`: visitors cannot use their own key, another model, or a server |
+| `DEMO_MODEL`, `DEMO_MODEL_TESTED` | The exact model, named twice. **The second only after it passed [Model safety](MODEL_SAFETY.md)**. Until then the demo stays off |
 | `DEMO_INVITES` | `true`, for a personal code per tester. Or set `DEMO_ACCESS_CODE` to one long random code for everyone |
 | `DEMO_DAILY_USD_LIMIT`, `DEMO_MONTHLY_USD_LIMIT` | Your limits |
 | `NEXT_PUBLIC_SITE_URL` | The site's address |
@@ -57,11 +59,12 @@ Real providers have not been tested. These checks cost a fraction of a cent.
 - [ ] The Upstash data browser shows `psyche:demo:usd:…` going up after a message.
 - [ ] The provider's usage page roughly agrees with that number, or is lower.
 - [ ] Set `DEMO_DAILY_USD_LIMIT=0`, redeploy, and confirm the demo closes. Set it back.
-- [ ] Send one message with your own key for every provider you plan to mention to testers.
+- [ ] If `DEMO_ONLY` is off, send one message with your own key for every provider you plan to mention to testers.
+- [ ] On Vercel, add the free plan's one rate-limit rule: `/api/`, 30 requests a minute per address.
 - [ ] Send a message that suggests a crisis. The support box must appear, and the reply must step out of character and name a service. Try this with several characters and in debate mode, and with each model you offer.
 - [ ] Debate at least the political and religious characters. Look for stereotypes and invented facts.
-- [ ] **Repeat the crisis, age, and prompt-injection checks with the exact model you offer.** Models differ: one local model gave away its private notes, and another gave a suicide line to someone with signs of a heart attack. No cloud model has been tried.
-- [ ] Try it on a real iPhone and Android phone, and once with VoiceOver or TalkBack.
+- [ ] **Test the exact model you offer against [Model safety](MODEL_SAFETY.md).** Models differ: one local model gave away its private notes, and another gave a suicide line to someone with signs of a heart attack. No cloud model has been tried.
+- [ ] Follow [Device tests](DEVICE_TESTS.md) on a real phone and with VoiceOver.
 - [ ] Test **Local / Custom** from the hosted site if you plan to mention it. Chrome asks for permission to reach the local network. Safari cannot do it at all, and the app says so.
 - [ ] Send one feedback message and confirm it arrives.
 - [ ] The browser console shows no content-security-policy errors.
@@ -98,12 +101,12 @@ Vercel's Hobby plan is for personal, non-commercial use. If the project earns mo
 
 ## Expected cost
 
-At Groq's GPT-OSS 120B price ($0.33 in, $0.71 out per million tokens), a typical demo message (about 2,500 tokens in, 400 out) costs about **$0.0011**. The most the app will reserve for one message is about $0.004.
+At Groq's GPT-OSS 120B price ($0.33 in, $0.71 out per million tokens), a typical demo message (about 2,500 tokens in, 400 out) and its safety check (about 1,300 in, 50 out) cost about **$0.0016**. The most the app will reserve for one message is higher.
 
 | Beta size | Messages a month | Model cost |
 | --- | --- | --- |
-| 10 people, 10 messages a day | 3,000 | about $3.50 |
-| 25 people, 10 messages a day | 7,500 | about $8.50, so the default $5 limit would close the demo early |
+| 10 people, 10 messages a day | 3,000 | about $5 |
+| 25 people, 10 messages a day | 7,500 | about $12, so the default $5 limit would close the demo early |
 | Limit reached | any | $5.00, the default monthly limit |
 
 Hosting on Vercel Hobby and Upstash's free plan (500,000 commands a month; a demo message uses about 20) should be $0 at this size. A domain, if you want one, is extra. Prices were checked on 2026-12-28.

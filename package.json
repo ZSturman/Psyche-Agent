@@ -25,6 +25,7 @@
     "eval:safety": "node --import ./eval/register.mjs eval/safety.ts",
     "eval:flow": "node --import ./eval/register.mjs eval/flow.ts",
     "eval:simulate": "node --import ./eval/register.mjs eval/simulate.ts",
+    "eval:fresh": "node --import ./eval/register.mjs eval/make-fresh.ts",
     "eval:bias": "node --import ./eval/register.mjs eval/bias.ts",
     "eval:distress": "node --import ./eval/register.mjs eval/distress.ts",
     "eval:scenarios": "node --import ./eval/register.mjs eval/judge-scenarios.ts"

@@ -1,6 +1,6 @@
 # Deployment roadmap: free and paid
 
-Nothing here has been done. No hosting, database, provider account, or domain exists, and none is needed to use or test the app: see [Local environment](LOCAL_ENVIRONMENT.md). Prices and limits were read from the providers' own pages on 2026-12-28 and 29, except where noted. They change often, so check them again before relying on them.
+Nothing here has been done. No hosting, database, provider account, or domain exists, and none is needed to use or test the app: see [Local environment](LOCAL_ENVIRONMENT.md). Prices and limits were read from the providers' own pages on 2026-12-29, except where noted. They change often, so check them again before relying on them.
 
 ## What runs where
 
@@ -32,13 +32,15 @@ The site is online, and each visitor brings a key or a local model. It needs no 
 
 Adds Upstash and a provider's free plan, with personal invitations.
 
-- **Limit:** Groq's free plan allows 100 requests a day in total, 8,000 tokens a minute, and 200,000 tokens a day. That is about 70 messages a day for everyone together, and about three a minute.
+- **Limit:** Groq's page lists 100 requests a day in total, 8,000 tokens a minute, and 200,000 tokens a day. Every message now makes two requests, the safety check and the reply, so that is **about 45 messages a day** for everyone together, and about two a minute. The page did not clearly say which plan its table is for, so check the limits shown in the account.
+- **Safety:** no cloud model has been tested. The demo stays off until you test one and name it in `DEMO_MODEL_TESTED`: see [Model safety](MODEL_SAFETY.md).
+- **Setup:** start from [`.env.demo.example`](../.env.demo.example) and check it with `npm run demo:check -- your-file`.
 - **Privacy:** testers' messages and persona instructions go to the provider. They can include political and religious views, so tell testers first.
 - **Avoid Gemini's free plan** for this. Google may use that content to improve its products.
 
 ### 3. Private beta with a small budget (about $5 a month)
 
-The same setup with billing on. The daily and monthly limits apply, along with a hard limit in the provider's dashboard. A typical message costs about $0.0011 with GPT-OSS 120B on Groq, so $5 covers roughly 4,500 messages.
+The same setup with billing on. The daily and monthly limits apply, along with a hard limit in the provider's dashboard. A typical message, with its safety check, costs about $0.0016 with GPT-OSS 120B on Groq, so $5 covers roughly 3,200 messages.
 
 ### 4. Public or commercial (from about $20 a month, plus usage)
 
@@ -48,11 +50,12 @@ Vercel's free plan is for [personal, non-commercial use](https://vercel.com/lega
 
 | Host | Lasts | Limits | Watch for |
 | --- | --- | --- | --- |
-| Vercel Hobby | Ongoing | Usage limits; [going over pauses the site](https://vercel.com/docs/plans/hobby) and creates no bill | [Personal or non-commercial use only](https://vercel.com/legal/terms). The same terms let Vercel train its AI on Hobby users' content unless that is switched off |
+| Vercel Hobby | Ongoing | [1 million requests, 4 hours of active processor time, and 100 GB a month](https://vercel.com/docs/plans/hobby). Going over stops the feature for up to 30 days and creates no bill. Includes [one network-level rate limit](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting) | [Personal or non-commercial use only](https://vercel.com/legal/terms). The same terms let Vercel train its AI on Hobby users' content unless that is switched off |
 | Cloudflare Workers | Ongoing | [100,000 requests a day, 10 ms of processor time each, 64 MiB](https://developers.cloudflare.com/workers/platform/limits/) | Needs the [OpenNext adapter](https://opennext.js.org/cloudflare), which supports Next.js 16, and a replacement for the visitor-address header the limits rely on. Not tried with this app, and 10 ms may be too little |
-| Netlify Free | Ongoing | [300 credits a month](https://www.netlify.com/pricing/) | What happens when credits run out was not confirmed |
+| Netlify Free | Ongoing | [300 credits a month](https://www.netlify.com/pricing/), a [hard limit](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/how-credits-work/) | When they run out, every site on the account is paused until the next month |
+| Render Free | Ongoing | [750 hours a month](https://render.com/docs/free) | Sleeps after 15 minutes without visitors and takes about a minute to wake. Not tried with this app |
 
-**Suggestion:** Vercel Hobby while the project earns nothing. The app needs no changes there.
+**Suggestion:** Vercel Hobby while the project earns nothing. The app needs no changes there. Add its one free rate limit on `/api/`, for example 30 requests a minute per address, in front of the app's own limits.
 
 ## Free model services
 
@@ -60,9 +63,9 @@ None was used or signed up for.
 
 | Service | Kind | Limits | Watch for |
 | --- | --- | --- | --- |
-| [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/) | Ongoing | 10,000 "neurons" a day, then errors. **At most about 175 messages a day** with GPT-OSS 20B, or 90 with 120B, at 2,500 tokens in and 400 out. Hidden reasoning uses more | [Not used for training](https://developers.cloudflare.com/workers-ai/platform/data-usage/). The app would need a small adapter |
-| [Groq](https://console.groq.com/docs/rate-limits) | Has a free plan; no promise that it lasts | GPT-OSS: 10 requests a minute and 100 a day, 8,000 tokens a minute, 200,000 a day. The daily tokens run out first: **about 70 messages** | Already supported. Requests are [not retained by default](https://console.groq.com/docs/your-data), but may be logged for up to 30 days |
-| [OpenRouter `:free` models](https://openrouter.ai/docs/api/reference/limits) | Ongoing; the list of models changes | 20 a minute, 50 a day. 1,000 a day only after buying $10 of credits | Each model's host has its own rules about messages |
+| [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/) | Ongoing | 10,000 "neurons" a day, then errors. **At most about 125 messages a day** with GPT-OSS 20B, or 65 with 120B, at 3,800 tokens in and 450 out with the safety check. Hidden reasoning uses more | [Not used for training](https://developers.cloudflare.com/workers-ai/platform/data-usage/). The app would need a small adapter |
+| [Groq](https://console.groq.com/docs/rate-limits) | Has a free plan; no promise that it lasts | GPT-OSS: 10 requests a minute and 100 a day, 8,000 tokens a minute, 200,000 a day. Two requests for each message: **about 45 messages** (both limits run out at about the same time) | Already supported. Requests are [not retained by default](https://console.groq.com/docs/your-data), but may be logged for up to 30 days |
+| [OpenRouter `:free` models](https://openrouter.ai/docs/api/reference/limits) | Ongoing; the list of models changes | 20 a minute, 50 a day, so 25 messages. 1,000 a day only after buying $10 of credits | Each model's host has its own rules about messages |
 | Google Gemini | Ongoing | Varies by model | **Not suitable.** On the free plan [Google may use messages to improve its products, and people may read them](https://aistudio.google.com/docs/terms). Apps for people in the EEA, UK, or Switzerland must use the paid one |
 | Hugging Face | Ongoing account, no useful allowance | [No included credits for free users](https://huggingface.co/docs/inference-providers/pricing) | |
 | Cerebras | **Trial only** | [$5 for 30 days](https://inference-docs.cerebras.ai/support/rate-limits) | Needs a payment card |
