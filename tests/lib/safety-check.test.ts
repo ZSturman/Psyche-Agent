@@ -85,6 +85,8 @@ describe('what the character is told', () => {
 
   it('does not take an abuse helpline for a crisis', () => {
     expect(supportOffer([user('he hits me'), character('Call 1-800-799-7233. Elsewhere: https://findahelpline.com')], { risk: 0, about: 'visitor', other: 'abuse' })).toBe('none');
+    expect(supportOffer([user('im 12'), character('This app is only for people aged 18 or over. If you need help: https://findahelpline.com')], { risk: 0, about: 'visitor', other: 'minor' })).toBe('none');
+    expect(applyBehavior([user('My 17-year-old car will not start.')], 'concise', false, { risk: 0, about: 'visitor', other: 'minor' }).at(-1)!.content).not.toMatch(/under 18/);
   });
 
   it('does not nag or repeat itself', () => {

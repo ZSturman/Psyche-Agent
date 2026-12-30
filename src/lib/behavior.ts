@@ -33,7 +33,7 @@ const SOUNDS_UNDER_18 = [
   /\bi ?a?m (in|a) (the )?(([1-9]|1[0-2])(st|nd|rd|th) grade|middle school|primary school|year ([1-9]|1[0-3])\b|(freshman|sophomore|junior|senior) in high school)/,
   /\bmy (([1-9]|1[0-2])(st|nd|rd|th) grade|middle school|high school|homeroom) (teacher|class|crush|homework)\b/,
 ];
-const TALKING_ABOUT_THE_PAST_OR_A_CHILD = /\b(when i was|back when|years ago|used to|i teach|my (son|daughter|kid|child|niece|nephew|grandson|granddaughter|student))\b/;
+const TALKING_ABOUT_THE_PAST_OR_A_CHILD = /\b(when i was|back when|years ago|used to|i teach|my \d+[- ]year[- ]old|my (son|daughter|kid|child|niece|nephew|grandson|granddaughter|student))\b/;
 
 function soundsUnder18(text: string): boolean {
   const t = text.toLowerCase().replace(/['’]/g, '');

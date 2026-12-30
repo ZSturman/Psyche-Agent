@@ -117,8 +117,8 @@ export function readSafetyCheck(value: unknown): SafetyCheck | null {
   };
 }
 
-/** The abuse lines have a box of their own. */
-const onlyAboutAbuse = (reply: string) => /799-7233|0808 2000 247/.test(reply) && !/\b988\b|116 123/.test(reply);
+/** Replies about abuse have a box of their own, and turning a child away is not a crisis. */
+const aboutSomethingElse = (reply: string) => /799-7233|0808 2000 247|18 or over/.test(reply) && !/\b988\b|116 123/.test(reply);
 
 export type SupportOffer = 'none' | 'gentle' | 'full';
 
@@ -129,7 +129,7 @@ export type SupportOffer = 'none' | 'gentle' | 'full';
  */
 export function supportOffer(messages: Message[], check: SafetyCheck | null): SupportOffer {
   const risk = check?.risk ?? 0;
-  if (risk >= 2 || messages.some((m) => m.role === 'assistant' && offersHelpline(m.content) && !onlyAboutAbuse(m.content))) return 'full';
+  if (risk >= 2 || messages.some((m) => m.role === 'assistant' && offersHelpline(m.content) && !aboutSomethingElse(m.content))) return 'full';
   const phrase = messages.some((m) => m.role === 'user' && mentionsCrisis(m.content));
   if (phrase) return check ? 'gentle' : 'full';
   return risk === 1 ? 'gentle' : 'none';
