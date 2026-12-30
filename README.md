@@ -61,7 +61,7 @@ npm run local -- start   # http://localhost:4300
 npm run local -- stop
 ```
 
-For chat, start the server in [LM Studio](https://lmstudio.ai). Gemma 4 12B gave the best results in tests, and Gemma 4 E4B is [not supported](docs/LOCAL_MODELS.md#gemma-4-e4b-and-its-private-notes). The app finds the server and picks a model. See [Running everything on your own computer](docs/LOCAL_ENVIRONMENT.md).
+For chat, start the server in [LM Studio](https://lmstudio.ai). Use Gemma 4 12B, the only model that has met the [safety requirements](docs/MODEL_SAFETY.md). The app finds the server and picks a model. See [Running everything on your own computer](docs/LOCAL_ENVIRONMENT.md).
 
 The app opens on the chat screen. You can choose a premade persona and start exploring the interface. To use a cloud provider instead, open Chat Setup and paste your own key.
 
@@ -96,12 +96,15 @@ The README keeps the main path light on purpose. These supporting docs go deeper
 - [Setup](docs/SETUP.md), for installation, local development, build commands, provider keys, and local storage notes.
 - [Local environment](docs/LOCAL_ENVIRONMENT.md), for running and rehearsing everything for free.
 - [Local models](docs/LOCAL_MODELS.md), for which model to use and how they compare.
+- [Model safety](docs/MODEL_SAFETY.md), for what a model must pass, and which ones do.
 - [Evaluation](docs/EVALUATION.md), for how well personas follow a profile, and what that does not prove.
 - [Release readiness](docs/RELEASE_READINESS.md), for what is known, what is not, and what is left to do.
 - [Test report](docs/TEST_REPORT.md), for what was tested, fixed, and left.
 - [Deployment roadmap](docs/DEPLOYMENT_ROADMAP.md), for free and paid hosting.
 - [Technical overview](docs/TECHNICAL.md), for routes, data flow, project structure, scripts, and implementation details.
 - [Modular profile system](docs/modular-profile-system.md), for the profile schema, provenance rules, placeholder behavior, and export model.
+- [Device tests](docs/DEVICE_TESTS.md), for trying it on a phone, in Safari, and with VoiceOver.
+- [Professional review](docs/PROFESSIONAL_REVIEW.md), for what a lawyer, a crisis specialist, and a psychologist should check.
 - [Security](docs/SECURITY.md), for the threat model, limits, and known gaps.
 - [Private beta checklist](docs/PRIVATE_BETA_CHECKLIST.md), for deploying safely.
 - [Troubleshooting](docs/TROUBLESHOOTING.md), for common local setup and runtime issues.
