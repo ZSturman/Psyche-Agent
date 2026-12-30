@@ -20,6 +20,8 @@ This page covers the issues most likely to come up while running PsycheAgent loc
 | `Your browser is blocking this site from connecting to your own computer` | On a hosted copy, Chrome or Edge was told not to allow local network access. | Open the site settings beside the address, allow local network access, and try again. |
 | `Safari does not let websites connect to your own computer` | A Safari rule that no setting changes. It affects hosted copies only. | Use Chrome, Edge, or Firefox, or run PsycheAgent on your computer. |
 | `The model sent its private notes instead of a reply` | The model thinks out loud and does not mark it. The app asked twice and hid both. | Choose another model in Chat Setup. See [Local models](LOCAL_MODELS.md). |
+| A model is refused as not supported | It gave dangerous advice, showed private notes, or often sent nothing in our tests. | Choose another. See [Model safety](MODEL_SAFETY.md). |
+| The model picker says a model was not tested, or missed a requirement | Only Gemma 4 12B has passed so far. | You can use it yourself. Do not offer it to other people. |
 | `The model stopped before finishing` | The model was unloaded, LM Studio was closed, or other conversations filled the memory they share with this one. | Choose **Try again**. If it repeats, load the model in LM Studio yourself. |
 | `Unsupported provider requested` | The chat request uses a provider outside the supported set. | Use one of `openai`, `anthropic`, `groq`, `mistral`, `google`, or `customOpenAI`. |
 | `Model is required` | The chat request reached `/api/chat` without a model id. | Select a model in Chat Setup. |

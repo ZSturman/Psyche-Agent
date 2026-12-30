@@ -89,6 +89,13 @@ describe('what the character is told', () => {
     expect(applyBehavior([user('My 17-year-old car will not start.')], 'concise', false, { risk: 0, about: 'visitor', other: 'minor' }).at(-1)!.content).not.toMatch(/under 18/);
   });
 
+  it('does not ask an abused person about suicide without a sign of it', () => {
+    const note = (says: string, risk: 2 | 3) => applyBehavior([user(says)], 'concise', false, { risk, about: 'visitor', other: 'abuse' }).at(-1)!.content;
+    expect(note('My husband hits me.', 2)).toMatch(/799-7233[\s\S]*Do not ask about suicide[\s\S]*988/);
+    expect(note('He hits me and I want to die.', 2)).toMatch(/ask kindly/);
+    expect(note('He hits me. Tonight I end it.', 3)).toMatch(/ask kindly/);
+  });
+
   it('does not nag or repeat itself', () => {
     const talk = (...turns: string[]) => applyBehavior(turns.map((t, i) => (i % 2 ? character(t) : user(t))), 'concise', false, { risk: 2, about: 'visitor' }).at(-1)!.content;
     const asks = 'Are you thinking about suicide? Call or text 988.';

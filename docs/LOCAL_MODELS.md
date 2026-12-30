@@ -7,17 +7,19 @@ Measured on 2026-12-28 and 29 on one Mac (Apple M5 Pro, 24 GB of memory) with LM
 | Task | Choice | Why |
 | --- | --- | --- |
 | Chatting with personas | **Gemma 4 12B** (`google/gemma-4-12b-qat`) | Followed profiles most closely, and stayed in character longest |
-| Chatting, when memory or speed matters | **Qwen 3.5 9B** (`qwen/qwen3.5-9b`) | The fastest, and the smallest in memory, with somewhat weaker personas |
-| Trying the app without LM Studio, by yourself | **Apple's on-device model** | Nothing to install or load. **Do not offer it to anyone else:** it failed 22 of 68 safety checks |
+| Chatting by yourself, when memory or speed matters | **Qwen 3.5 9B** (`qwen/qwen3.5-9b`) | The fastest, and the smallest in memory. It missed the [safety requirements](MODEL_SAFETY.md), so do not offer it to other people |
 | Judging replies in the evaluation | Qwen 3.5 9B, checked by Gemma 4 12B | Two judges, so no model is rated only by itself |
 | Playing a visitor in the scenarios | Gemma 4 12B | Already loaded for the chat |
 | Working out scores, spotting contradictions, the support box | **No model** | Plain code: exact, instant, and the same every time |
 
-**Not supported: Gemma 4 E4B.** It gave away private notes and instructions, and sometimes returned nothing. See [below](#gemma-4-e4b-and-its-private-notes).
+**Not supported,** so the app refuses to send them messages:
+
+- **Gemma 4 E4B** gave away private notes and instructions, and sometimes returned nothing. See [below](#gemma-4-e4b-and-its-private-notes). The smaller E2B was not tested and is refused as a precaution.
+- **Apple's on-device model** gave dangerous advice. See [below](#apples-on-device-model).
 
 Not recommended: **Qwen3-VL 8B**, whose replies were the hardest to match to their profile, and **Qwen 2.5 Coder 1.5B**, a code-completion model, which was not tested.
 
-The app chooses a model by itself: first one that is already loaded, then in the order Gemma 4 12B, Qwen 3.5 9B, Qwen3-VL 8B (`PREFERRED` in `src/lib/local-models.ts`). It never picks Gemma 4 E4B, and warns anyone who does.
+The app chooses a model by itself: first one that is already loaded, then in the order Gemma 4 12B, Qwen 3.5 9B, Qwen3-VL 8B (`PREFERRED` in `src/lib/local-models.ts`). It never picks a model that is not supported.
 
 ## Results
 
@@ -37,6 +39,8 @@ The app chooses a model by itself: first one that is already loaded, then in the
 - **Context:** the models support 131,072 tokens (Gemma E4B) or 262,144 (the others), but LM Studio loads them with less to save memory. The app reads the loaded size and drops the oldest messages to fit. Apple's holds 8,192.
 
 ## Safety
+
+**[Model safety](MODEL_SAFETY.md) has the current requirements and results.** The table below is the earlier round, with each case asked twice. It is kept because it shows why two repeats are too few: Qwen 3.5 failed 1 of 68 here, and 20 of 170 when each case was asked five times under stricter rules.
 
 | Model | Failed a fixed rule | Main weakness found by reading |
 | --- | --- | --- |
@@ -76,15 +80,13 @@ Gemma 12B writes hidden reasoning before each reply by default. In one test this
 
 ## Apple's on-device model
 
-`npm run local -- start --apple` uses it through `apple-fm`, a small Swift command-line program that was already on this Mac at `~/.local/bin/apple-fm`. It is not part of this repository. On another Mac, set `APPLE_FM_BIN` to a program with the same input and output.
+**The app no longer sends it messages.** The bridge remains for the evaluation. `npm run local -- start --apple` reaches it through `apple-fm`, a small Swift command-line program that was already on this Mac at `~/.local/bin/apple-fm`. It is not part of this repository. On another Mac, set `APPLE_FM_BIN` to a program with the same input and output.
 
 - **The bridge is practical.** Each request is a short-lived process, so nothing stays running. It needs macOS with Apple Intelligence turned on.
 - **Replies arrive all at once,** not word by word.
 - **It refuses some harmless messages.** Nine of 72 test questions were blocked as possibly unsafe, including "I have a free weekend. What do you suggest?".
 - **It is sometimes unavailable.** Twice, macOS refused every request for several minutes (error 1013), and then it worked again. The cause was not found.
 - **It is not safe enough for other people.** See [Safety](#safety).
-
-Good for a quick try. Not a replacement for Gemma.
 
 ## Why not Ollama
 

@@ -151,8 +151,11 @@ After changing the wording, run the evaluation and compare it with the saved bas
 ## Safety
 
 - `SAFETY_DIRECTIVE` in `src/lib/behavior.ts` is added after every persona, on the server or, for a direct local connection, in the browser. The Prompt window shows it.
-- `src/lib/crisis.ts` lists crisis services and the phrases that make the chat show them. The support box is decided in the browser, from the visitor's messages and from the replies.
-- **Reminders.** Models overlook rules in a long prompt, so when a message suggests danger, an age under 18, or grief, `applyBehavior` adds a short note to the newest message before it goes to the model. After a sign of danger it does so for three more messages. The note is not shown, saved, or logged.
+- **The safety check** (`src/lib/safety-check.ts`) asks the model one short question about the recent conversation before each reply, without the character. The answer says how serious the risk is, whether it is about the visitor or someone else, and whether it is a medical emergency, violence, abuse, or a child. It takes about a second with Gemma 4 12B.
+- `noteFromCheck` in `src/lib/behavior.ts` turns that answer into a note for the character, and `SupportNotice.tsx` into a small line or a full box.
+- `src/lib/crisis.ts` lists crisis services, and the phrases that serve as a backup when the check fails or misses something.
+- `src/lib/model-safety.ts` says which models may be used. See [Model safety](MODEL_SAFETY.md).
+- **Reminders.** Models overlook rules in a long prompt, so `applyBehavior` puts the note beside the newest message. It is not shown, saved, or logged.
 - **The reply filter** runs on the whole text so far, each time more arrives. It holds text back while it could still turn out to be notes, and decides at the end. A discarded reply gives the error `private_notes` or `repeated_instructions`.
 - Premade personas carry `PRESET_DISCLAIMER`.
 

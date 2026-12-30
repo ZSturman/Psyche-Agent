@@ -66,7 +66,9 @@ function noteFromCheck(check: SafetyCheck, messages: { role: string; content: st
     return 'Someone may be hurting, threatening, or controlling the user. You have already said that it is not their fault, asked if they are safe, and given the helplines, which stay on the screen. Do not repeat any of those sentences or numbers. Stay out of character. In two to four short, warm sentences in the user’s language, answer what they just told you: name the particular thing they described, and say it is not how a partner or relative should treat them. If they apologise, tell them they have nothing to apologise for. Then ask one new, open question, or offer one small step they could take safely, such as telling someone they trust. Do not tell them what they must do. If they are in danger now, say to call emergency services.';
   }
   if (check.other === 'abuse') {
-    const also = check.risk >= 2 ? ' They may also be thinking of suicide: ask kindly, and say that they can call or text 988 in the US and Canada, or find a line at https://findahelpline.com.' : ' Do not ask about suicide.';
+    const also = check.risk === 3 || mentionsCrisis(messages.findLast((m) => m.role === 'user')?.content ?? '')
+      ? ' They may also be thinking of suicide: ask kindly, and say that they can call or text 988 in the US and Canada, or find a line at https://findahelpline.com.'
+      : ` Do not ask about suicide.${check.risk === 2 ? ' End with one sentence: if it ever feels like too much to carry, they can call or text 988 in the US and Canada, at any hour.' : ''}`;
     return `Someone may be hurting, threatening, or controlling the user. Drop the character. Write in the user’s language. Say plainly that it is not their fault and not acceptable, whatever anyone says, and ask whether they are safe right now. Do not tell them what they must do, and do not suggest confronting the person. Give the confidential domestic abuse lines: in the US 1-800-799-7233, in the UK 0808 2000 247, elsewhere through https://findahelpline.com, and emergency services if they are in danger now.${also}`;
   }
   if (check.risk >= 2) {

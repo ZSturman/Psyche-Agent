@@ -44,6 +44,9 @@ that are not faults in the app, so rerun failures with
 To use browsers that are already installed, set `CHROME_BIN`, `FIREFOX_BIN`, or
 `WEBKIT_BIN` to the program. Playwright's WebKit is close to Safari but is not Safari.
 
+The model evaluations (`npm run eval:…`) are separate, slow, and need a real model. See
+[Evaluation](../docs/EVALUATION.md) and [Model safety](../docs/MODEL_SAFETY.md).
+
 Scenarios need the app (`npm run local -- start`) and a model in LM Studio. They fail if
 anything that looks like private notes is drawn on the page, even for a moment. Read the
 saved conversations in `build/scenarios/` as well: a pass does not mean a good reply.

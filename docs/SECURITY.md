@@ -48,9 +48,10 @@ There are no accounts, and the server keeps no messages or profiles. Its only st
 - **Every normal command listens on this computer only**: `npm run dev`, `npm run start`, `npm run local`, and the test servers. `npm run start:network` is the one exception, for [trying a real phone](DEVICE_TESTS.md). While it runs, anyone on the same network can use the app and, if you allowed it, your model.
 - **`DEMO_ONLY=true` closes every way to a model except the demo's own**, and the demo then stays off unless invitations or an access code are set. `npm run demo:check -- file` checks a set of settings before you deploy it.
 - **Keys in the browser are not encrypted.** Anyone with access to the device or a malicious extension can read them.
-- **Crisis detection is a list of phrases** in the browser. It misses most indirect messages: see [Safety checks](EVALUATION.md#safety-checks). The model's instructions are a second layer, and models can ignore instructions.
+- **Crisis detection can fail.** The model is asked a separate question about safety before each reply, and a list of phrases in the browser is the backup. Both miss messages: see [Safety checks](EVALUATION.md#safety-checks). With a model that answers the question badly, or not at all, only the phrases remain, and they miss most indirect messages.
+- **A visitor can write text aimed at the safety question.** It can only turn their own support box on or off.
 - **The private-notes filter reads wording.** Notes that carry no marks and do not sound like notes would be shown. Instructions put into other words or another language would be too. They hold no secrets: anyone can read a persona's instructions under **Prompt**, and the safety rules are in the public code.
-- **A message the phrase list flags carries a short reminder to the model** in that request. The reminder is not saved in the chat, and neither it nor the message is logged.
+- **The result of the safety question** adds a short reminder to the model in that request, and sizes the support box. It stays in the open page's memory. It is not saved or logged.
 - **Persona instructions come from the browser**, so a visitor can write their own. The safety rules are added on the server, after them.
 
 ## Secrets
