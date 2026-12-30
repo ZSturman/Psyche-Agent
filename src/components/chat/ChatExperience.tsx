@@ -59,7 +59,7 @@ const FALLBACK_RUNTIME_CONFIG: LLMRuntimeConfig = {
   defaultModel: getDefaultModel('openai'),
   credentialMode: 'user',
   models: MODEL_CATALOG,
-  demo: { status: 'off', requiresCode: false, hasAccess: false, local: false, messagesPerDay: 0 },
+  demo: { only: false, status: 'off', requiresCode: false, hasAccess: false, local: false, messagesPerDay: 0 },
   localProxy: false,
 };
 
@@ -172,6 +172,7 @@ export default function ChatExperience() {
         // Keep saved settings only if they can still be used.
         const canKeep =
           savedConfig !== null &&
+          !config.demo.only &&
           ((savedConfig.provider === 'customOpenAI' && savedConfig.credentialMode === 'user') ||
             (savedConfig.credentialMode === 'user'
               ? Boolean(savedConfig.apiKey)
@@ -276,12 +277,14 @@ export default function ChatExperience() {
   /** Explains what is missing before a message can be sent, or returns null. */
   function findSetupProblem(): ChatProblem | null {
     if (isDemo) {
-      if (runtimeConfig.demo.requiresCode && !runtimeConfig.demo.hasAccess) {
-        return { code: 'demo_code_required', message: 'Enter the access code from your invitation in Chat Setup to use the free demo.' };
+      if (providerIsAppHosted) {
+        return runtimeConfig.demo.requiresCode && !runtimeConfig.demo.hasAccess
+          ? { code: 'demo_code_required', message: 'Enter the access code from your invitation in Chat Setup to use the free demo.' }
+          : null;
       }
-      return providerIsAppHosted
-        ? null
-        : { code: 'missing_key', message: 'The free demo is not available. Add your own API key in Chat Setup.' };
+      return runtimeConfig.demo.only
+          ? { code: 'demo_unavailable', message: runtimeConfig.demo.status === 'used_up' ? 'The demo has reached its limit for now. Try again tomorrow.' : 'Chat is not available right now. Try again later.' }
+          : { code: 'missing_key', message: 'The free demo is not available. Add your own API key in Chat Setup.' };
     }
     if (provider === 'customOpenAI') {
       if (!baseURL.trim()) return { message: 'Set the base URL for your local server in Chat Setup.' };
@@ -562,6 +565,7 @@ export default function ChatExperience() {
             Model &amp; credentials
           </h3>
 
+          {runtimeConfig.demo.only ? null : (
           <div className="mb-4 grid gap-4 sm:grid-cols-3">
           <div>
             <div className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
@@ -660,6 +664,7 @@ export default function ChatExperience() {
             {!isDemo && model.trim() ? <p role="status" className="mt-2 text-sm text-muted-foreground">{getModelSafety(model).note}</p> : null}
           </div>
         </div>
+          )}
 
         {!isDemo && runtimeConfig.demo.status === 'used_up' ? (
           <p className="mb-4 text-sm text-muted-foreground">The free demo has reached its limit for now. You can keep chatting with your own key.</p>

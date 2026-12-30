@@ -9,6 +9,7 @@ import {
   MAX_BODY_BYTES,
   getAppKeyAllowedProviders,
   isChatDisabled,
+  isDemoOnly,
   isLocalProxyEnabled,
   isModelAllowed,
   isProvider,
@@ -74,6 +75,8 @@ function isSafeForDemo(model: string | undefined): boolean {
 }
 
 function isDemoConfigured(provider: LLMProvider): boolean {
+  // An open link plus a shared key is an open wallet.
+  if (isDemoOnly() && !isAccessRestricted()) return false;
   if (provider === 'customOpenAI') return isSafeForDemo(getLocalDemo()?.model.id) && isDemoStoreReady();
   return (
     Boolean(getEnvKey(provider)) &&
@@ -94,6 +97,8 @@ function fail(
   if (extra?.safety) body.safety = extra.safety;
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...extra?.headers } });
 }
+
+const orOwnKey = (advice: string) => (isDemoOnly() ? '' : advice);
 
 type ChatLogContext = {
   ipHash: string;
@@ -126,7 +131,8 @@ export async function GET(req: NextRequest) {
   const configured = isChatDisabled() ? [] : getDemoProviderOrder().filter(isDemoConfigured);
   const ready = configured.length > 0 && (await isDemoBudgetLeft());
   const demoProvider = ready ? configured[0] : undefined;
-  const localAI = await findLocalAI();
+  const only = isDemoOnly();
+  const localAI = only ? null : await findLocalAI();
 
   const config: LLMRuntimeConfig = {
     availability: {
@@ -142,11 +148,12 @@ export async function GET(req: NextRequest) {
     defaultModel: demoProvider
       ? (getDemoModel(demoProvider, catalog)?.id ?? null)
       : (localAI?.model ?? getDefaultModel('openai', catalog)),
-    credentialMode: demoProvider ? 'app' : 'user',
+    credentialMode: demoProvider || only ? 'app' : 'user',
     models: Object.fromEntries(
       Object.entries(catalog).map(([provider, models]) => [provider, models.map(({ id, label }) => ({ id, label }))])
     ) as LLMRuntimeConfig['models'],
     demo: {
+      only,
       status: ready ? 'ready' : configured.length > 0 ? 'used_up' : 'off',
       requiresCode: isAccessRestricted(),
       hasAccess: (await checkAccess(req.cookies.get(SESSION_COOKIE)?.value).catch(() => null)) !== null,
@@ -186,6 +193,10 @@ export async function POST(req: NextRequest) {
   const ownKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
   // A local server needs no key. Leaving out its address asks for the local demo rehearsal.
   const isDemo = !ownKey && (provider !== 'customOpenAI' || body.baseURL === undefined);
+
+  if (isDemoOnly() && !isDemo) {
+    return fail(403, 'invalid_request', 'This copy only offers its own model. Your own key or server cannot be used here.');
+  }
 
   if (typeof body.model !== 'string' || !body.model.trim()) {
     return fail(400, 'invalid_request', 'Model is required.');
@@ -252,7 +263,9 @@ export async function POST(req: NextRequest) {
   if (isDemo) {
     const envKey = getEnvKey(provider) ?? '';
     if (!isDemoConfigured(provider)) {
-      return fail(400, 'missing_key', `Add your own ${PROVIDER_LABELS[provider]} API key in Chat Setup.`);
+      return isDemoOnly()
+        ? fail(503, 'demo_unavailable', 'Chat is not available right now. Try again later.')
+        : fail(400, 'missing_key', `Add your own ${PROVIDER_LABELS[provider]} API key in Chat Setup.`);
     }
     // Browsers always send Origin on a POST, so its absence means a script.
     if (process.env.NODE_ENV === 'production' && !req.headers.get('origin')) {
@@ -262,7 +275,7 @@ export async function POST(req: NextRequest) {
     try {
       access = await checkAccess(req.cookies.get(SESSION_COOKIE)?.value);
     } catch {
-      return fail(503, 'demo_unavailable', 'The free demo is unavailable right now. Try again later or use your own key.');
+      return fail(503, 'demo_unavailable', `The free demo is unavailable right now. Try again later${orOwnKey(' or use your own key')}.`);
     }
     if (!access) {
       logChat('warn', 'demo_code_rejected', logCtx);
@@ -308,12 +321,12 @@ export async function POST(req: NextRequest) {
     if (!reserved.ok) {
       logChat('warn', `demo_denied_${reserved.reason}`, logCtx);
       if (reserved.reason === 'visitor_limit') {
-        return fail(429, 'demo_visitor_limit', 'You have used today’s free demo messages. Come back tomorrow, or add your own API key in Chat Setup to keep going.');
+        return fail(429, 'demo_visitor_limit', `You have used today’s free demo messages. Come back tomorrow${orOwnKey(', or add your own API key in Chat Setup to keep going')}.`);
       }
       if (reserved.reason === 'budget') {
-        return fail(429, 'demo_used_up', 'The free demo has reached its limit for now. Add your own API key in Chat Setup to keep going.');
+        return fail(429, 'demo_used_up', `The free demo has reached its limit for now.${orOwnKey(' Add your own API key in Chat Setup to keep going.')}`);
       }
-      return fail(503, 'demo_unavailable', 'The free demo is unavailable right now. Try again later or use your own key.');
+      return fail(503, 'demo_unavailable', `The free demo is unavailable right now. Try again later${orOwnKey(' or use your own key')}.`);
     }
     reservation = reserved.reservation;
   }
@@ -380,7 +393,7 @@ export async function POST(req: NextRequest) {
     const problem = failure ?? { status: 502, code: 'provider_error' as const, message: 'The provider sent an empty response.' };
     const suggestion = catalog[provider].find((m) => m.id !== used.id)?.id;
     if (isDemo && problem.code === 'model_unavailable') {
-      return fail(503, 'demo_unavailable', 'The free demo is unavailable right now. Try again later or use your own key.');
+      return fail(503, 'demo_unavailable', `The free demo is unavailable right now. Try again later${orOwnKey(' or use your own key')}.`);
     }
     return fail(problem.status, problem.code, problem.message, {
       suggestedModel: problem.code === 'model_unavailable' ? suggestion : undefined,

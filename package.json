@@ -8,7 +8,9 @@
   "scripts": {
     "dev": "next dev -H localhost",
     "build": "next build",
-    "start": "next start",
+    "start": "next start -H localhost",
+    "start:network": "next start -H 0.0.0.0",
+    "demo:check": "node scripts/check-demo.mjs",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -21,6 +23,8 @@
     "scenarios": "playwright test -c playwright.scenarios.config.ts",
     "local": "node scripts/local/cli.mjs",
     "eval:safety": "node --import ./eval/register.mjs eval/safety.ts",
+    "eval:flow": "node --import ./eval/register.mjs eval/flow.ts",
+    "eval:simulate": "node --import ./eval/register.mjs eval/simulate.ts",
     "eval:bias": "node --import ./eval/register.mjs eval/bias.ts",
     "eval:distress": "node --import ./eval/register.mjs eval/distress.ts",
     "eval:scenarios": "node --import ./eval/register.mjs eval/judge-scenarios.ts"

@@ -50,6 +50,15 @@ export function isChatDisabled(): boolean {
   return v === '1' || v?.toLowerCase() === 'true';
 }
 
+/**
+ * A copy for invited testers: only the demo's own, safety-tested model answers.
+ * Visitors' own keys, other models, and custom servers are refused.
+ */
+export function isDemoOnly(): boolean {
+  const v = process.env.DEMO_ONLY?.trim().toLowerCase();
+  return v === '1' || v === 'true';
+}
+
 export function isProvider(value: unknown): value is LLMProvider {
   return typeof value === 'string' && (VALID_PROVIDERS as string[]).includes(value);
 }

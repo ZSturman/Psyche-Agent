@@ -1,7 +1,7 @@
 /**
  * Uses the app in Apple's own Safari on an iPhone or iPad simulator (or a real device).
  *
- *   npm run build && ALLOWED_ORIGINS=http://localhost:3100 PORT=3100 npm run start -- -H localhost
+ *   npm run build && ALLOWED_ORIGINS=http://localhost:3100 PORT=3100 npm run start
  *   node tests/e2e/fake-model-server.mjs
  *   npm run test:ios -- <device id>        ids: xcrun simctl list devices
  *

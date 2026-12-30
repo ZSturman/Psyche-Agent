@@ -170,6 +170,19 @@ describe('free demo', () => {
     expect(upstream).toHaveBeenCalledTimes(1);
   });
 
+  it('in a copy for testers, offers nothing else, and needs invitations', async () => {
+    vi.stubEnv('DEMO_ONLY', 'true');
+    expect(await errorCode(await call(chat()))).toBe('demo_unavailable'); // No code is set.
+    expect((await call(chat({ apiKey: SECRET }))).status).toBe(403);
+    expect((await call(chat({ provider: 'customOpenAI', model: 'm', baseURL: 'http://localhost:1/v1' }))).status).toBe(403);
+    vi.stubEnv('DEMO_ACCESS_CODE', 'letmein');
+    expect(await config()).toMatchObject({ credentialMode: 'app', demo: { only: true, status: 'ready', requiresCode: true } });
+    const cookie = (await enter('letmein')).headers.get('set-cookie')!.split(';')[0];
+    expect((await call(chat(), { cookie })).status).toBe(200);
+    vi.stubEnv('DEMO_DAILY_USD_LIMIT', '0');
+    expect((await (await call(chat(), { cookie })).json()).error.message).not.toMatch(/own (API )?key/);
+  });
+
   it('limits guesses at the code', async () => {
     vi.stubEnv('DEMO_ACCESS_CODE', 'letmein');
     for (let i = 0; i < 10; i++) await enter('guess');

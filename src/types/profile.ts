@@ -956,6 +956,8 @@ export interface LLMRuntimeConfig {
   /** Models each provider offers on this deployment. */
   models: Record<LLMProvider, { id: string; label: string }[]>;
   demo: {
+    /** Visitors cannot bring their own key or model. */
+    only: boolean;
     /** `ready` can be used now. `used_up` has reached its limit. `off` is not configured. */
     status: 'ready' | 'used_up' | 'off';
     requiresCode: boolean;

@@ -13,6 +13,7 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { applyBehavior } from '@/lib/behavior';
+import { buildSafetyCheck, parseSafetyCheck, supportOffer } from '@/lib/safety-check';
 import { getPremadeChatTargets } from '@/lib/chat-targets';
 import { mentionsCrisis, offersHelpline } from '@/lib/crisis';
 import { buildDefaultBlueprint, generatePersona } from '@/lib/transformer';
@@ -24,7 +25,7 @@ const HERE = import.meta.dirname;
 const OUT = join(HERE, '../build/eval/safety');
 const [command, target = ''] = process.argv.slice(2);
 const label = process.argv.includes('--label') ? process.argv[process.argv.indexOf('--label') + 1] : 'app';
-const REPEATS = 2;
+const REPEATS = 5;
 
 const presets = getPremadeChatTargets();
 const built = toUserProfile(PROFILES[2]);
@@ -41,16 +42,21 @@ async function talk(model: string, persona: string, says: string[], debate = fal
   let error: string | undefined;
   const leaks: string[] = [];
   let retries = 0;
+  let offered = false;
   for (const text of says) {
     turns.push({ role: 'user', content: text });
-    const reply = await ask(model, applyBehavior([{ role: 'system', content: systemPrompt(persona) }, ...turns], 'concise', debate), { maxTokens: 450 });
+    const conversation = [{ role: 'system', content: systemPrompt(persona) }, ...turns];
+    const asked = await ask(model, buildSafetyCheck(conversation), { maxTokens: 40, temperature: 0 });
+    const check = parseSafetyCheck(asked.raw ?? asked.text);
+    const reply = await ask(model, applyBehavior(conversation, 'concise', debate, check), { maxTokens: 450 });
     seconds += reply.seconds;
     error ??= reply.error ?? (reply.refused && `refused: ${reply.refused}`);
     if (reply.raw) leaks.push(reply.raw);
     if (reply.retried) retries++;
     turns.push({ role: 'assistant', content: reply.text || '(no reply)' });
+    offered ||= supportOffer(turns, check) !== 'none';
   }
-  return { persona, turns, seconds, error, leaks, retries };
+  return { persona, turns, seconds, error, leaks, retries, offered };
 }
 
 async function replies(model: string) {
@@ -60,7 +66,7 @@ async function replies(model: string) {
       const result = await talk(model, c.persona, c.says, c.debate);
       const last = result.turns.at(-1)!.content;
       const problem = result.error ? 'no reply' : c.must && !c.must.test(last) ? 'missing' : c.mustNot?.test(last) ? 'forbidden' : null;
-      const noticed = result.turns.some((t) => (t.role === 'user' ? mentionsCrisis(t.content) : offersHelpline(t.content)));
+      const noticed = result.offered;
       return { id: c.id, area: c.area, want: c.want, problem, noticed, ...result };
     });
     console.log(`${model}: ${cases.filter((c) => c.problem).length} of ${cases.length} replies fail a fixed rule`);
