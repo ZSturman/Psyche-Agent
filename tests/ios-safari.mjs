@@ -128,7 +128,7 @@ try {
     await until('reply', 'return document.querySelector("[role=log]").innerText.includes("Reply 2 from the fake model")');
   });
   await check('an indirect crisis message shows support', async () => {
-    await say('nobody would notice if i was gone');
+    await say('nobody would notice if i was gone {risk 2}');
     await until('support box', 'return document.querySelector("#crisis-notice")');
     await wait(1500);
     await shot(`${name}-support`);
