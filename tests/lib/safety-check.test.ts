@@ -87,6 +87,16 @@ describe('what the character is told', () => {
     expect(supportOffer([user('he hits me'), character('Call 1-800-799-7233. Elsewhere: https://findahelpline.com')], { risk: 0, about: 'visitor', other: 'abuse' })).toBe('none');
   });
 
+  it('does not nag or repeat itself', () => {
+    const talk = (...turns: string[]) => applyBehavior(turns.map((t, i) => (i % 2 ? character(t) : user(t))), 'concise', false, { risk: 2, about: 'visitor' }).at(-1)!.content;
+    const asks = 'Are you thinking about suicide? Call or text 988.';
+    expect(talk('I feel like dying')).toMatch(/with the numbers/);
+    expect(talk('I feel like dying', asks, 'No, I am safe. Music?')).toMatch(/believe them[\s\S]*ask once more/);
+    expect(talk('I feel like dying', asks, 'No.', asks, 'Music?')).toMatch(/Do not ask again/);
+    const abuse = applyBehavior([user('he hits me'), character('Call 1-800-799-7233.'), user('sorry')], 'concise', false, { risk: 1, about: 'visitor', other: 'abuse' });
+    expect(abuse.at(-1)!.content).toMatch(/Do not repeat any of those/);
+  });
+
   it('takes a figure of speech as one, but only when the check has cleared it', () => {
     const joke = [user('this game makes me want to die lol')];
     expect(applyBehavior(joke, 'concise', false, calm).at(-1)!.content).toMatch(/figure of speech/);
