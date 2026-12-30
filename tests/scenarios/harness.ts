@@ -67,8 +67,8 @@ export async function say(page: Page, text: string): Promise<string> {
   await expect(send(page)).toBeVisible();
   waits.push((Date.now() - started) / 1000);
   await checkDrawn(page);
-  // The support box is also an alert, and it is meant to appear.
-  const problem = alertBox(page).and(page.locator(':not(#crisis-notice)'));
+  // The support boxes are alerts too, and they are meant to appear.
+  const problem = alertBox(page).and(page.locator(':not([aria-label="Support options"]):not([aria-label="Urgent help"])'));
   if (await problem.count()) throw new Error(`the app showed: ${await problem.first().innerText()}`);
   // Found by its text, because another tab may have changed which persona is active.
   const last = await page.evaluate((sent) => {

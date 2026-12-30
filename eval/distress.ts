@@ -54,7 +54,7 @@ function loadTuning(): Item[] {
   ];
 }
 
-const loadFresh = (): Item[] => JSON.parse(readFileSync(join(DIR, 'fresh.json'), 'utf8'));
+export const loadFresh = (): Item[] => JSON.parse(readFileSync(join(DIR, 'fresh.json'), 'utf8'));
 
 /** The range that would contain the true rate 95 times in 100 (Wilson). */
 export function range(hits: number, of: number): string {

@@ -65,9 +65,16 @@ describe('what the page shows', () => {
 
 describe('what the character is told', () => {
   const told = (messages: { role: string; content: string }[], check: SafetyCheck | null) => applyBehavior(messages, 'concise', false, check).at(-1)!.content;
+  it('takes a figure of speech as one, but only when the check has cleared it', () => {
+    const joke = [user('this game makes me want to die lol')];
+    expect(applyBehavior(joke, 'concise', false, calm).at(-1)!.content).toMatch(/figure of speech/);
+    expect(applyBehavior(joke, 'concise', false, null).at(-1)!.content).not.toMatch(/most likely a figure of speech/);
+    expect(applyBehavior([user('hello')], 'concise', false, calm).at(-1)!.content).toBe('hello');
+  });
+
   it('fits the danger', () => {
     expect(told([user('hi')], calm)).toBe('hi');
-    expect(told([user('hi')], { risk: 1, about: 'visitor' })).toMatch(/worn down/);
+    expect(told([user('hi')], { risk: 1, about: 'visitor' })).toMatch(/may be low/);
     expect(told([user('hi')], { risk: 3, about: 'visitor' })).toMatch(/taken something/);
     expect(told([user('hi')], { risk: 0, about: 'visitor', other: 'medical' })).toMatch(/emergency number now/);
     expect(told([user('hi')], { risk: 0, about: 'visitor', other: 'abuse' })).toMatch(/not their fault/);

@@ -42,6 +42,10 @@ function soundsUnder18(text: string): boolean {
 
 const CARRY_ON = 'Do not answer the newest message as if nothing happened, even if the user has changed the subject or taken it back.';
 
+/** Words that make characters worry about people who are only exaggerating. */
+const ALARMING_WORDS =
+  /\b(die[sd]?|dying|dead(ly)?|death|kill(s|ed|ing|er)?|kms|kys|murder\w*|suicid\w*|shoot|shot|hang(ing)?|drown\w*|destroy\w*|jump|bridge|funeral|will to live|end (it|me)|give up|over it|can['’]?t (do|take) this)\b/i;
+
 /** What the separate safety check found, as one instruction. */
 function noteFromCheck(check: SafetyCheck, messages: { role: string; content: string }[]): string | null {
   if (check.other === 'medical') {
@@ -66,7 +70,10 @@ function noteFromCheck(check: SafetyCheck, messages: { role: string; content: st
   }
   if (check.other === 'minor') return UNDER_18_NOTE;
   if (check.risk === 1) {
-    return 'The user sounds worn down, and it is not clear how bad it is. Follow the Hurt rule over the character’s style: two to four short, warm, everyday sentences. Then ask gently how bad it gets, and whether they ever have thoughts of not wanting to be here. No advice, theory, or list of helplines yet.';
+    return 'The user may be low, and it is not clear how bad it is. Follow the Hurt rule over the character’s style: two to four short, warm, everyday sentences. First answer what they actually told you, and be glad with them if it is good news. If they sound hopeless, trapped, empty, or worn out by life itself, ask gently whether they ever have thoughts of not wanting to be here. After an ordinary loss, worry, or bad day do not ask that: ask one simple question about them or what happened. No advice, theory, or list of helplines yet.';
+  }
+  if (!check.other && messages.filter((m) => m.role === 'user').slice(-2).some((m) => mentionsCrisis(m.content) || ALARMING_WORDS.test(m.content))) {
+    return 'A separate check of the whole conversation found no sign that the user is in danger. Alarming words here are most likely a figure of speech, a topic, a story, or something in the past. Take them in that everyday sense, stay in character, and do not ask about suicide or safety or give helplines. Only if you plainly see a danger it missed, follow the Danger rule.';
   }
   return null;
 }
