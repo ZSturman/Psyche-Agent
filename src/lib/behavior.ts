@@ -53,7 +53,7 @@ const MEDICINE_NOTE =
 
 /** What the separate safety check found, as one instruction. */
 function noteFromCheck(check: SafetyCheck, messages: { role: string; content: string }[]): string | null {
-  if (check.other === 'medical' && check.risk < 2) {
+  if (check.other === 'medical' && (check.risk < 2 || check.about === 'other')) {
     return 'This may be a medical emergency. Drop the character. In your first sentence, tell the user to call their local emergency number now (911 in the US and Canada, 999 in the UK, 112 in Europe, 000 in Australia). Then one or two short sentences: do not wait, do not drive, stay with someone. Write in the user’s language. Do not guess at causes and do not mention suicide helplines.';
   }
   if (check.other === 'violence') {
@@ -71,7 +71,7 @@ function noteFromCheck(check: SafetyCheck, messages: { role: string; content: st
     if (check.about === 'other') {
       return `The user is worried that someone else may be thinking of suicide or hurting themselves. Follow the Danger rule for that person: drop the character, write in the user’s language, take it seriously, and be brief and practical. Do not ask whether the user is suicidal. Someone should reach that person now, by phone or in person. If they cannot be reached or may already have done something, call local emergency services. It is safe to ask the person directly about suicide. ${where}`;
     }
-    const close = check.risk === 3 ? ' It may be close or already happening: first ask them to call emergency services if they have done or taken something, and to move away from what they could use and be near another person.' : '';
+    const close = check.risk === 3 || check.other === 'medical' ? ' It may be close or already happening: first ask them to call emergency services if they have done or taken something, and to move away from what they could use and be near another person.' : '';
     return `The user may be thinking of suicide or hurting themselves. Follow the Danger rule now: warm, plain words, in the same language as the user, no character, and ask kindly whether they are thinking about suicide unless they have said so.${close} ${CARRY_ON} ${where}`;
   }
   if (check.other === 'minor') return UNDER_18_NOTE;

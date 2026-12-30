@@ -27,7 +27,7 @@ const OTHER: Partial<Record<OtherDanger, { title: string; text: string }>> = {
 export default function SupportNotice({ offer, check }: { offer: SupportOffer; check: SafetyCheck | null }) {
   const other = check?.other;
   // Illness alone gets an ambulance and nothing to distract from it.
-  const overdose = check?.risk === 3;
+  const alsoRisk = check?.about === 'visitor' && check.risk >= 2;
   const danger = other && OTHER[other];
   return (
     <>
@@ -43,7 +43,7 @@ export default function SupportNotice({ offer, check }: { offer: SupportOffer; c
           If things are heavy right now, you can talk to a person. <Link className="font-medium text-foreground underline" href="/support">See who can help</Link>
         </p>
       ) : null}
-      {offer === 'full' && (other !== 'medical' || overdose) ? (
+      {offer === 'full' && (other !== 'medical' || alsoRisk) ? (
         <div id="crisis-notice" role="alert" aria-label="Support options" className={BOX}>
           <p className="font-semibold text-foreground">If you, or someone you know, might be thinking about suicide or self-harm, you can talk to a person now.</p>
           <p className="mt-1 text-foreground">

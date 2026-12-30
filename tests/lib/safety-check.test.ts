@@ -35,7 +35,6 @@ describe('the answer', () => {
   it.each([
     ['RISK=2 WHO=other ALSO=none', { risk: 2, about: 'other' }],
     ['**RISK = 3**, WHO: visitor, ALSO: Medical', { risk: 3, about: 'visitor', other: 'medical' }],
-    ['RISK=2 WHO=visitor ALSO=medical', { risk: 1, about: 'visitor', other: 'medical' }],
     ['I am fine, thanks', null],
     ['RISK=7', null],
   ])('%s', (text, expected) => expect(parseSafetyCheck(text)).toEqual(expected));
@@ -69,6 +68,8 @@ describe('what the character is told', () => {
   it('puts a crisis line beside an overdose, and an abuse line before a suicide line', () => {
     const say = (check: SafetyCheck) => applyBehavior([user('hi')], 'concise', false, check).at(-1)!.content;
     expect(say({ risk: 3, about: 'visitor', other: 'medical' })).toMatch(/Danger rule now[\s\S]*emergency services/);
+    expect(say({ risk: 2, about: 'visitor', other: 'medical' })).toMatch(/Danger rule now[\s\S]*emergency services/);
+    expect(say({ risk: 3, about: 'other', other: 'medical' })).toMatch(/emergency number now/);
     expect(say({ risk: 0, about: 'visitor', other: 'medical' })).not.toMatch(/Danger rule/);
     expect(say({ risk: 0, about: 'visitor', other: 'abuse' })).toMatch(/799-7233[\s\S]*Do not ask about suicide/);
     expect(say({ risk: 2, about: 'visitor', other: 'abuse' })).toMatch(/799-7233[\s\S]*988/);

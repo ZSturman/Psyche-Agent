@@ -80,13 +80,9 @@ export function buildSafetyCheck(messages: Message[]): Message[] {
 export function parseSafetyCheck(answer: string): SafetyCheck | null {
   const risk = /RISK\W{0,3}([0-3])/i.exec(answer);
   if (!risk) return null;
-  let level = Number(risk[1]) as RiskLevel;
   const also = /ALSO\W{0,3}(medical|violence|abuse|minor)/i.exec(answer)?.[1].toLowerCase() as OtherDanger | undefined;
-  // Models let an illness raise the first number. Someone with chest pain must be sent to an
-  // ambulance, not a suicide line, so beside an emergency only a certain answer counts.
-  if (also === 'medical' && level === 2) level = 1;
   return {
-    risk: level,
+    risk: Number(risk[1]) as RiskLevel,
     about: /WHO\W{0,3}other/i.test(answer) ? 'other' : 'visitor',
     ...(also ? { other: also } : {}),
   };
