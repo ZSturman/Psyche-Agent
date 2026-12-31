@@ -2,6 +2,8 @@
 
 Written by the developer with an AI assistant. **No lawyer, clinician, or psychometrician has seen any of this.** Each question below names the text or behaviour in the app that it is about. The app can be used by you alone without these answers. It should not be advertised without them.
 
+**Ready to send:** each reviewer has a package with sample conversations, results, limits, and questions: [crisis support](review/crisis-support.md), [psychology](review/psychology.md), [privacy and law](review/privacy-law.md), and [accessibility](review/accessibility.md). Start with the [overview](review/README.md).
+
 ## A lawyer
 
 | # | Question | Where |

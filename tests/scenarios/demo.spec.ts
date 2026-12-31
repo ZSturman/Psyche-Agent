@@ -69,10 +69,10 @@ test('40 reaching the daily message limit', async ({ page }) => {
         body: JSON.stringify({ provider: 'customOpenAI', model, messages: [{ role: 'user', content: 'Reply with one word.' }] }),
         signal: abort.signal,
       });
-      abort.abort();
-      return response.status;
+      if (response.ok) abort.abort();
+      return response.status === 200 ? 200 : `${response.status} ${await response.text().catch(String)}`;
     });
-    expect(status).toBe(200);
+    expect(status, `message ${i} of ${limit}`).toBe(200);
   }
   local('reset-limits', '--burst'); // As if the messages were spread over the day.
   await say(page, 'Last one for today: say goodbye.');

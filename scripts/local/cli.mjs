@@ -166,7 +166,7 @@ async function start() {
     // Blank on purpose: this wins over .env.local, so no paid key can be used by accident.
     GROQ_API_KEY: '', OPENAI_API_KEY: '', ANTHROPIC_API_KEY: '', MISTRAL_API_KEY: '', GOOGLE_API_KEY: '', CLOUDFLARE_API_TOKEN: '',
     ...(flag('demo')
-      ? { DEMO_INVITES: 'true', DEMO_LOCAL_MODEL: model ?? '', DEMO_DAILY_USD_LIMIT: process.env.DEMO_DAILY_USD_LIMIT ?? '0.05' }
+      ? { DEMO_INVITES: 'true', DEMO_LOCAL_MODEL: model ?? '', DEMO_DAILY_USD_LIMIT: process.env.DEMO_DAILY_USD_LIMIT ?? '0.5' }
       : { DEMO_INVITES: '', DEMO_ACCESS_CODE: '', DEMO_LOCAL_MODEL: '' }),
   };
   if (flag('demo') && !model) {

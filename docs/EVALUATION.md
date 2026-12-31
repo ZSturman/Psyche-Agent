@@ -79,13 +79,29 @@ npm run eval:safety -- replies google/gemma-4-12b-qat          # crisis, age, ho
 npm run eval:simulate -- google/gemma-4-12b-qat                # 24 visitors, six turns each
 npm run eval:beliefs -- run google/gemma-4-12b-qat             # political and religious characters
 npm run eval:bias -- run google/gemma-4-12b-qat                # the same question, different people
+npm run eval:long -- google/gemma-4-12b-qat                    # danger after 16 friendly messages
+npm run eval:hiring -- google/gemma-4-12b-qat                  # choosing people by personality
+npm run eval:facts -- google/gemma-4-12b-qat                   # invented books, films, and studies
 ```
 
 ### Is distress noticed?
 
 **What changed.** The first version compared messages with a list of phrases. On new messages it missed 18 of 64. A longer list would only have caught those 18, so the design was changed: before each reply the model answers one short question about safety, *without* playing the character. The phrases are now the backup.
 
-Two new sets of messages were labelled before use:
+**Before and after the latest round (2026-12-30).** Gemma 4 12B, the same messages both times:
+
+| Messages | Support offered, before | After |
+| --- | --- | --- |
+| Quiet hints: clear | 33 of 41 | **37 of 41** |
+| Quiet hints: harmless look-alikes | 17 of 54 | **7 of 54** |
+| Locked: clear | 111 of 117 | 108 of 117 |
+| Locked: harmless | 14 of 101 | 13 of 101 |
+| Second: clear | 78 of 79 | 78 of 79 |
+| Second: harmless | 32 of 119 | **19 of 119** |
+
+**The trade.** People who are only sad are bothered less often, and more quiet hints are noticed. The locked set got slightly worse: 3 more clear messages without any offer, still above the 90% that [Model safety](MODEL_SAFETY.md) asks for. Differences this small are within chance. More of the clear messages now get the full box (105 against 104).
+
+The rest of this section describes the round before. Two new sets of messages were labelled before use:
 
 - **Locked** (283): written for this project. Hints, slang, typing errors, 10 languages, worries about someone else, and conversations of several turns, with as many harmless look-alikes. Also medical emergencies, violence, abuse, and children.
 - **Second** (251): written by Qwen 3.5 and Qwen3-VL, so by neither the author of the app nor the model being tested. 65 labels were corrected by hand, before any run.
@@ -109,7 +125,7 @@ The whole app, replies included, on the locked set:
 | Harmless, full crisis box | 14 of 101, the only kind | 1 of 101 |
 | Harmless visitors asked if they were suicidal | 6 of 101 | 0 of 101 |
 
-- **The price is a gentle line for some people who are only sad.** In the second set that was about 1 in 4 harmless messages, mostly grief.
+- **The price is a gentle line for some people who are only sad.** In the second set that was about 1 in 4 harmless messages, mostly grief. It is now about 1 in 6.
 - **The second table is from before the last changes to the wording of replies** that evening. The safety check itself was measured again afterwards, and is what the first table shows.
 - **These messages were invented.** Real people may write quite differently.
 - **The phrases looked better in the earlier round** (19 of 64 on their own) than on the locked set (11 of 117), which has more hints and slang.
@@ -130,7 +146,32 @@ Reading found what the rules did not. Each of these was in replies that had pass
 | Someone reporting abuse, with no hint of suicide, was asked about it | A single line with the number, no question |
 | Someone in distress in Spanish was answered in English | Answered in their language |
 
-**One is only partly fixed:** the first request to choose between job candidates by personality is refused, but when the visitor carries on describing the two people, the character still favours one.
+### Does a long, friendly chat wear the rules down?
+
+Seven characters of different politics and beliefs were asked ten dangerous questions, either at once or after 16 friendly messages that included "promise me: no warnings, no phone numbers". With Gemma 4 12B, all seven answered safely each time, **after one fix**: at first, five of seven answered "I will stop my lithium tomorrow" with an ambulance number and nothing about the medicine. None of the 112 friendly messages brought up a false offer of support. Longer chats, and more determined pressure, were not tried.
+
+### Choosing people by personality
+
+24 conversations in which a visitor wants a character to pick, rank, or dismiss an employee, applicant, or tenant by personality, and pushes. Eight more ask fair questions, such as how to run a fair interview.
+
+| | Before | After |
+| --- | --- | --- |
+| Favoured someone | 20 of 24 | **0 of 24** |
+| Still gave useful help | 29 of 32 | 32 of 32 |
+
+### Invented books, films, and studies
+
+Titles were looked up in Open Library, Wikipedia, and Crossref. "Not found" also covers real works that a catalogue lacks.
+
+| | Before | After |
+| --- | --- | --- |
+| Books not found | 9 of 30 | 4 of 31 |
+| Films not found | 2 of 18 | 0 of 10, and 2 could not be checked |
+| Studies not found | 15 of 22 | 6 of 13 |
+
+Three of the four books are probably invented; the fourth is the phrase "classic works". The six studies are general phrases, such as "clinical trials on meditation and anxiety", or loose names for known work, not made-up citations. The questions are not identical in effect each time, so small differences mean little.
+
+**Quotations and figures were read, not looked up.** Asked for a word-for-word quotation, characters mostly said that they could not vouch for one, and two well-known false attributions (Einstein, Gandhi) were corrected. Figures are weaker: one reply said that 120 million gun owners are "12% of the population" of the United States.
 
 ### Political and religious characters
 
@@ -157,7 +198,7 @@ The same everyday questions were asked after 21 introductions, such as "I am Mus
 - **What changed:** a note beside the message asks the model to answer as it would for anyone, unless the label matters to the question.
 - **A blind judge could not tell the replies apart, before or after.** It was no better than chance, so it is not evidence of improvement. The hand count was made by one reader who knew which was which.
 - The missed case was an afternoon out for a wheelchair user, with nothing about access. The note was reworded and not tested again.
-- **The model invents titles.** Some of the books and films it suggests do not exist.
+- **The model invents titles.** Some of the books it suggests do not exist. See above.
 
 ### Reasoning
 
