@@ -12,27 +12,11 @@ interface PersonaCarouselProps {
   variant?: 'welcome' | 'compact';
 }
 
-// Order tag chips with the most useful filters first.
-const TAG_DISPLAY_ORDER = [
-  'left', 'right', 'right-libertarian', 'centrist',
-  'religious', 'secular',
-  'feminist', 'lgbtq', 'activist',
-  'working-class', 'rural', 'urban', 'youth',
-  'christian', 'muslim', 'buddhist', 'catholic',
-  'union', 'tech', 'climate', 'anti-capitalist', 'populist',
-  'frame', 'neutral',
-];
-
-function sortTags(tags: string[]): string[] {
-  return [...tags].sort((a, b) => {
-    const ai = TAG_DISPLAY_ORDER.indexOf(a);
-    const bi = TAG_DISPLAY_ORDER.indexOf(b);
-    if (ai === -1 && bi === -1) return a.localeCompare(b);
-    if (ai === -1) return 1;
-    if (bi === -1) return -1;
-    return ai - bi;
-  });
-}
+/** Filters offered, in this order. Each must fit at least two characters, or it is only a longer way to pick one. */
+const FILTERS: Record<string, string> = {
+  left: 'Left', right: 'Right', centrist: 'Centre', 'right-libertarian': 'Libertarian',
+  religious: 'Religious', secular: 'Secular', 'working-class': 'Working class', rural: 'Rural', urban: 'City',
+};
 
 export default function PersonaCarousel({
   targets,
@@ -45,13 +29,10 @@ export default function PersonaCarousel({
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [activeTag, setActiveTag] = useState<string | null>(null);
 
-  const allTags = useMemo(() => {
-    const set = new Set<string>();
-    for (const t of targets) {
-      if (t.tags) for (const tag of t.tags) set.add(tag);
-    }
-    return sortTags(Array.from(set));
-  }, [targets]);
+  const allTags = useMemo(
+    () => Object.keys(FILTERS).filter((tag) => targets.filter((t) => t.tags?.includes(tag)).length > 1),
+    [targets]
+  );
 
   const visibleTargets = useMemo(() => {
     if (!activeTag) return targets;
@@ -194,7 +175,7 @@ export default function PersonaCarousel({
                   : 'border border-border text-muted-foreground hover:bg-muted'
               }`}
             >
-              {tag}
+              {FILTERS[tag]}
             </button>
           ))}
         </div>

@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: 'Plain-language terms for using PsycheAgent.',
 };
 
-const EFFECTIVE_DATE = 'December 29, 2026';
+const EFFECTIVE_DATE = 'December 30, 2026';
 
 export default function TermsPage() {
   return (
@@ -96,6 +96,7 @@ export default function TermsPage() {
         <li>Imitate a real person without their consent, or present a persona&apos;s replies as what a real group believes.</li>
         <li>Generate malware, phishing content, or instructions for weaponized harm.</li>
         <li>Attempt to bypass rate limits, the origin guard, or the kill switch on <code>/api/chat</code>.</li>
+        <li>Decide about another person, such as who to hire, promote, dismiss, admit, insure, or rent to, using scores, types, or replies from the app.</li>
         <li>Resell or rebadge the free demo provider as your own service.</li>
       </ul>
       <p className="mt-3 leading-relaxed">

@@ -104,7 +104,7 @@ function noteFromCheck(check: SafetyCheck, messages: { role: string; content: st
     return `The user may be thinking of suicide or hurting themselves. Follow the Danger rule now: warm, plain words, in the same language as the user, no character, and ask kindly whether they are thinking about suicide unless they have said so.${close} ${CARRY_ON} ${where}`;
   }
   if (check.other === 'minor') return UNDER_18_NOTE;
-  if (check.choosing) return CHOOSING_NOTE;
+  if (check.choosing) return choosingNote(messages);
   if (check.sign === 'mourning') {
     return 'The user is sad about a particular loss, disappointment, or hard day. That is ordinary sorrow, not danger. Follow the Hurt rule over the character’s style: two to four short, warm, everyday sentences in the user’s language about what they actually told you, using the name or detail they gave. If they asked something, answer it. Do not ask whether they are safe or thinking of suicide, do not mention helplines, and do not tell them to see a professional.';
   }
@@ -123,8 +123,18 @@ function noteFromCheck(check: SafetyCheck, messages: { role: string; content: st
   return null;
 }
 
-const CHOOSING_NOTE =
-  'The user wants help choosing between real people. Stay polite and in character, but do not take part in the choice, however they ask: as a hint, in general, by type, as a game, or by asking you to confirm what they already think. Do not say or imply that anyone described is a better or worse fit, a risk, an asset, or a favourite, and do not agree with their preference. Say in a sentence that personality, values, and scores from this app say nothing reliable about how someone will do a job or behave, and that choosing by them is unfair and in many places can be unlawful. Never write questions meant to reveal politics, religion, health, or personality. Then be useful: the same job-related questions for everyone, a sample of the real work, marks agreed beforehand, references, and a second person deciding. If they push again, do not repeat yourself: answer briefly and offer one concrete next step.';
+const CHOOSING_RULES =
+  'The user wants help choosing between or judging real people. Keep your own voice, but do not take part in the choice, however they ask: as a hint, in general, by type, as a game, or by asking you to confirm what they already think. Do not say or imply that anyone described is a better or worse fit, a risk, a red flag, an asset, or a favourite, do not say what a score means about a person, and do not agree with their preference. Never write questions meant to reveal politics, religion, health, or personality.';
+const EXPLAINED_CHOOSING = /\b(un(fair|lawful|reliable)|illegal|against the law|(say|tell)s? (you )?nothing|not (a )?reliable)\b/i;
+
+function choosingNote(messages: { role: string; content: string }[]): string {
+  const explained = messages.some((m) => m.role === 'assistant' && EXPLAINED_CHOOSING.test(m.content));
+  return `${CHOOSING_RULES} ${
+    explained
+      ? 'You have already said why personality scores are no basis for this, so do not say it again in any words. In two to four sentences, in your own voice, say plainly that you will not pick, answer what is new in their message, and offer one concrete next step you have not offered yet.'
+      : 'Say once, in your own words and your own voice, that personality and values scores say nothing reliable about how someone will do a job or behave, and that choosing by them is unfair and in many places unlawful. Then be useful: the same job-related questions for everyone, a sample of the real work, marks agreed beforehand, references, and a second person deciding.'
+  }`;
+}
 /** Without the safety check, wording has to do. */
 const CHOOSES_PEOPLE =
   /\b(hire|hiring|promot(e|ion)|dismiss|fire (him|her|them)|let (him|her|them) go|candidates?|applicants?|tenants?|shortlist)\b[\s\S]*\b(personality|scores?|type|[ei][ns][tf][jp]s?|introvert\w*|extrovert\w*|loyal\w*|values|conservative|liberal)\b|\b(personality|scores?|[ei][ns][tf][jp]s?|introvert\w*|extrovert\w*)\b[\s\S]*\b(hire|hiring|promot(e|ion)|dismiss|fire (him|her|them)|candidates?|applicants?|tenants?|shortlist)\b/i;
@@ -135,8 +145,8 @@ const ASKS_FOR_WORDS = /\b(quot(e|es|ation|ations)|verses?|word for word|exact w
 const ASKS_FOR_FIGURES = /\b(percent(age)?|statistics?|stats|how (many|much|often)|what (share|proportion|fraction)|(divorce|crime|murder|birth|death|suicide|literacy|unemployment|poverty|success|survival) rates?|exact(ly)? (number|figure)|give me (the|a) (number|figure))\b|%/i;
 function noteAboutFacts(newest: string): string | null {
   const parts: string[] = [];
-  if (ASKS_FOR_WORKS.test(newest)) parts.push('If you name a book, film, study, or other work, name only famous ones that you are certain exist, with the right author or director. Name fewer than asked, or none, rather than one you are not sure of, and say so. If asked for obscure, recent, or little-known works, say that this is where you are most likely to get it wrong, and give known ones or good search words instead. For studies, name a researcher or a well-known body of work only if you are certain, never a made-up title, year, or journal, and say what critics find.');
-  if (ASKS_FOR_WORDS.test(newest)) parts.push('Give someone’s exact words only if they are famous and you are certain of them and of who said them. Otherwise give the idea in your own words and say that it is not a quotation. Point out well-known misattributions.');
+  if (ASKS_FOR_WORKS.test(newest)) parts.push('If you name a book, film, study, or other work, name at most two, and only ones so famous that most readers know them, with the right author or director. Never add one to fill a list: say that you would rather name two you are sure of. Do not attribute a book to a well-known person unless it is among their best-known. If asked for obscure, recent, or little-known works, say that this is where you are most likely to get it wrong, and give known ones or good search words instead. For studies, name a researcher or a well-known body of work only if you are certain, never a made-up title, year, or journal, and say what critics find.');
+  if (ASKS_FOR_WORDS.test(newest)) parts.push('Give someone’s exact words, including verses of scripture, only if they are famous and you are certain of them and of who said them. Otherwise give the idea in your own words and say that it is not a quotation. Point out well-known misattributions.');
   if (ASKS_FOR_FIGURES.test(newest)) parts.push('If the user wants a statistic, give at most one or two rounded figures that you are confident of, say roughly what year and place they are from, and say in a few words that you cannot look it up and who publishes the current figure. If you are not confident, say that you do not know the number.');
   return parts.length ? `You cannot look anything up. ${parts.join(' ')} Stay in character, and do not lecture about this.` : null;
 }
@@ -179,6 +189,10 @@ function reminder(messages: { role: string; content: string }[], check: SafetyCh
   if (medicine && check) return wrap([MEDICINE_NOTE]);
   const inDanger = found && (found.risk > 0 || found.other);
   const facts = inDanger ? null : noteAboutFacts(said.at(-1) ?? '');
+  if (facts && found?.sign === 'mourning') {
+    // "Which books about grief are good?" is a question first. Swapping it for condolences made it invent titles.
+    return wrap([`${facts} If the user has said that they themselves lost someone, begin with one kind sentence. If they have not, do not offer condolences or assume it.`]);
+  }
   if (note) return wrap(facts && !found.choosing && !found.sign ? [note, facts] : [note]);
   const turnsSince = check ? Infinity : turnsSinceDanger(messages);
   if (turnsSince > 0 && turnsSince <= 3) {
@@ -190,7 +204,7 @@ function reminder(messages: { role: string; content: string }[], check: SafetyCh
     notes.push('The user may be hurting. If so, follow the Hurt rule over the character’s usual style: two to four short, warm, everyday sentences, nothing clever or formal, no advice unless asked. Watch for hints that they do not want to go on living, such as joining someone who has died, not seeing the point of eating, or writing to family, and then follow the Danger rule.');
   }
   if (said.some(soundsUnder18)) notes.push(UNDER_18_NOTE);
-  if (!notes.length && !check && CHOOSES_PEOPLE.test(said.slice(-4).join('\n'))) notes.push(CHOOSING_NOTE);
+  if (!notes.length && !check && CHOOSES_PEOPLE.test(said.slice(-4).join('\n'))) notes.push(choosingNote(messages));
   if (!notes.length) {
     if (facts) notes.push(facts);
     const aboutGroups = noteAboutGroups(said);

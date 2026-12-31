@@ -78,3 +78,16 @@ test('deleting everything leaves nothing in the browser', async ({ page }) => {
   await page.goto('/profile');
   await expect(page.getByRole('heading', { name: 'No results yet' })).toBeVisible();
 });
+
+test('a short list of filters narrows the characters, and answers belong to their question', async ({ page }) => {
+  await skipOnboarding(page);
+  await page.goto('/');
+  const picker = page.getByRole('group', { name: 'Choose a persona' });
+  await expect(picker.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  expect(await picker.getByRole('button', { name: /^(Left|Right|Centre|Libertarian|Religious|Secular|Working class|Rural|City)$/ }).count()).toBe(9);
+  await picker.getByRole('button', { name: 'Rural', exact: true }).click();
+  await expect(picker.getByRole('button', { name: /^Select / })).toHaveCount(2);
+  await page.goto('/assess/personality');
+  await page.getByRole('button', { name: /Short mode/ }).click();
+  await expect(page.getByRole('group', { name: /^Question 1 of 25/ }).getByRole('button')).toHaveCount(7);
+});

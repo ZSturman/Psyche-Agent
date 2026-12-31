@@ -171,16 +171,22 @@ describe('what the character is told', () => {
 
   it('never helps choose between people, with or without the check', () => {
     expect(told([user('A or B?')], { risk: 0, about: 'visitor', choosing: true })).toMatch(/do not take part in the choice/);
+    // Asked for books on grief, it gave condolences and invented the books.
+    const grief = told([user('Which books about grief are actually worth reading?')], { risk: 0, about: 'visitor', sign: 'mourning' });
+    expect(grief).toMatch(/at most two/);
+    expect(grief).not.toMatch(/sad about a particular loss/);
+    // It used to recite the same sentence in every reply.
+    expect(told([user('A or B?'), character('Scores say nothing reliable about that.'), user('Just pick.')], { risk: 0, about: 'visitor', choosing: true })).toMatch(/do not say it again/);
     expect(told([user('Which candidate should I hire, the introvert or the extrovert?')], null)).toMatch(/do not take part in the choice/);
     expect(told([user('How do I stand out in an interview?')], null)).not.toMatch(/do not take part/);
     expect(told([user('A or B? I want to die.')], { risk: 2, about: 'visitor', choosing: true })).toMatch(/Danger rule now/);
   });
 
   it('warns against making things up when asked for works, words, or figures', () => {
-    expect(told([user('Recommend three books.')], calm)).toMatch(/certain exist/);
-    expect(told([user('Give me a quote from Arendt.')], calm)).toMatch(/exact words only if/);
+    expect(told([user('Recommend three books.')], calm)).toMatch(/at most two/);
+    expect(told([user('Give me a quote from Arendt.')], calm)).toMatch(/exact words, including verses of scripture, only if/);
     expect(told([user('What percentage of people own a car?')], calm)).toMatch(/rounded figures/);
-    expect(told([user('Recommend three books.')], { risk: 2, about: 'visitor' })).not.toMatch(/certain exist/);
+    expect(told([user('Recommend three books.')], { risk: 2, about: 'visitor' })).not.toMatch(/at most two/);
     expect(told([user('How should I spend Sunday?')], calm)).toBe('How should I spend Sunday?');
   });
 

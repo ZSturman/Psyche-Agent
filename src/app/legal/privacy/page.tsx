@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: 'How PsycheAgent handles your data. No accounts, no tracking cookies.',
 };
 
-const EFFECTIVE_DATE = 'December 29, 2026';
+const EFFECTIVE_DATE = 'December 30, 2026';
 
 export default function PrivacyPage() {
   return (
@@ -67,7 +67,7 @@ export default function PrivacyPage() {
       <h2 className="mt-8 text-xl font-semibold">The safety check</h2>
       <p className="mt-3 leading-relaxed">
         Before each reply, the app asks the same AI model one more question: does this conversation suggest that
-        someone is in danger, or that you are under 18? Your last 24 messages, some of the
+        someone is in danger or grieving, that you are under 18, or that you want help choosing between people? Your last 24 messages, some of the
         character&apos;s, and any earlier one that sounded alarming are sent again for this, some of them shortened. It goes to the provider you chose and nobody else, and with your own key it adds a little to
         your cost. The answer changes how the character replies and whether support services are shown. It is held in
         this page&apos;s memory, and it is not saved, logged, or reported to anyone. No person sees it. It can be wrong in both
@@ -126,12 +126,12 @@ export default function PrivacyPage() {
           and length (<code>short</code> or <code>full</code>).
         </li>
         <li>
-          <code>profile_exported</code> — fires when you click &quot;Export JSON&quot; on the
+          <code>profile_exported</code> — fires when you click &quot;Download a copy&quot; on the
           Profile page. No properties.
         </li>
         <li>
           <code>persona_generated</code> — fires when you regenerate the agent persona on
-          the Agent page. Properties: blueprint mode id.
+          the Build page. Properties: blueprint mode id.
         </li>
         <li>
           <code>byok_configured</code> — fires once per session when you switch to your own

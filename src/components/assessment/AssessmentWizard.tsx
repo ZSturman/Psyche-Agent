@@ -108,12 +108,13 @@ export default function AssessmentWizard({ questions, title, draftKey, onComplet
       {/* Question */}
       <div className="rounded-xl border border-border bg-card p-5 sm:p-8 mb-6">
         <h1 className="sr-only">{title}</h1>
-        <p className="text-lg font-medium leading-relaxed mb-8" aria-live="polite">
+        <p id="question" className="text-lg font-medium leading-relaxed mb-8" aria-live="polite">
+          <span className="sr-only">Question {currentIndex + 1} of {questions.length}. </span>
           {question.text}
         </p>
 
         {/* Likert Scale */}
-        <div className="space-y-3">
+        <div role="group" aria-labelledby="question" className="space-y-3">
           {LIKERT_LABELS.map((label, i) => {
             const value = i + 1;
             const isSelected = answers[question.id] === value;

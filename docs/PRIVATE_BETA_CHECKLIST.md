@@ -22,7 +22,8 @@ Rehearse first, for free: `npm run local -- start --demo` runs this same setup o
 
 Provider notes:
 
-- Groq is the default. Its limits allow about 45 messages a day for all testers together, counting the safety check before each reply.
+- Groq is the default. Its limits allow about 35 messages a day for all testers together, counting the safety check before each reply.
+- Cloudflare allows about 170 with a model from the family that passed. Start from [`.env.cloudflare.example`](../.env.cloudflare.example), and make a token that can do nothing but run Workers AI. The adapter has never been tried with a real account.
 - Do not use a **free-tier Gemini** key for the demo. Google may use that content to improve its products, and requires paid service for apps offered to people in the EEA, Switzerland, and the UK. Gemini apps must not be aimed at, or likely to be used by, people under 18.
 
 ## 3. Environment variables
@@ -101,12 +102,12 @@ Vercel's Hobby plan is for personal, non-commercial use. If the project earns mo
 
 ## Expected cost
 
-At Groq's GPT-OSS 120B price ($0.33 in, $0.71 out per million tokens), a typical demo message (about 2,500 tokens in, 400 out) and its safety check (about 1,300 in, 50 out) cost about **$0.0016**. The most the app will reserve for one message is higher.
+At Groq's GPT-OSS 120B price ($0.33 in, $0.71 out per million tokens), a typical demo message (about 2,500 tokens in, 400 out) and its safety check (about 2,500 in, 80 out) cost about **$0.002**. The most the app will reserve for one message is higher.
 
 | Beta size | Messages a month | Model cost |
 | --- | --- | --- |
-| 10 people, 10 messages a day | 3,000 | about $5 |
-| 25 people, 10 messages a day | 7,500 | about $12, so the default $5 limit would close the demo early |
+| 10 people, 10 messages a day | 3,000 | about $6, so the default $5 limit would close the demo a little early |
+| 25 people, 10 messages a day | 7,500 | about $15 |
 | Limit reached | any | $5.00, the default monthly limit |
 
 Hosting on Vercel Hobby and Upstash's free plan (500,000 commands a month; a demo message uses about 20) should be $0 at this size. A domain, if you want one, is extra. Prices were checked on 2026-12-28.

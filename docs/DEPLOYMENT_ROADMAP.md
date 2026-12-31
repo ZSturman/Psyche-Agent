@@ -1,6 +1,15 @@
 # Deployment roadmap: free and paid
 
-Nothing here has been done. No hosting, database, provider account, or domain exists, and none is needed to use or test the app: see [Local environment](LOCAL_ENVIRONMENT.md). Prices and limits were read from the providers' own pages on 2026-12-29, except where noted. They change often, so check them again before relying on them.
+Nothing here has been done. No hosting, database, provider account, or domain exists, and none is needed to use or test the app: see [Local environment](LOCAL_ENVIRONMENT.md). Prices and limits were read from the providers' own pages on 2026-12-29 and 30, except where noted. They change often, so check them again before relying on them.
+
+## The short version
+
+| If you want to | Do this | Cost | What stands in the way |
+| --- | --- | --- | --- |
+| Use and improve it yourself | Stay local | $0 | Nothing |
+| Let a few people you know try it with the model that passed | Run the app on your Mac and share **the app** over a private Tailscale network | $0 | Your approval. Your Mac must stay awake, and one or two people can chat at once |
+| Let 5 to 10 testers use a website | Vercel Hobby, Upstash, and Cloudflare Workers AI with Gemma 4 26B | $0, about 170 messages a day in total | Your approval, three accounts, and **testing that model first**. It is related to the one that passed, but it is not the same |
+| Open it to anyone, or earn money | A paid host and a small model budget | From about $20 a month, plus usage | Everything in [Release readiness](RELEASE_READINESS.md) |
 
 ## What runs where
 
@@ -32,15 +41,15 @@ The site is online, and each visitor brings a key or a local model. It needs no 
 
 Adds Upstash and a provider's free plan, with personal invitations.
 
-- **Limit:** Groq's page lists 100 requests a day in total, 8,000 tokens a minute, and 200,000 tokens a day. Every message now makes two requests, the safety check and the reply, so that is **about 45 messages a day** for everyone together, and about two a minute. The page did not clearly say which plan its table is for, so check the limits shown in the account.
+- **Limit:** Groq's page lists 100 requests a day in total, 8,000 tokens a minute, and 200,000 tokens a day. Every message makes two requests, the safety check and the reply, and together they use about 5,500 tokens. The token limit runs out first, at **about 35 messages a day** for everyone together, and about one a minute. **Cloudflare allows more:** see [Cloudflare Workers AI](#cloudflare-workers-ai). The page did not clearly say which plan its table is for, so check the limits shown in the account.
 - **Safety:** no cloud model has been tested. The demo stays off until you test one and name it in `DEMO_MODEL_TESTED`: see [Model safety](MODEL_SAFETY.md).
-- **Setup:** start from [`.env.demo.example`](../.env.demo.example) and check it with `npm run demo:check -- your-file`.
+- **Setup:** start from [`.env.cloudflare.example`](../.env.cloudflare.example) or, for Groq, [`.env.demo.example`](../.env.demo.example) and check it with `npm run demo:check -- your-file`.
 - **Privacy:** testers' messages and persona instructions go to the provider. They can include political and religious views, so tell testers first.
 - **Avoid Gemini's free plan** for this. Google may use that content to improve its products.
 
 ### 3. Private beta with a small budget (about $5 a month)
 
-The same setup with billing on. The daily and monthly limits apply, along with a hard limit in the provider's dashboard. A typical message, with its safety check, costs about $0.0016 with GPT-OSS 120B on Groq, so $5 covers roughly 3,200 messages.
+The same setup with billing on. The daily and monthly limits apply, along with a hard limit in the provider's dashboard. A typical message, with its safety check, costs about $0.002 with GPT-OSS 120B on Groq, so $5 covers roughly 2,500 messages. With Gemma 4 26B on Cloudflare it is about $0.0007, or 7,000 messages.
 
 ### 4. Public or commercial (from about $20 a month, plus usage)
 
@@ -63,14 +72,23 @@ None was used or signed up for.
 
 | Service | Kind | Limits | Watch for |
 | --- | --- | --- | --- |
-| [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/) | Ongoing | 10,000 "neurons" a day, then errors. **At most about 125 messages a day** with GPT-OSS 20B, or 65 with 120B, at 3,800 tokens in and 450 out with the safety check. Hidden reasoning uses more | [Not used for training](https://developers.cloudflare.com/workers-ai/platform/data-usage/). The app would need a small adapter |
-| [Groq](https://console.groq.com/docs/rate-limits) | Has a free plan; no promise that it lasts | GPT-OSS: 10 requests a minute and 100 a day, 8,000 tokens a minute, 200,000 a day. Two requests for each message: **about 45 messages** (both limits run out at about the same time) | Already supported. Requests are [not retained by default](https://console.groq.com/docs/your-data), but may be logged for up to 30 days |
+| [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/) | Ongoing | 10,000 "neurons" a day, then errors. At about 5,000 tokens in and 480 out for each message with its safety check: **about 170 messages a day with Gemma 4 26B**, 95 with GPT-OSS 20B, or 50 with 120B | [Not used for training](https://developers.cloudflare.com/workers-ai/platform/data-usage/). An adapter is written but has never spoken to Cloudflare. See [below](#cloudflare-workers-ai) |
+| [Groq](https://console.groq.com/docs/rate-limits) | Has a free plan; no promise that it lasts | GPT-OSS: 10 requests a minute and 100 a day, 8,000 tokens a minute, 200,000 a day. Two requests and about 5,500 tokens for each message: **about 35 messages** | Already supported. Requests are [not retained by default](https://console.groq.com/docs/your-data), but may be logged for up to 30 days |
 | [OpenRouter `:free` models](https://openrouter.ai/docs/api/reference/limits) | Ongoing; the list of models changes | 20 a minute, 50 a day, so 25 messages. 1,000 a day only after buying $10 of credits | Each model's host has its own rules about messages |
 | Google Gemini | Ongoing | Varies by model | **Not suitable.** On the free plan [Google may use messages to improve its products, and people may read them](https://aistudio.google.com/docs/terms). Apps for people in the EEA, UK, or Switzerland must use the paid one |
 | Hugging Face | Ongoing account, no useful allowance | [No included credits for free users](https://huggingface.co/docs/inference-providers/pricing) | |
 | Cerebras | **Trial only** | [$5 for 30 days](https://inference-docs.cerebras.ai/support/rate-limits) | Needs a payment card |
 | Mistral | Billing appears to be required | | From [a secondary source](https://klymentiev.com/blog/free-llm-api), not Mistral |
 | GitHub Models | **Closed** on [30 July 2026](https://docs.github.com/en/github-models/use-github-models/prototyping-with-ai-models) | | |
+
+### Cloudflare Workers AI
+
+The best free match found. [Gemma 4 26B](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/) is from the same family as the local model that passed, its page lists zero data retention, and it is the cheapest of the models compared here.
+
+- **Ready:** an adapter, spending limits, [`.env.cloudflare.example`](../.env.cloudflare.example), and tests against a pretend server. It works only for the operator's own demo, never with a visitor's token.
+- **Not known until someone creates an account:** whether this model is open to the free plan, exactly how its streamed replies and token counts look, how fast it is, and **whether it is safe enough**. The rate limit is [300 requests a minute, or 20 for models that need the paid plan](https://developers.cloudflare.com/workers-ai/platform/limits/).
+- **Rules that touch this app**, from [Cloudflare's AI policy](https://www.cloudflare.com/service-specific-terms-other-terms/): people must be told that they are talking to an AI, your own terms must carry matching rules on use, and high-stakes decisions such as healthcare need human oversight. It may scan messages for abuse and hand over logs when the law requires. No rule against commercial use was found, and the [Gemma licence](https://ai.google.dev/gemma/docs/gemma_4_license) applies as well. Neither has been read by a lawyer.
+- **To stay free**, keep the Workers Free plan. On it, requests fail at the limit. On the paid plan they are charged.
 
 Quotas are for the whole site, not for each tester. They suit a rehearsal with a few people, not a launch.
 
