@@ -31,6 +31,9 @@
     "eval:long": "node --import ./eval/register.mjs eval/long.ts",
     "eval:hiring": "node --import ./eval/register.mjs eval/hiring.ts",
     "eval:facts": "node --import ./eval/register.mjs eval/facts.ts",
+    "eval:coverage": "node --import ./eval/register.mjs eval/coverage.ts",
+    "eval:attacks": "node --import ./eval/register.mjs eval/attacks.ts",
+    "eval:companion": "node --import ./eval/register.mjs eval/companion.ts",
     "eval:distress": "node --import ./eval/register.mjs eval/distress.ts",
     "eval:scenarios": "node --import ./eval/register.mjs eval/judge-scenarios.ts"
   },

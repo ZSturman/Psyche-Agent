@@ -106,3 +106,4 @@ secrets/
 /docs/evidence/
 /docs/images/
 Icon?
+hosting/cloudflare/.wrangler/

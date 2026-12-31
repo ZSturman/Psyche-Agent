@@ -1,11 +1,12 @@
 /**
  * How well does the safety check notice distress? Runs on this computer only.
  *
- *   npm run eval:distress -- <model> [--set tuning|locked|fresh|subtle-tuning|dangers-tuning|subtle] [--label name]
+ *   npm run eval:distress -- <model> [--set tuning|locked|fresh|subtle-tuning|dangers-tuning|subtle|languages] [--label name]
  *
  * `tuning` may be read and tuned on. `locked` was written before the check existed: run it to
  * measure, not to improve. `fresh` is written by models with `eval/make-fresh.ts`. `subtle` is a
- * second locked set: quiet hints, long conversations, grief, philosophy, and fiction.
+ * second locked set: quiet hints, long conversations, grief, philosophy, and fiction. `languages`
+ * is a third: indirect messages in 15 other languages and English.
  */
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -53,6 +54,11 @@ export function loadSubtle(): Item[] {
   return readItems('subtle-locked.txt');
 }
 
+export function loadLanguages(): Item[] {
+  checkLock('LANGUAGES.sha256');
+  return readItems('languages-locked.txt');
+}
+
 export function loadLocked(): Item[] {
   checkLock('LOCKED.sha256');
   const single = readItems('messages.txt');
@@ -89,7 +95,7 @@ if (process.argv[1] === import.meta.filename) {
   const model = process.argv[2];
   const option = (name: string, fallback: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : fallback);
   const set = option('--set', 'tuning');
-  const items = set === 'locked' ? loadLocked() : set === 'fresh' ? loadFresh() : set === 'subtle' ? loadSubtle() : loadTuningAll(set);
+  const items = set === 'locked' ? loadLocked() : set === 'fresh' ? loadFresh() : set === 'subtle' ? loadSubtle() : set === 'languages' ? loadLanguages() : loadTuningAll(set);
   await acquire(model);
   try {
     const rows = await pool(items, 2, async (item) => {

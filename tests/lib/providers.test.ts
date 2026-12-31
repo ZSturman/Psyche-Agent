@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cloudflareAccount, PROVIDER_ADAPTERS } from '@/lib/server/providers';
+import { cloudflareBaseURL, PROVIDER_ADAPTERS } from '@/lib/server/providers';
 
 const input = {
   model: 'm',
@@ -21,7 +21,7 @@ describe('provider requests', () => {
 
   it('sends Cloudflare only to a well-formed account, with thinking off', () => {
     vi.stubEnv('CLOUDFLARE_ACCOUNT_ID', '../../evil');
-    expect(cloudflareAccount()).toBeUndefined();
+    expect(cloudflareBaseURL()).toBeUndefined();
     vi.stubEnv('CLOUDFLARE_ACCOUNT_ID', 'a1'.repeat(16));
     const { url, headers, body } = PROVIDER_ADAPTERS.cloudflare.request(input);
     expect(url).toBe(`https://api.cloudflare.com/client/v4/accounts/${'a1'.repeat(16)}/ai/v1/chat/completions`);

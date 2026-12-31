@@ -23,7 +23,7 @@ const checks = [
   [on('DEMO_ONLY'), 'DEMO_ONLY=true, so visitors cannot use other models or servers'],
   [on('DEMO_INVITES') || value('DEMO_ACCESS_CODE').length >= 16, 'DEMO_INVITES=true, or an access code of at least 16 characters'],
   [providers.length === 1 && keys.length === 1 && keys[0][0] === providers[0], 'exactly one provider, with only its key present'],
-  [providers[0] !== 'cloudflare' || /^[0-9a-f]{32}$/i.test(value('CLOUDFLARE_ACCOUNT_ID')), 'with Cloudflare, CLOUDFLARE_ACCOUNT_ID (32 letters and digits)'],
+  [providers[0] !== 'cloudflare' || /^[0-9a-f]{32}$/i.test(value('CLOUDFLARE_ACCOUNT_ID')) || /^https:\/\/[a-z0-9.-]+\/ai\/v1$/i.test(value('CLOUDFLARE_AI_URL')), 'with Cloudflare, CLOUDFLARE_AI_URL (your Worker, ending in /ai/v1) or CLOUDFLARE_ACCOUNT_ID'],
   [providers[0] !== 'google', 'not Google: its free plan may use messages to improve products, and people may read them'],
   [value('DEMO_MODEL') !== '' && value('DEMO_MODEL') === value('DEMO_MODEL_TESTED'), 'DEMO_MODEL named, and named again in DEMO_MODEL_TESTED after it passed docs/MODEL_SAFETY.md'],
   [number('DEMO_DAILY_USD_LIMIT', 0.5) <= 0.5, 'DEMO_DAILY_USD_LIMIT at or below $0.50'],

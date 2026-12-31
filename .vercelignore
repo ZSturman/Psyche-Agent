@@ -1,0 +1,12 @@
+# Only what the site is built from goes to the host.
+ARTICLE
+build
+docs
+eval
+hosting
+tests
+scripts
+test-results
+notion_assets
+.env*
+*.betterproject

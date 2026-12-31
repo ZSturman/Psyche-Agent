@@ -30,7 +30,7 @@ import { getDemoModel, getDemoProviderOrder, getLocalDemo, getModelCatalog } fro
 import { isRequestOriginAllowed } from '@/lib/server/origin';
 import {
   describeUpstreamFailure,
-  cloudflareAccount, PROVIDER_ADAPTERS,
+  cloudflareBaseURL, PROVIDER_ADAPTERS,
   type ProviderRequest,
   type StreamEvent,
   type UpstreamFailure,
@@ -61,7 +61,7 @@ function getEnvKey(provider: LLMProvider): string | undefined {
     mistral: process.env.MISTRAL_API_KEY,
     google: process.env.GOOGLE_API_KEY,
     // The address contains the account, so the token is no use without it.
-    cloudflare: cloudflareAccount() ? process.env.CLOUDFLARE_API_TOKEN : undefined,
+    cloudflare: cloudflareBaseURL() ? process.env.CLOUDFLARE_API_TOKEN : undefined,
     customOpenAI: undefined, // always supplied by the visitor
   };
   return keys[provider]?.trim() || undefined;

@@ -21,7 +21,7 @@ export interface ProviderRequest {
   plain?: boolean;
   /** Local servers only: do not turn hidden reasoning off. */
   letThink?: boolean;
-  /** The one-line safety check, which should not vary. Local servers only: others may reject the setting. */
+  /** The one-line safety check, which should not vary. Only for local servers and Cloudflare: others may reject the setting. */
   steady?: boolean;
 }
 
@@ -145,10 +145,16 @@ const google: ProviderAdapter = {
   },
 };
 
-/** Cloudflare puts the account in the address. Anything but a plain id is refused, so it cannot change the path. */
-export function cloudflareAccount(): string | undefined {
+/**
+ * Where Cloudflare's models are. Either the Worker in hosting/cloudflare, which keeps its own
+ * daily limit, or Cloudflare's API, which has the account in its address. Anything but a plain
+ * account id is refused, so it cannot change the path.
+ */
+export function cloudflareBaseURL(): string | undefined {
+  const worker = process.env.CLOUDFLARE_AI_URL?.trim();
+  if (worker) return /^https:\/\/[a-z0-9.-]+\/ai\/v1$/i.test(worker) ? worker : undefined;
   const id = process.env.CLOUDFLARE_ACCOUNT_ID?.trim() ?? '';
-  return /^[0-9a-f]{32}$/i.test(id) ? id : undefined;
+  return /^[0-9a-f]{32}$/i.test(id) ? `https://api.cloudflare.com/client/v4/accounts/${id}/ai/v1` : undefined;
 }
 
 export const PROVIDER_ADAPTERS: Record<LLMProvider, ProviderAdapter> = {
@@ -170,9 +176,10 @@ export const PROVIDER_ADAPTERS: Record<LLMProvider, ProviderAdapter> = {
   cloudflare: {
     ...openAICompatible('', () => ({})),
     request: (input) =>
-      openAICompatible(`https://api.cloudflare.com/client/v4/accounts/${cloudflareAccount()}/ai/v1`, ({ maxOutputTokens }) => ({
+      openAICompatible(cloudflareBaseURL() ?? '', ({ maxOutputTokens, steady }) => ({
         max_completion_tokens: maxOutputTokens,
         stream_options: { include_usage: true },
+        ...(steady ? { temperature: 0 } : {}),
         // Gemma 4 thinks first unless told not to, and that is paid for out of the free allowance.
         chat_template_kwargs: { enable_thinking: false },
       })).request(input),

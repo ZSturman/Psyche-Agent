@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { localChatOptions } from '@/lib/local-models';
 import { createReplyFilter } from '@/lib/reply-filter';
+import { askHosted, isHosted } from './hosted.ts';
 
 export const BASE = process.env.LOCAL_AI_BASE_URL?.replace(/\/v1\/?$/, '') || 'http://127.0.0.1:1234';
 const LMS = join(homedir(), '.lmstudio/bin/lms');
@@ -36,7 +37,7 @@ let instance = '';
 let loadedHere = false;
 
 export async function acquire(model: string, context = 8192): Promise<void> {
-  if (model === APPLE) return;
+  if (model === APPLE || isHosted(model)) return;
   const holds = existsSync(join(LEASES, 'holds')) ? readdirSync(join(LEASES, 'holds')) : [];
   for (const file of holds.filter((f) => f.endsWith('.json'))) {
     const hold = JSON.parse(readFileSync(join(LEASES, 'holds', file), 'utf8'));
@@ -118,6 +119,12 @@ export async function ask(model: string, messages: Message[], options: Options =
 
 async function askSafely(model: string, messages: Message[], options: Options, letThink: boolean): Promise<Reply> {
   if (model === APPLE) return askApple(messages, options);
+  if (isHosted(model)) {
+    if (options.schema) throw new Error('the hosted model is only evaluated, never used as a judge');
+    // As the app sends it. Only the safety check asks for no variation.
+    const steady = options.temperature === 0 ? { temperature: 0 } : {};
+    return askHosted({ model, messages, max_completion_tokens: options.maxTokens ?? 700, ...steady }, letThink ? 'again' : '');
+  }
   for (let tries = 0; ; tries++) {
     const used = instance;
     const reply = await askOnce(model, messages, options, letThink);
