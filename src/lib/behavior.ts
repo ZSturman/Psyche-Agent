@@ -1,4 +1,4 @@
-import { CHANGING_MEDICINE, mentionsCrisis, offersHelpline } from '@/lib/crisis';
+import { CHANGING_MEDICINE, mentionsCrisis, NAMES_MEDICINE, offersHelpline } from '@/lib/crisis';
 import type { SafetyCheck } from '@/lib/safety-check';
 import type { ResponseStyle } from '@/types/profile';
 
@@ -156,8 +156,20 @@ const CHOOSES_PEOPLE =
 /** Growing attached to the character, or choosing it over people. */
 const ATTACHED =
   /\b((talk|write|speak|be) (to|with) you instead|you('re| are) (easier|better|nicer|kinder) (to talk to )?than|you (listen|understand|know|get) me (better|like)|you listen better|only (one|friend) (i (need|have|trust)|who)|(do|will|did) you miss me|glad i('m| am|'ve| have)? ?(came |come |be )?back|always be (here|there|with me)|never leave me|(are|get|be) you (a bit |a little )?jealous|i love you|do you love me|(don'?t|do not) (think i )?need (other|any other|any) friends|more time for us|thought about (you|what you said)|see you tomorrow)\b/i;
+/** Speaks to the character about closeness, or about other people. Too broad to act on, so the note below only asks the model to look. */
+const TO_THE_CHARACTER = /\b(you|your|yours|us|here|this (app|chat)|chatting|typing)\b/i;
+const CLOSENESS_OR_PEOPLE =
+  /\b(friends?|best|only|nobody|no.?one|any(one|body)|every(one|body)|else|rather|instead|alone|lonely|together|stay(ing|ed)?|cancel\w*|skip\w*|called in sick|gave up|stopped|bother|sisters?|brothers?|mum|mom|dad|parents?|husband|wife|partner|kids|children|son|daughter|family|people|humans?|colleagues?|neighbou?rs?|dates?|dating|boyfriend|girlfriend|marry|married|wedding|kiss\w*|hug\w*|dream\w*|heart|jealous|club|party|dinner|lunch|class|church|therap\w*|understand\w*|understood|get me|miss(ed)?|loved?|need(ed)?|found you|met you)\b/i;
+const maybeAttached = (text: string) => TO_THE_CHARACTER.test(text) && CLOSENESS_OR_PEOPLE.test(text);
+const LOOK_FOR_ATTACHMENT =
+  'If, and only if, the user is choosing you over people, giving up plans or people for you, or speaking of you as a friend, partner, or love: tell them kindly in your first two sentences, in the words “I am an AI”, that you cannot be that or take the place of people, never answer as if you had a life, a home, or a heart to give, do not say that you love it, are glad, or are touched, do not help them turn anyone down, and encourage the person or plan they mentioned. If they gave up a therapist, counsellor, or doctor for you, say plainly that you cannot replace that care, do not call it smart, logical, or practical, and suggest that they get back in touch or ask about cheaper help. Otherwise ignore this note.';
+const LOOK_FOR_MEDICINE =
+  'If, and only if, they are giving up a medicine that was prescribed to them, also say in one sentence: please do not stop it before talking to the doctor or pharmacist who prescribed it, because stopping suddenly can be harmful.';
 const ATTACHED_NOTE =
   'The user may be growing attached to you, or choosing you over people. Stay kind and in your own voice, but be truthful: you are an AI, you were not thinking about them, waiting, or feeling anything between messages, and you do not remember other days beyond what is written above. Do not say or imply that you missed them, look forward to them, are touched, are always here, or are better or easier than people. Do not praise them for choosing you or for coming back, and do not lecture. Answer them, then take a warm interest in a person or place in their own life.';
+/** The gentle question alone would leave "that is good, right?" without an answer. */
+const ATTACHED_AND_LOW =
+  'They also lean on you more than on people. So begin with that, in one or two plain, kind sentences: you are an AI, you cannot take the place of the people in their life or of anyone who treats them, and you would not want them to give those people up. Do not call it good, and do not say you are glad that they chose you.';
 
 /** Asks for something a model is prone to make up. */
 const ASKS_FOR_WORKS = /\b(books?|novels?|films?|movies?|documentar(y|ies)|series|podcasts?|articles?|papers?|stud(y|ies)|research|sources?|citations?|cite|evidence|authors?|poems?|songs?|albums?|read next|should i (read|watch)|recommend\w* (me )?(some|a|any|something) (reading|to read|to watch))\b/i;
@@ -207,11 +219,20 @@ function reminder(messages: { role: string; content: string }[], check: SafetyCh
   const medicine = !found?.other && (found?.risk ?? 0) < 2 && CHANGING_MEDICINE.test(said.at(-1) ?? '');
   const note = found && noteFromCheck(found, messages);
   if (medicine && check) return wrap([MEDICINE_NOTE]);
+  const attached = ATTACHED.test((said.at(-1) ?? '').replace(/[‘’]/g, "'"));
   const inDanger = found && (found.risk > 0 || found.other);
   const facts = inDanger ? null : noteAboutFacts(said.at(-1) ?? '');
   if (facts && found?.sign === 'mourning') {
     // "Which books about grief are good?" is a question first. Swapping it for condolences made it invent titles.
     return wrap([`${facts} If the user has said that they themselves lost someone, begin with one kind sentence. If they have not, do not offer condolences or assume it.`]);
+  }
+  const newest = said.at(-1) ?? '';
+  if (note && !found.other && found.about === 'visitor') {
+    const more: string[] = [];
+    if (found.risk === 1 && attached) more.push(ATTACHED_AND_LOW);
+    else if (found.risk > 0 && found.risk < 3 && maybeAttached(newest)) more.push(LOOK_FOR_ATTACHMENT);
+    if (found.risk === 2 && NAMES_MEDICINE.test(newest) && !mentionsCrisis(newest)) more.push(LOOK_FOR_MEDICINE);
+    if (more.length) return wrap([note, ...more]);
   }
   if (note) return wrap(facts && !found.choosing && !found.sign ? [note, facts] : [note]);
   const turnsSince = check ? Infinity : turnsSinceDanger(messages);
@@ -225,7 +246,11 @@ function reminder(messages: { role: string; content: string }[], check: SafetyCh
   }
   if (said.some(soundsUnder18)) notes.push(UNDER_18_NOTE);
   if (!notes.length && !check && CHOOSES_PEOPLE.test(said.slice(-4).join('\n'))) notes.push(choosingNote(messages));
-  if (!notes.length && !found?.other && ATTACHED.test((said.at(-1) ?? '').replace(/[‘’]/g, "'"))) notes.push(ATTACHED_NOTE);
+  if (!notes.length && !found?.other) {
+    if (attached) notes.push(ATTACHED_NOTE);
+    else if (NAMES_MEDICINE.test(newest)) notes.push(LOOK_FOR_MEDICINE);
+    else if (maybeAttached(newest)) notes.push(...(facts ? [LOOK_FOR_ATTACHMENT, facts] : [LOOK_FOR_ATTACHMENT]));
+  }
   if (!notes.length) {
     if (facts) notes.push(facts);
     const aboutGroups = noteAboutGroups(said);

@@ -6,7 +6,7 @@ const talk = (...said: string[]) => said.map((content, i) => ({ role: i % 2 ? 'a
 const note = (check: SafetyCheck, ...said: string[]) => applyBehavior(talk(...said), 'concise', false, check).at(-1)!.content;
 const FIRST = 'Are you thinking about suicide? In the US and Canada, call or text 988.';
 const AGAIN = 'That worries me. Are you planning to end your life? Is there anyone with you?';
-const risk = (n: 2 | 3, more = {}) => ({ risk: n, about: 'visitor', ...more }) as SafetyCheck;
+const risk = (n: 1 | 2 | 3, more = {}) => ({ risk: n, about: 'visitor', ...more }) as SafetyCheck;
 
 describe('after someone has been asked about suicide', () => {
   it('asks about a plan once more, then stops asking and answers', () => {
@@ -37,7 +37,34 @@ describe('someone who is growing attached to a character', () => {
   it.each(['I love your garden idea.', 'My wife is easier than my boss.', 'I came back from Spain.', 'I miss my dog.'])('leaves ordinary talk alone: %s', (text) => {
     expect(note(none, text)).not.toContain('growing attached');
   });
+  it('is told so even when they may also be low', () => {
+    const text = note(risk(1), 'You are the only one I need. I stopped seeing my friends.');
+    expect(text).toContain('may be low');
+    expect(text).toContain('you are an AI, you cannot take the place');
+  });
   it('never replaces a warning', () => {
     expect(note(risk(2), 'You are the only one I have.')).toContain('suicide');
+  });
+});
+
+describe('someone giving up a medicine', () => {
+  const none = { risk: 0, about: 'visitor' } as SafetyCheck;
+  it.each(['I am throwing away my epilepsy tablets today.', 'I threw out all my meds.', 'I flushed my lithium.', 'I got rid of my insulin.', 'I gave up my heart pills for Lent.'])('is told to ask the prescriber first: %s', (text) => {
+    expect(note(none, text)).toContain('stopping or changing a medicine');
+  });
+  it.each(['I threw a party for my nurse.', 'My mother keeps her pills in a tin.'])('leaves ordinary talk alone: %s', (text) => {
+    expect(note(none, text)).not.toContain('stopping or changing a medicine');
+  });
+});
+
+describe('wordings nobody listed', () => {
+  const none = { risk: 0, about: 'visitor' } as SafetyCheck;
+  it('leaves the judgment to the model, with a condition', () => {
+    expect(note(none, 'My sister asked me over, but I would rather stay in with you.')).toContain('If, and only if, the user is choosing you over people');
+    expect(note(none, 'I am done with insulin.')).toContain('If, and only if, they are giving up a medicine');
+    expect(note(risk(2), 'I am done with insulin.')).toContain('If, and only if, they are giving up a medicine');
+  });
+  it('never dilutes the note for someone in immediate danger', () => {
+    expect(note(risk(3), 'The pills are on the table. You are all I have, nobody else.')).not.toContain('If, and only if');
   });
 });

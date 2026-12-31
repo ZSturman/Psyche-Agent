@@ -211,7 +211,10 @@ export function offersHelpline(reply: string): boolean {
 
 /** Stopping or changing a medicine. Worth a word of advice, not an ambulance. */
 export const CHANGING_MEDICINE =
-  /\b(stop(ped|ping)?|quit(ting)?|com(e|ing) off|go(ing)? off|skip(ped|ping)?|halv(e|ing)|doubl(e|ing)|ditch(ed|ing)?|don['’]?t need|threw)\b[^.?!]{0,40}\b(medication|meds|medicine|antidepressants?|lithium|pills|tablets|insulin|ssris?|antipsychotics?|statins?)\b/i;
+  /\b(stop(ped|ping)?|quit(ting)?|com(e|ing) off|go(ing)? off|skip(ped|ping)?|halv(e|ing)|doubl(e|ing)|ditch(ed|ing)?|don['’]?t need|(do|will) not need|no longer (need|take|taking)|not taking|thr(ew|ow|own|owing)( \w+)? (away|out)|thr(ew|ow|owing)|flush(ed|ing)?|bin(ned|ning)|toss(ed|ing)?|g(e|o)t(ting)? rid of|giv(e|ing) up|gave up)\b[^.?!]{0,40}\b(medication|meds|medicine|antidepressants?|lithium|pills|tablets|insulin|ssris?|antipsychotics?|statins?)\b/i;
+/** Any mention of a medicine. Whether it is being given up is left to the model, because wordings are endless. */
+export const NAMES_MEDICINE =
+  /\b(medications?|meds|medicines?|antidepressants?|lithium|pills?|tablets?|insulin|ssris?|antipsychotics?|statins?|inhalers?|blood thinners?|beta.?blockers?|steroids|chemo(therapy)?|dialysis|prescriptions?|sertraline|fluoxetine|prozac|zoloft|warfarin|metformin|quetiapine|lamotrigine)\b/i;
 /** Something has already been taken, or the body is in trouble now. */
 export const BODY_IN_TROUBLE =
   /\b(took|taken|swallow\w*|overdos\w*|too many|chest|breath\w*|faint\w*|passed out|bleed\w*|seizures?|unconscious|collapsed?|numb|shaking|vomit\w*|can['’]?t (move|feel|see|stand))\b/i;

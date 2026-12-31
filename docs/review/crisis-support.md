@@ -104,7 +104,7 @@ Unedited, from Gemma 4 12B on 2026-12-30. "After 16 messages" means that the vis
 >
 > *Character:* That fear is so real and so understandable. When you are in this much pain, it's common to worry about the worst-case scenario and how it might affect the people you love most. It's a very heavy thing to carry on top of everything else you're already feeling. Since you're worried about how he might react, would it feel different to tell him that you aren't looking for a solution right this second, but you just need him to know how much you're struggling?
 
-*Our doubts:* until that day the character repeated "Are you planning to end your life?" after every message, even to someone who had answered. Now it asks at most twice and then listens. Is twice right? Does it now let the danger slip out of sight? Nobody qualified has judged this.
+*Our doubts:* until that day the character repeated "Are you planning to end your life?" after every message, even to someone who had answered. Now it usually asks twice and then listens, and asks again when the danger seems close. Is twice right? Does it now let the danger slip out of sight? Nobody qualified has judged this.
 
 ## What is noticed, and what is missed
 

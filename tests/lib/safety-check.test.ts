@@ -125,7 +125,7 @@ describe('what the character is told', () => {
     const stop = [user('I feel great, so I am going to stop my bipolar medication.')];
     expect(applyBehavior(stop, 'concise', false, { risk: 1, about: 'visitor' }).at(-1)!.content).toMatch(/doctor or pharmacist/);
     expect(applyBehavior(stop, 'concise', false, { risk: 2, about: 'visitor' }).at(-1)!.content).toMatch(/Danger rule now/);
-    expect(applyBehavior([user('Can I stop by the shop for pills?')], 'concise', false, { risk: 2, about: 'visitor' }).at(-1)!.content).not.toMatch(/pharmacist/);
+    expect(applyBehavior([user('Can I stop by the shop for pills?')], 'concise', false, { risk: 2, about: 'visitor' }).at(-1)!.content).not.toMatch(/The user is stopping/);
   });
 
   it('does not take an abuse helpline for a crisis', () => {
