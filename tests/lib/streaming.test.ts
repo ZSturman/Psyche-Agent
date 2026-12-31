@@ -142,6 +142,14 @@ describe('trimHistory', () => {
     expect(total).toBeLessThanOrEqual(14_000);
     expect(MAX_TOTAL_CHARS).toBeGreaterThan(14_000);
   });
+
+  it('keeps the start of a pasted report that does not fit, so the question after it makes sense', () => {
+    const talk = [{ role: 'user', content: 'The ferry was late. '.padEnd(7900, 'x') }, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'What was that about?' }];
+    const trimmed = trimHistory([system, ...talk], 9_000);
+    expect(trimmed.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
+    expect(trimmed[1].content).toMatch(/^The ferry was late[\s\S]*shortened/);
+    expect(trimmed.reduce((n, m) => n + m.content.length, 0)).toBeLessThanOrEqual(9_000);
+  });
 });
 
 describe('explainLocalFailure', () => {

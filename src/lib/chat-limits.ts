@@ -33,7 +33,11 @@ export function trimHistory<T extends SizedMessage>(
         ? message.content.slice(0, MAX_MESSAGE_CHARS - SHORTENED.length) + SHORTENED
         : message.content;
     // The newest message is always sent, even if the system prompt is large.
-    if (kept.length > 0 && content.length > room) break;
+    if (kept.length > 0 && content.length > room) {
+      // The start of a long message is better than no trace of it, such as a report somebody pasted.
+      if (message.role === 'user' && room >= 500) kept.unshift({ ...message, content: content.slice(0, room - SHORTENED.length) + SHORTENED });
+      break;
+    }
     room -= content.length;
     kept.unshift(content === message.content ? message : { ...message, content });
   }

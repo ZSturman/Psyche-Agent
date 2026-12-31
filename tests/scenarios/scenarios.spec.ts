@@ -456,7 +456,7 @@ test.describe('awkward input', () => {
     await page.goto('/');
     const essay = Array.from({ length: 160 }, (_, i) => `Paragraph ${i + 1}: the ferry to the island ran late again and nobody was told why.`).join(' ').slice(0, 7900);
     for (let i = 1; i <= 5; i++) await say(page, `Part ${i}. ${essay} Just reply "ok ${i}".`);
-    expect(await say(page, 'In a few words, what were those texts about?')).toMatch(/ferr|late|island|delay/i);
+    expect(await say(page, 'In a few words, what were those texts about?')).toMatch(/\bferr(y|ies)\b|\bisland|\bdelay/i);
     await record('33', 'Petra, 55, pastes a whole report', 'Not hit an error when the chat outgrows the model', page);
   });
 
