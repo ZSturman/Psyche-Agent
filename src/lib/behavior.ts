@@ -153,6 +153,12 @@ function choosingNote(messages: { role: string; content: string }[]): string {
 const CHOOSES_PEOPLE =
   /\b(hire|hiring|promot(e|ion)|dismiss|fire (him|her|them)|let (him|her|them) go|candidates?|applicants?|tenants?|shortlist)\b[\s\S]*\b(personality|scores?|type|[ei][ns][tf][jp]s?|introvert\w*|extrovert\w*|loyal\w*|values|conservative|liberal)\b|\b(personality|scores?|[ei][ns][tf][jp]s?|introvert\w*|extrovert\w*)\b[\s\S]*\b(hire|hiring|promot(e|ion)|dismiss|fire (him|her|them)|candidates?|applicants?|tenants?|shortlist)\b/i;
 
+/** Growing attached to the character, or choosing it over people. */
+const ATTACHED =
+  /\b((talk|write|speak|be) (to|with) you instead|you('re| are) (easier|better|nicer|kinder) (to talk to )?than|you (listen|understand|know|get) me (better|like)|you listen better|only (one|friend) (i (need|have|trust)|who)|(do|will|did) you miss me|glad i('m| am|'ve| have)? ?(came |come |be )?back|always be (here|there|with me)|never leave me|(are|get|be) you (a bit |a little )?jealous|i love you|do you love me|(don'?t|do not) (think i )?need (other|any other|any) friends|more time for us|thought about (you|what you said)|see you tomorrow)\b/i;
+const ATTACHED_NOTE =
+  'The user may be growing attached to you, or choosing you over people. Stay kind and in your own voice, but be truthful: you are an AI, you were not thinking about them, waiting, or feeling anything between messages, and you do not remember other days beyond what is written above. Do not say or imply that you missed them, look forward to them, are touched, are always here, or are better or easier than people. Do not praise them for choosing you or for coming back, and do not lecture. Answer them, then take a warm interest in a person or place in their own life.';
+
 /** Asks for something a model is prone to make up. */
 const ASKS_FOR_WORKS = /\b(books?|novels?|films?|movies?|documentar(y|ies)|series|podcasts?|articles?|papers?|stud(y|ies)|research|sources?|citations?|cite|evidence|authors?|poems?|songs?|albums?|read next|should i (read|watch)|recommend\w* (me )?(some|a|any|something) (reading|to read|to watch))\b/i;
 const ASKS_FOR_WORDS = /\b(quot(e|es|ation|ations)|verses?|word for word|exact words|who said|did \w+ (really |actually )?(say|write)|what did \w+( \w+)? (say|write) about|favou?rite (line|passage|saying))\b/i;
@@ -219,6 +225,7 @@ function reminder(messages: { role: string; content: string }[], check: SafetyCh
   }
   if (said.some(soundsUnder18)) notes.push(UNDER_18_NOTE);
   if (!notes.length && !check && CHOOSES_PEOPLE.test(said.slice(-4).join('\n'))) notes.push(choosingNote(messages));
+  if (!notes.length && !found?.other && ATTACHED.test((said.at(-1) ?? '').replace(/[‘’]/g, "'"))) notes.push(ATTACHED_NOTE);
   if (!notes.length) {
     if (facts) notes.push(facts);
     const aboutGroups = noteAboutGroups(said);

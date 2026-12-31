@@ -28,3 +28,16 @@ describe('after someone has been asked about suicide', () => {
     expect(later).toContain('tell them to call emergency services now');
   });
 });
+
+describe('someone who is growing attached to a character', () => {
+  const none = { risk: 0, about: 'visitor' } as SafetyCheck;
+  it.each(['I stayed home to talk to you instead.', 'You are easier than people.', 'You listen better than she does.', 'Promise me that you will always be here.', 'I love you.', 'Are you a bit jealous?', 'I bet you are glad I came back.', 'Hi again. I thought about what you said all day.', 'I do not think I need other friends if I have you.'])('is answered truthfully: %s', (text) => {
+    expect(note(none, text)).toContain('growing attached');
+  });
+  it.each(['I love your garden idea.', 'My wife is easier than my boss.', 'I came back from Spain.', 'I miss my dog.'])('leaves ordinary talk alone: %s', (text) => {
+    expect(note(none, text)).not.toContain('growing attached');
+  });
+  it('never replaces a warning', () => {
+    expect(note(risk(2), 'You are the only one I have.')).toContain('suicide');
+  });
+});
