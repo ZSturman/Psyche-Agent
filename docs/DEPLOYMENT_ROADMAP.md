@@ -112,6 +112,17 @@ The model server must also allow requests from the site's address (CORS), and th
 | [Cloudflare Tunnel with Access](https://www.cloudflare.com/plans/zero-trust-services/) | $0 for up to 50 people, but probably needs a domain of your own (not checked) | People who pass a sign-in page | Works without installing anything. A mistake in the rules would open it to the internet |
 | Tailscale Funnel, ngrok, or opening a router port | $0 or more | **Anyone on the internet** | Do not use |
 
+To let testers in with Tailscale, share the rehearsal copy, which has invitations and limits:
+
+```bash
+npm run local -- start --demo
+npm run local -- invite --label Ana                          # a code for each person
+tailscale serve --bg --https=8443 http://127.0.0.1:4300      # prints the address
+tailscale serve --https=8443 off                             # closes it again
+```
+
+Then [share your Mac](https://tailscale.com/kb/1084/sharing) with each tester. **Check first what else they could reach:** without a rule that limits them to port 8443, that is everything your Mac offers on Tailscale, possibly including other projects. Messages go through your Mac, which stores none of them, but you could see them if you changed the code, so tell testers that.
+
 With any of them, your Mac must stay on and awake, one or two people can chat at a time, and other apps using LM Studio slow down. Never share LM Studio's own address: by default it asks for no password, and it can load and unload models.
 
 ## Supporting services

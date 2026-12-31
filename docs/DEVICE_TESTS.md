@@ -1,5 +1,7 @@
 # Tests only you can do: phones, Safari, and VoiceOver
 
+Short of time? The [one-hour testing session](testing-session.html) covers the most important parts on your Mac. Open it with `open docs/testing-session.html`.
+
 Automated tests cover the engines behind Chrome, Firefox, and Safari at phone, tablet, and desktop sizes. They cannot tell you whether the app feels right in the hand or makes sense by ear. Do these in order, and stop whenever you find something: one real fault is worth more than a finished list.
 
 Write down for each fault: the device, what you did, what you expected, and what happened.
@@ -48,7 +50,18 @@ The question to answer: **could you have done this with the screen off?**
 
 ## C. A real iPhone or Android phone
 
-The app refuses connections from other devices by default. To test a phone you have to open it to your own network for a short time.
+The app refuses connections from other devices by default, so a phone needs a way in. There are two.
+
+**The better way, if your Mac and phone both have [Tailscale](https://tailscale.com):** only devices signed in to *your* Tailscale network can open the app, over https, from anywhere. Nobody on your Wi-Fi can.
+
+1. Start the app as usual: `npm run local -- start`
+2. Let your own devices in: `tailscale serve --bg --https=8443 http://127.0.0.1:4300`
+3. On the phone, open the address that the command prints. It ends in `ts.net:8443`.
+4. When finished: `tailscale serve --https=8443 off`, then check with `tailscale serve status`.
+
+Port 8443 is used so that anything you already share on the usual port is left alone. Everyone in your Tailscale network can use the app, and your model through it, until step 4. **This was rehearsed with a stand-in on one computer, not with Tailscale itself or a real phone.**
+
+**The other way** opens the app to your whole Wi-Fi for a short time.
 
 **What that means:** while it runs, anyone on the same Wi-Fi can open the app and use your model through it. Do it at home, never on public or office Wi-Fi, and stop it when you finish. LM Studio itself stays private to your Mac.
 

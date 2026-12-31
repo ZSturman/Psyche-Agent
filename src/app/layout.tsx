@@ -35,8 +35,8 @@ export default function RootLayout({
         <VersionFooter />
         <FeedbackWidget />
         <OnboardingOverlay />
-        <Analytics />
-        <SpeedInsights />
+        {/* These scripts exist only on Vercel, which sets VERCEL when it builds. */}
+        {process.env.VERCEL ? <><Analytics /><SpeedInsights /></> : null}
       </body>
     </html>
   );
