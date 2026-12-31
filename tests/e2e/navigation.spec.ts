@@ -18,7 +18,7 @@ test.describe('navigation smoke', () => {
     // Saved data is what used to make the server and browser render differently.
     await seedProfile(page);
 
-    for (const path of ['/', '/assess', '/assess/personality', '/assess/moral', '/import', '/profile', '/agent', '/chat', '/legal/privacy', '/legal/terms', '/legal/responsible-use', '/support']) {
+    for (const path of ['/', '/assess', '/assess/personality', '/assess/moral', '/import', '/profile', '/agent', '/chat', '/legal/privacy', '/legal/terms', '/legal/crisis-protocol', '/legal/responsible-use', '/support']) {
       const response = await page.goto(path, { waitUntil: 'load' });
       await expect(page.getByRole('heading', { level: 1 }).first()).toBeAttached();
       expect(response?.status(), `route ${path}`).toBeLessThan(400);

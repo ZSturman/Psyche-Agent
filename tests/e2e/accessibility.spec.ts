@@ -15,7 +15,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     test.setTimeout(90_000);
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     await seedProfile(page);
-    for (const path of ['/', '/assess', '/assess/personality', '/assess/moral', '/import', '/profile', '/agent', '/support', '/legal/privacy', '/legal/terms', '/legal/responsible-use']) {
+    for (const path of ['/', '/assess', '/assess/personality', '/assess/moral', '/import', '/profile', '/agent', '/support', '/legal/privacy', '/legal/terms', '/legal/crisis-protocol', '/legal/responsible-use']) {
       await page.goto(path);
       await page.getByRole('heading', { level: 1 }).first().waitFor({ state: 'attached' });
       await scan(page, path);

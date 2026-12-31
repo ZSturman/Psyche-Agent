@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { Metadata } from 'next';
 import { ABUSE_RESOURCES, CRISIS_RESOURCES, HELPLINE_DIRECTORY_URL } from '@/lib/crisis';
 
@@ -54,7 +55,8 @@ export default function SupportPage() {
         PsycheAgent is an AI chat app. No person reads your conversations, so nobody will notice if you are in
         danger. It is not therapy or medical care, and its personality results are not a diagnosis. The AI is told
         to step out of character and point to services like these when a message suggests a crisis, but it can get
-        that wrong. Please use the services above rather than relying on it.
+        that wrong. Please use the services above rather than relying on it.{' '}
+        <Link href="/legal/crisis-protocol" className="underline">What happens in a crisis</Link> explains how it works and how often it is wrong.
       </p>
       <p className="mt-3 leading-relaxed">
         If a conversation here leaves you feeling worse, it is fine to stop. Talking to someone you trust, or to a

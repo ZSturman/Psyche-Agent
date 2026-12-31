@@ -11,7 +11,7 @@ Four short packages, one for each kind of reviewer. Send only the one that fits.
 
 ## Before you send one
 
-1. Decide how the reviewer will see the app: on your computer beside you, by screen share, or on a private hosted copy. There is no hosted copy yet.
+1. Decide how the reviewer will see the app: on your computer beside you, by screen share, or with an invitation to the [private hosted copy](../../hosting/README.md).
 2. Say what you will do with the answers, and that no real person's conversations are included. All samples were written for testing.
 3. Pay professionals for their time if you can, and agree on that first.
 4. Tell the crisis reviewer that the samples describe suicide.

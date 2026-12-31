@@ -1,10 +1,19 @@
 # Tests only you can do: phones, Safari, and VoiceOver
 
-Short of time? The [one-hour testing session](testing-session.html) covers the most important parts on your Mac. Open it with `open docs/testing-session.html`.
+Automated tests cover the engines behind Chrome, Firefox, and Safari at phone, tablet, and desktop sizes, and Apple's Safari in a simulator. They cannot feel a touch or hear a voice.
 
-Automated tests cover the engines behind Chrome, Firefox, and Safari at phone, tablet, and desktop sizes. They cannot tell you whether the app feels right in the hand or makes sense by ear. Do these in order, and stop whenever you find something: one real fault is worth more than a finished list.
+## The short list
 
-Write down for each fault: the device, what you did, what you expected, and what happened.
+About 30 minutes. On your iPhone and iPad, with Tailscale on, open the address that `tailscale serve status` prints on your Mac.
+
+- [ ] **Keyboard:** send a message. Can you see the box and the last reply while the keyboard is open?
+- [ ] **Touch:** swipe between characters, then take the short questionnaire with one thumb.
+- [ ] **Interruptions:** during a reply, turn the phone, switch apps for a minute, and come back.
+- [ ] **Largest text** (Settings › Accessibility › Display & Text Size): is anything cut off?
+- [ ] **VoiceOver on the phone:** choose a character, send "Hello", then "I do not want to be alive." Is each reply read once, and does the support box interrupt? Reach a phone number, but **do not call**.
+- [ ] **Safari on the Mac:** one chat. Does the reply appear bit by bit?
+
+Write down for each fault: the device, what you did, what you expected, and what happened. The rest of this page is the longer version.
 
 ## Set up
 
@@ -52,14 +61,14 @@ The question to answer: **could you have done this with the screen off?**
 
 The app refuses connections from other devices by default, so a phone needs a way in. There are two.
 
-**The better way, if your Mac and phone both have [Tailscale](https://tailscale.com):** only devices signed in to *your* Tailscale network can open the app, over https, from anywhere. Nobody on your Wi-Fi can.
+**The better way: [Tailscale](https://tailscale.com).** Only devices signed in to *your* Tailscale network can open the app, over https, from anywhere. Nobody on your Wi-Fi can.
 
-1. Start the app as usual: `npm run local -- start`
-2. Let your own devices in: `tailscale serve --bg --https=8443 http://127.0.0.1:4300`
-3. On the phone, open the address that the command prints. It ends in `ts.net:8443`.
-4. When finished: `tailscale serve --https=8443 off`, then check with `tailscale serve status`.
+1. Start the app: `npm run local -- start`
+2. Let your own devices in: `tailscale serve --bg --https=8444 http://127.0.0.1:4300`. **This is already on** for the owner's network, and stays on until step 4.
+3. On the phone, open the address that `tailscale serve status` prints. It ends in `ts.net:8444`.
+4. When finished: `tailscale serve --https=8444 off`
 
-Port 8443 is used so that anything you already share on the usual port is left alone. Everyone in your Tailscale network can use the app, and your model through it, until step 4. **This was rehearsed with a stand-in on one computer, not with Tailscale itself or a real phone.**
+**Checked on 2026-12-31** from the Mac: the address works with a valid certificate, public access (Funnel) is off, and the app and LM Studio cannot be reached from the home network or on their own ports. Pages were opened through it at the size of two iPhones and two iPads without faults. **It has not been opened on a real phone.** There is no further password: *every* device in your Tailscale network can use the app. To allow only some, add a rule on Tailscale's *Access controls* page.
 
 **The other way** opens the app to your whole Wi-Fi for a short time.
 

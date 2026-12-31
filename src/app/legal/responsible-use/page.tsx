@@ -47,7 +47,8 @@ export default function ResponsibleUsePage() {
         If you are in crisis or thinking about hurting yourself, please contact one of the services on
         the <Link href="/support" className="underline">crisis support page</Link>. If a conversation suggests a
         crisis, the chat shows those services too. An AI model makes that judgement, so it misses things and is
-        sometimes wrong. It is not reported to anyone.
+        sometimes wrong. It is not reported to anyone. See{' '}
+        <Link href="/legal/crisis-protocol" className="underline">what happens in a crisis</Link>.
       </p>
 
       <h2 className="mt-8 text-xl font-semibold">Measured vs placeholder vs missing</h2>

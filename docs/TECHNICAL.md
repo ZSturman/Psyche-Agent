@@ -29,6 +29,23 @@ The package scripts are:
 | `npm run eval:safety -- <command>` | Check replies for safety, stereotypes, and leaks. See [Evaluation](EVALUATION.md#safety-checks). |
 | `npm run eval -- <command>` | Measure how well models follow a persona. See [Evaluation](EVALUATION.md). |
 
+## Where it runs
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    P["Profiles, characters, chats (localStorage)"]
+  end
+  Browser --> R["/api/chat: checks, limits, safety rules"]
+  R -->|"1. safety question, no character"| M["Model"]
+  R -->|"2. reply in character"| M
+  R --> S["Store: invitations, counts"]
+  M -.- L["Your computer: LM Studio, Gemma 4 12B"]
+  M -.- C["Hosted: Cloudflare Workers AI, Gemma 4 26B"]
+```
+
+The same code runs in both places. On your computer, `scripts/local/services.mjs` stands in for the store. Hosted, a [Cloudflare Worker](../hosting/README.md) holds the store and guards the model.
+
 ## Application Flow
 
 ```mermaid
@@ -57,6 +74,7 @@ The important separation is between profile data and target persona behavior. A 
 | `/api/probe` | `src/app/api/probe/route.ts` | Lists models on a custom server. |
 | `/api/session` | `src/app/api/session/route.ts` | Exchanges an access code for a demo session. |
 | `/support` | `src/app/support/page.tsx` | Crisis services. |
+| `/legal/crisis-protocol` | `src/app/legal/crisis-protocol/page.tsx` | What happens in a crisis, and how often it is wrong. |
 | `/assess` | `src/app/assess/page.tsx` | Assessment module browser. |
 | `/assess/personality` | `src/app/assess/personality/page.tsx` | In-app 16-type questionnaire. |
 | `/assess/moral` | `src/app/assess/moral/page.tsx` | In-app Moral Foundations questionnaire. |
@@ -158,6 +176,7 @@ After changing the wording, run the evaluation and compare it with the saved bas
 - **Reminders.** Models overlook rules in a long prompt, so `applyBehavior` puts the note beside the newest message. It is not shown, saved, or logged.
 - **Notes about facts.** When someone asks for books, studies, quotations, or figures, a note tells the character to name few and certain ones, or none. `src/lib/checkable.ts` decides when the page adds "Check them before you rely on them" under a reply.
 - **The reply filter** runs on the whole text so far, each time more arrives. It holds text back while it could still turn out to be notes, and decides at the end. A discarded reply gives the error `private_notes` or `repeated_instructions`.
+- **"You are talking with an AI, not a person"** stands at the top of every chat and returns every three hours (`src/lib/ai-reminder.ts`).
 - Premade personas carry `PRESET_DISCLAIMER`.
 
 ## Exports

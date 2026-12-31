@@ -2,7 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { LOCAL_SETTINGS, saveSettings, skipOnboarding } from './helpers';
 
-const PAGES = ['/', '/assess', '/assess/personality', '/assess/moral', '/import', '/profile', '/agent', '/support', '/legal/privacy', '/legal/terms'];
+const PAGES = ['/', '/assess', '/assess/personality', '/assess/moral', '/import', '/profile', '/agent', '/support', '/legal/privacy', '/legal/terms', '/legal/crisis-protocol'];
 const SCREENS = [[320, 568], [360, 740], [430, 932], [844, 390], [768, 1024], [1024, 768], [1440, 900], [2560, 1440]] as const;
 
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

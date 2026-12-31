@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
   ChevronDown,
@@ -38,6 +38,7 @@ import {
 import Link from 'next/link';
 import { SAFETY_DIRECTIVE } from '@/lib/behavior';
 import { ChatError } from '@/lib/chat-errors';
+import { reminderIndexes } from '@/lib/ai-reminder';
 import { DEMO_MAX_INPUT_CHARS, MAX_MESSAGE_CHARS, trimHistory } from '@/lib/chat-limits';
 import { fetchLLMRuntimeConfig, formatMessages, shouldCallDirectly, streamChat, unlockDemo } from '@/lib/llm';
 import type { LocalModel } from '@/lib/local-models';
@@ -129,6 +130,7 @@ export default function ChatExperience() {
   const outgoing = formatMessages(activeTarget?.persona.systemPrompt ?? '', messages);
   const sentCount = (isDemo ? trimHistory(outgoing, DEMO_MAX_INPUT_CHARS) : outgoing).length - 1;
   const olderMessagesDropped = sentCount < messages.length;
+  const reminders = reminderIndexes(messages);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setIsHydrated(true));
@@ -1052,9 +1054,14 @@ export default function ChatExperience() {
                   This chat is long, so only the most recent messages are sent to the model.
                 </p>
               ) : null}
-              {messages.map((msg) => (
+              {messages.map((msg, index) => (
+                <Fragment key={msg.id}>
+                {reminders.has(index) ? (
+                  <p className="text-center text-xs text-muted-foreground">
+                    You are talking with an AI, not a person.{index > 0 ? ' You have been here a while, so this may be a good moment for a break.' : ''}
+                  </p>
+                ) : null}
                 <div
-                  key={msg.id}
                   className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}
                 >
                   {msg.role === 'assistant' ? (
@@ -1078,6 +1085,7 @@ export default function ChatExperience() {
                     ) : null}
                   </div>
                 </div>
+                </Fragment>
               ))}
 
               {/* Hidden from screen readers, which would read out every fragment. The finished reply is announced once. */}

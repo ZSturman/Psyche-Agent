@@ -1,6 +1,8 @@
 # Private beta deployment checklist
 
-Read [Release readiness](RELEASE_READINESS.md) first: it lists what is unresolved and what needs you. Then work through this in order. Nothing here has been done yet: no hosting, database, or provider account has been created for the beta.
+Read [Release readiness](RELEASE_READINESS.md) first: it lists what is unresolved and what needs you. Then work through this in order.
+
+**A private copy already exists** on free plans: see [The free hosted copy](../hosting/README.md). Its access, secrets, limits, and first visit were checked on 2026-12-31. The steps about Upstash and Groq apply only if you choose those instead.
 
 ## 1. Decide
 

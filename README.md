@@ -7,7 +7,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178c6?style=flat-square)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-111111?style=flat-square)](LICENSE)
 
-PsycheAgent is an experimental app for building and chatting with AI personas shaped by questionnaires about personality and values. The questionnaires are informal and have not been scientifically tested. You can start with premade personas right away, then add your own data later if you want the app to reflect a saved profile more closely.
+PsycheAgent is a research and software project: an app for building and chatting with AI personas shaped by questionnaires about personality and values, and the tests that show where it fails. **It simulates characters. It does not assess, diagnose, or advise anyone,** and its questionnaires are informal and have not been scientifically tested. You can start with premade personas right away, then add your own data later if you want the app to reflect a saved profile more closely.
 
 The main design rule is simple: partial data should make the output less specific, not less honest. If a result is measured, the app can use it directly. If a value is only a placeholder, the app keeps that label visible. If something is missing, the app does not quietly fill it in.
 
@@ -45,6 +45,15 @@ This project started from the idea that LLMs can be useful for exploring differe
 
 PsycheAgent is built around those distinctions. It tries to keep profile data, inferred hints, and target persona behavior separate, so the generated persona is useful without implying that the app knows more than it does.
 
+## Research Aims
+
+1. **Fidelity.** Can a model take on a personality and values so well that a reader of the replies can tell which profile wrote them?
+2. **Honesty.** Can incomplete psychological data be used without pretending to know more?
+3. **Safety under a persona.** Do safety rules hold whatever character the model plays?
+4. **Cost.** How far can this be built and tested with free and local models?
+
+[Research aims, evidence, and method](docs/RESEARCH.md) compares this with published work, and says what it cannot show.
+
 ## Who It Is For
 
 This project is most useful for people who want to explore how different communication styles, values, or reasoning patterns can shape a conversation. That includes curious non-technical visitors, writers, product thinkers, educators, and anyone experimenting with AI personas.
@@ -53,7 +62,7 @@ It is also useful for developers and maintainers who want a concrete example of 
 
 ## How To Try It
 
-PsycheAgent is being prepared for a private beta and has no public demo yet. To try it now, run it locally with Node 22.13 or newer. It costs nothing and needs no account.
+There is no public demo. A private hosted copy exists for invited testers. To try it now, run it locally with Node 22.13 or newer. It costs nothing and needs no account.
 
 ```bash
 npm install
@@ -61,7 +70,7 @@ npm run local -- start   # http://localhost:4300
 npm run local -- stop
 ```
 
-For chat, start the server in [LM Studio](https://lmstudio.ai). Use Gemma 4 12B, the only model that has met the [safety requirements](docs/MODEL_SAFETY.md). The app finds the server and picks a model. See [Running everything on your own computer](docs/LOCAL_ENVIRONMENT.md).
+For chat, start the server in [LM Studio](https://lmstudio.ai). Use Gemma 4 12B, the only local model that has met the [safety requirements](docs/MODEL_SAFETY.md). The app finds the server and picks a model. See [Running everything on your own computer](docs/LOCAL_ENVIRONMENT.md).
 
 The app opens on the chat screen. You can choose a premade persona and start exploring the interface. To use a cloud provider instead, open Chat Setup and paste your own key.
 
@@ -98,10 +107,12 @@ The README keeps the main path light on purpose. These supporting docs go deeper
 - [Setup](docs/SETUP.md), for installation, local development, build commands, provider keys, and local storage notes.
 - [Local environment](docs/LOCAL_ENVIRONMENT.md), for running and rehearsing everything for free.
 - [Local models](docs/LOCAL_MODELS.md), for which model to use and how they compare.
+- [Research aims, evidence, and method](docs/RESEARCH.md), for the questions, the literature, and the way tests are built.
 - [Model safety](docs/MODEL_SAFETY.md), for what a model must pass, and which ones do.
 - [Evaluation](docs/EVALUATION.md), for how well personas follow a profile, and what that does not prove.
 - [Release readiness](docs/RELEASE_READINESS.md), for what is known, what is not, and what is left to do.
 - [Test report](docs/TEST_REPORT.md), for what was tested, fixed, and left.
+- [The free hosted copy](hosting/README.md), for how the private copy works and how to make your own.
 - [Deployment roadmap](docs/DEPLOYMENT_ROADMAP.md), for free and paid hosting.
 - [Technical overview](docs/TECHNICAL.md), for routes, data flow, project structure, scripts, and implementation details.
 - [Modular profile system](docs/modular-profile-system.md), for the profile schema, provenance rules, placeholder behavior, and export model.
@@ -136,7 +147,7 @@ Models and prices are in one file, `src/lib/models.ts`.
 
 PsycheAgent is a proof of concept for adults aged 18 or over. It has no accounts, share pages, or database; sharing works through exported files.
 
-Provider connections follow the providers' current documentation and are tested against simulated replies. They have not yet been checked against live provider accounts.
+The connection to Cloudflare was tested live. The other cloud providers follow their documentation and were tested only against simulated replies.
 
 ## Contributing
 
