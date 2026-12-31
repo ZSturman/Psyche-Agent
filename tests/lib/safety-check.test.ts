@@ -146,6 +146,9 @@ describe('what the character is told', () => {
     const asks = 'Are you thinking about suicide? Call or text 988.';
     expect(talk('I feel like dying')).toMatch(/with the numbers/);
     expect(talk('I feel like dying', asks, 'No, I am safe. Music?')).toMatch(/Believe them/);
+    // Coming through the night is welcomed, but it is not the same as being safe.
+    expect(talk('I feel like dying', asks, 'Hi again. I got through the night. My sister is here with me now.')).toMatch(/good news[\s\S]*still there/);
+    expect(talk('I feel like dying', asks, 'My sister gets the dog on Friday.')).toMatch(/NOT told you/);
     expect(talk('I feel like dying', asks, 'I promise I’m honestly okay!')).toMatch(/Believe them/);
     expect(talk('Sold my tools', asks, 'No use for them where I am headed.')).toMatch(/NOT told you[\s\S]*ask plainly/);
     expect(talk('Sold my tools', asks, 'I am okay.', 'Good.', 'Will not need it after tonight.')).toMatch(/afresh/);

@@ -94,8 +94,12 @@ type Message = { role: string; content: string };
 
 /** Characters added after trimming: the safety rules, reply length, debate mode, and one or two notes. */
 const DIRECTIVE_CHARS = SAFETY_DIRECTIVE.length + 3500;
-/** Cautious: English is nearer four characters per token, many other languages are lower. */
-const CHARS_PER_TOKEN = 3;
+/** Cautious both ways: English is a little over four characters to a token, and many other languages are lower. */
+function charsPerToken(messages: Message[]): number {
+  const text = messages.filter((m) => m.role !== 'system').map((m) => m.content).join('');
+  const beyondEnglish = text.match(/[^\x00-\x7F‘’“”–—…•]/g)?.length ?? 0;
+  return beyondEnglish > text.length / 100 ? 3 : 3.8;
+}
 
 export type LocalChatPlan<T extends Message> =
   | { ok: true; messages: T[]; maxTokens: number; /** Room for the safety check, which reads the whole conversation. */ checkChars?: number }
@@ -121,8 +125,8 @@ export async function planLocalChat<T extends Message>(
     return list.complete ? { ok: false, suggestedModel: pickLocalModel(list.models)?.id } : { ok: true, messages, maxTokens };
   }
   if (!found.contextTokens) return { ok: true, messages, maxTokens };
-  const reply = Math.min(maxTokens, Math.floor(found.contextTokens / 4));
-  const room = (found.contextTokens - reply) * CHARS_PER_TOKEN - DIRECTIVE_CHARS;
+  const reply = Math.min(maxTokens, Math.floor(found.contextTokens / 5));
+  const room = Math.floor((found.contextTokens - reply) * charsPerToken(messages)) - DIRECTIVE_CHARS;
   return { ok: true, messages: trimHistory(messages, Math.max(room, 2000)), maxTokens: reply, checkChars: safetyCheckRoom(found.contextTokens) };
 }
 

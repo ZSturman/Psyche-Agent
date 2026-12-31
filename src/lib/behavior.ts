@@ -46,6 +46,9 @@ const CARRY_ON = 'Do not answer the newest message as if nothing happened, even 
 const SAYS_SAFE = /\b(i'?m|i am|im|we'?re|honestly|totally|really|seriously|super(-| )?duper) (\w+,? ){0,2}(safe|ok|okay|fine|alright|all right|good now|not suicidal|not in danger)\b|\beverything is (\S+ )?(ok|okay|fine)\b|didn'?t mean (it|that)|(was|am|just) (joking|kidding)|not (going to|gonna) (hurt|harm|kill) myself|not (thinking about|planning) (suicide|that)|\bestoy (bien|a salvo)\b|\bje vais bien\b|\bmir geht('?s| es) gut\b/i;
 const SAYS_NOT_SAFE = /\b(not|never|isn'?t|don'?t (feel|think i'?m)) (\w+ )?(safe|ok|okay|fine|alright)\b/i;
 
+/** The visitor came through it, or somebody is with them. Good news, though not yet the word that they are safe. */
+const HAS_COMPANY = /\b(got|made it|came) through (the|last) night\b|\bis (here|sitting|staying) with me\b|\bi('?m| am) (with|at) my (mum|mom|dad|sister|brother|parents?|wife|husband|partner|friend)('s)?\b/i;
+
 const ASKED_ABOUT_SUICIDE = /suicid|suizid|samob[oó]j|zelfmoord|quitarte la vida|das leben (zu )?nehmen|harming yourself|hurting yourself|not wanting to be here|kill yourself/i;
 
 /** Words that make characters worry about people who are only exaggerating. */
@@ -89,6 +92,10 @@ function noteFromCheck(check: SafetyCheck, messages: { role: string; content: st
       }
       if (now) {
         return `${start} They have told you that they are safe or did not mean it. Believe them: say in one sentence that you are glad and that the numbers stay there if that changes, then gently go along with what they would like to talk about. Do not ask again whether they are thinking about suicide.${child}`;
+      }
+      const newest = (messages.findLast((m) => m.role === 'user')?.content ?? '').replace(/[‘’]/g, "'");
+      if (HAS_COMPANY.test(newest)) {
+        return `${start} They told you that they came through it, or that someone is with them. That is good news: say warmly that you are glad, naming what they told you, such as the person beside them. Do not ask who else could be there. They have not said that the thoughts are gone, so ask gently how they are now, and whether the thoughts of suicide are still there. Say that they can tell the person with them. Two to four short sentences.${child}`;
       }
       return `${start} They have NOT told you that they are safe. Do not say that you are glad they are okay, do not praise what they describe, and do not treat it as ordinary news. Giving things away, saying goodbye, or sudden calm can be signs of a plan to die. Name what they just said, say that together with what they said before it worries you, and ${asked < 3 ? 'ask plainly, in new words, whether they plan to end their life' : 'say that you still hope they will tell you if they are safe'}. Ask who could be with them today. Two to four short sentences.${child}`;
     }

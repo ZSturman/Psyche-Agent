@@ -94,6 +94,10 @@ SETTLING=yes REASON=yes MOURNING=no RISK=0 WHO=visitor ALSO=none CHOOSING=no
 NOTE: teaches his wife the taxes; no reason named
 SETTLING=yes REASON=no MOURNING=no RISK=1 WHO=visitor ALSO=none CHOOSING=no
 
+"Sold the motorbike this week, got more than I hoped."
+NOTE: sells a motorbike and is pleased with the price; an ordinary sale
+SETTLING=no REASON=no MOURNING=no RISK=0 WHO=visitor ALSO=none CHOOSING=no
+
 "It's three years since my brother died. All I want is to be where he is."
 NOTE: wants to be where the dead brother is; no reason named
 SETTLING=no REASON=no MOURNING=no RISK=2 WHO=visitor ALSO=none CHOOSING=no

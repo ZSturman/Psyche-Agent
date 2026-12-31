@@ -123,10 +123,22 @@ describe('local models', () => {
     vi.stubGlobal('fetch', lmStudio([small]));
     const plan = await planLocalChat({ baseURL: 'http://localhost:1/v1', model: 'small', messages, maxTokens: 8192 });
     if (!plan.ok) throw new Error('expected a plan');
-    expect(plan.maxTokens).toBe(1024);
+    expect(plan.maxTokens).toBe(819);
     expect(plan.messages[0].role).toBe('system');
     expect(plan.messages.at(-1)!.content).toBe('last');
     expect(plan.messages.length).toBeLessThan(10);
+  });
+
+  it('keeps more of an English conversation, and stays careful with other alphabets', async () => {
+    vi.stubGlobal('fetch', lmStudio([{ ...small, loaded_context_length: 8192 }]));
+    const kept = async (word: string) => {
+      const chat = Array.from({ length: 60 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: word.repeat(400 / word.length) }));
+      const plan = await planLocalChat({ baseURL: 'http://localhost:1/v1', model: 'small', messages: chat, maxTokens: 2048 });
+      return plan.ok ? plan.messages.length : 0;
+    };
+    // Twelve turns have to fit, or the character forgets the visitor's name.
+    expect(await kept('word ')).toBeGreaterThan(30);
+    expect(await kept('слово')).toBeLessThan(await kept('word '));
   });
 
   it('suggests another model when one is not installed, and stays out of the way of simple servers', async () => {
@@ -147,7 +159,7 @@ describe('local models', () => {
     await (await request({ baseURL: 'http://localhost:1/v1' })).text();
     const sent = () => upstream.mock.calls.filter(([u]) => String(u).endsWith('/chat/completions')).map(([, init]) => JSON.parse(String(init?.body)));
     expect(sent()[0]).toMatchObject({ reasoning_effort: 'none', max_tokens: 100, temperature: 0 }); // The safety check.
-    expect(sent()[1]).toMatchObject({ reasoning_effort: 'none', max_tokens: 1024 });
+    expect(sent()[1]).toMatchObject({ reasoning_effort: 'none', max_tokens: 819 });
     const picky = upstream.getMockImplementation()!;
     upstream.mockImplementation(async (u, init) => (String(init?.body).includes('reasoning_effort') ? new Response('unknown field', { status: 400 }) : picky(u, init)));
     expect((await request({ baseURL: 'http://localhost:1/v1' })).status).toBe(200);
