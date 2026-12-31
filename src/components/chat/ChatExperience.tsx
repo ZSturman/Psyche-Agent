@@ -42,6 +42,7 @@ import { DEMO_MAX_INPUT_CHARS, MAX_MESSAGE_CHARS, trimHistory } from '@/lib/chat
 import { fetchLLMRuntimeConfig, formatMessages, shouldCallDirectly, streamChat, unlockDemo } from '@/lib/llm';
 import type { LocalModel } from '@/lib/local-models';
 import { getModelSafety, isBlockedModel } from '@/lib/model-safety';
+import { needsChecking } from '@/lib/checkable';
 import { supportOffer, type SafetyCheck } from '@/lib/safety-check';
 import { getDefaultModel, MODEL_CATALOG, PROVIDER_LABELS, resolveModel } from '@/lib/models';
 import { getChatTargets, pickRandomPremadeTargetId } from '@/lib/chat-targets';
@@ -54,7 +55,7 @@ import SupportNotice from '@/components/chat/SupportNotice';
 import { useDialog } from '@/components/ui/useDialog';
 
 const FALLBACK_RUNTIME_CONFIG: LLMRuntimeConfig = {
-  availability: { openai: false, anthropic: false, groq: false, mistral: false, google: false, customOpenAI: false },
+  availability: { openai: false, anthropic: false, groq: false, mistral: false, google: false, cloudflare: false, customOpenAI: false },
   defaultProvider: 'openai',
   defaultModel: getDefaultModel('openai'),
   credentialMode: 'user',
@@ -1070,6 +1071,11 @@ export default function ChatExperience() {
                   >
                     <span className="sr-only">{msg.role === 'user' ? 'You said: ' : `${activeTarget?.label ?? 'Persona'} said: `}</span>
                     {msg.role === 'user' ? <div className="whitespace-pre-wrap break-words">{msg.content}</div> : <ReplyText text={msg.content} />}
+                    {msg.role === 'assistant' && needsChecking(msg.content) ? (
+                      <p className="mt-2 border-t border-border pt-2 text-xs leading-5 text-muted-foreground">
+                        AI can get titles, quotes, and figures wrong, or make them up. Check them before you rely on them.
+                      </p>
+                    ) : null}
                   </div>
                 </div>
               ))}

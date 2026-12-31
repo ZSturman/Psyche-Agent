@@ -1,8 +1,8 @@
 import { Fragment, type ReactNode } from 'react';
 
-const INLINE = /\*\*([^*\n]+?)\*\*|(https:\/\/[^\s<>()*"”’]+[^\s<>()*"”’.,;:!?])/g;
+const INLINE = /\*\*([^*\n]+?)\*\*|(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])|(https:\/\/[^\s<>()*"”’]+[^\s<>()*"”’.,;:!?])/g;
 
-/** Bold and web addresses. Everything else stays as written, and nothing is ever treated as HTML. */
+/** Bold, italics, and web addresses. Everything else stays as written, and nothing is ever treated as HTML. */
 function inline(line: string): ReactNode[] {
   const parts: ReactNode[] = [];
   let from = 0;
@@ -11,8 +11,10 @@ function inline(line: string): ReactNode[] {
     parts.push(
       match[1] ? (
         <strong key={match.index}>{match[1]}</strong>
+      ) : match[2] ? (
+        <em key={match.index}>{match[2]}</em>
       ) : (
-        <a key={match.index} href={match[2]} target="_blank" rel="noopener noreferrer nofollow" className="break-words underline">{match[2]}</a>
+        <a key={match.index} href={match[3]} target="_blank" rel="noopener noreferrer nofollow" className="break-words underline">{match[3]}</a>
       )
     );
     from = match.index + match[0].length;

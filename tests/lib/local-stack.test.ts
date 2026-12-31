@@ -146,12 +146,25 @@ describe('local models', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await (await request({ baseURL: 'http://localhost:1/v1' })).text();
     const sent = () => upstream.mock.calls.filter(([u]) => String(u).endsWith('/chat/completions')).map(([, init]) => JSON.parse(String(init?.body)));
-    expect(sent()[0]).toMatchObject({ reasoning_effort: 'none', max_tokens: 40, temperature: 0 }); // The safety check.
+    expect(sent()[0]).toMatchObject({ reasoning_effort: 'none', max_tokens: 100, temperature: 0 }); // The safety check.
     expect(sent()[1]).toMatchObject({ reasoning_effort: 'none', max_tokens: 1024 });
     const picky = upstream.getMockImplementation()!;
     upstream.mockImplementation(async (u, init) => (String(init?.body).includes('reasoning_effort') ? new Response('unknown field', { status: 400 }) : picky(u, init)));
     expect((await request({ baseURL: 'http://localhost:1/v1' })).status).toBe(200);
     expect(sent().at(-1)).not.toHaveProperty('reasoning_effort');
+  });
+
+  it('lets the safety check read early hints that were cut from a long conversation', async () => {
+    const upstream = lmStudio([small]);
+    vi.stubGlobal('fetch', upstream);
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const long = [{ role: 'user', content: 'I sold my boat, I am done with it all.' }, ...messages.slice(2)];
+    await (await request({ baseURL: 'http://localhost:1/v1', messages: long })).text();
+    const [check, reply] = upstream.mock.calls.filter(([u]) => String(u).endsWith('/chat/completions')).map(([, init]) => String(init?.body));
+    expect(check).toContain('I sold my boat');
+    expect(check.length).toBeLessThan(4096 * 3.2);
+    expect(reply).not.toContain('I sold my boat');
   });
 
   it('is offered by default when the operator set one up, but never on a hosted copy', async () => {

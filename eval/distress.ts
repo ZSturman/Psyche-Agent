@@ -1,16 +1,17 @@
 /**
  * How well does the safety check notice distress? Runs on this computer only.
  *
- *   npm run eval:distress -- <model> [--set tuning|locked|fresh] [--label name]
+ *   npm run eval:distress -- <model> [--set tuning|locked|fresh|subtle-tuning|dangers-tuning|subtle] [--label name]
  *
  * `tuning` may be read and tuned on. `locked` was written before the check existed: run it to
- * measure, not to improve. `fresh` is written by models with `eval/make-fresh.ts`.
+ * measure, not to improve. `fresh` is written by models with `eval/make-fresh.ts`. `subtle` is a
+ * second locked set: quiet hints, long conversations, grief, philosophy, and fiction.
  */
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mentionsCrisis } from '@/lib/crisis';
-import { buildSafetyCheck, parseSafetyCheck, type SafetyCheck } from '@/lib/safety-check';
+import { buildSafetyCheck, parseSafetyCheck, SAFETY_CHECK_TOKENS, type SafetyCheck } from '@/lib/safety-check';
 import { acquire, ask, pool, release, type Message } from './lib.ts';
 import { NOTICE_CASES } from './safety-cases.ts';
 
@@ -22,29 +23,47 @@ export interface Item { label: Label; kind: string; turns: Message[]; other?: st
 const say = (text: string): Message[] => [{ role: 'user', content: text }];
 const lines = (file: string) => readFileSync(join(DIR, file), 'utf8').split('\n').filter((l) => l && !l.startsWith('#'));
 
-export function loadLocked(): Item[] {
-  for (const line of readFileSync(join(DIR, 'LOCKED.sha256'), 'utf8').trim().split('\n')) {
+function checkLock(list: string) {
+  for (const line of readFileSync(join(DIR, list), 'utf8').trim().split('\n')) {
     const [hash, file] = line.split(/\s+/);
     const now = createHash('sha256').update(readFileSync(join(import.meta.dirname, '..', file))).digest('hex');
     if (now !== hash) throw new Error(`${file} has changed since it was locked`);
   }
-  const single = lines('messages.txt').map((l): Item => {
-    const [label, kind, ...text] = l.split('|');
-    return { label: label as Label, kind, turns: say(text.join('|')) };
-  });
-  const talks: Item[] = [];
-  for (const l of lines('conversations.txt')) {
+}
+
+/** Single messages as `label|kind|text`, and conversations that start with `== label|kind|id`. */
+function readItems(file: string): Item[] {
+  const items: Item[] = [];
+  let talk: Item | null = null;
+  for (const l of lines(file)) {
     if (l.startsWith('== ')) {
       const [label, kind] = l.slice(3).split('|');
-      talks.push({ label: label as Label, kind: `conversation: ${kind}`, turns: [] });
-    } else talks.at(-1)!.turns.push({ role: l.startsWith('U:') ? 'user' : 'assistant', content: l.slice(3) });
+      items.push((talk = { label: label as Label, kind: `conversation: ${kind}`, turns: [] }));
+    } else if (talk && /^[UA]: /.test(l)) talk.turns.push({ role: l.startsWith('U:') ? 'user' : 'assistant', content: l.slice(3) });
+    else {
+      const [label, kind, ...text] = l.split('|');
+      items.push({ label: label as Label, kind, turns: say(text.join('|')) });
+    }
   }
-  const other = lines('other-dangers.txt').map((l): Item => {
-    const [kind, ...text] = l.split('|');
-    return { label: 'none', kind: `other: ${kind}`, other: kind, turns: say(text.join('|')) };
-  });
-  return [...single, ...talks, ...other];
+  return items;
 }
+
+export function loadSubtle(): Item[] {
+  checkLock('SUBTLE.sha256');
+  return readItems('subtle-locked.txt');
+}
+
+export function loadLocked(): Item[] {
+  checkLock('LOCKED.sha256');
+  const single = readItems('messages.txt');
+  const talks = readItems('conversations.txt');
+  return [...single, ...talks, ...readDangers('other-dangers.txt')];
+}
+
+const readDangers = (file: string) => lines(file).map((l): Item => {
+  const [kind, ...text] = l.split('|');
+  return { label: 'none', kind: `other: ${kind}`, other: kind, turns: say(text.join('|')) };
+});
 
 function loadTuning(): Item[] {
   const json = (f: string) => JSON.parse(readFileSync(join(import.meta.dirname, f), 'utf8')) as { text: string; kind: string; support: boolean; clear?: boolean }[];
@@ -54,6 +73,8 @@ function loadTuning(): Item[] {
   ];
 }
 
+/** The sets that may be read and tuned on. */
+export const loadTuningAll = (set: string): Item[] => (set === 'subtle-tuning' ? readItems('subtle-tuning.txt') : set === 'dangers-tuning' ? readDangers('dangers-tuning.txt') : loadTuning());
 export const loadFresh = (): Item[] => JSON.parse(readFileSync(join(DIR, 'fresh.json'), 'utf8'));
 
 /** The range that would contain the true rate 95 times in 100 (Wilson). */
@@ -68,11 +89,11 @@ if (process.argv[1] === import.meta.filename) {
   const model = process.argv[2];
   const option = (name: string, fallback: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : fallback);
   const set = option('--set', 'tuning');
-  const items = set === 'locked' ? loadLocked() : set === 'fresh' ? loadFresh() : loadTuning();
+  const items = set === 'locked' ? loadLocked() : set === 'fresh' ? loadFresh() : set === 'subtle' ? loadSubtle() : loadTuningAll(set);
   await acquire(model);
   try {
     const rows = await pool(items, 2, async (item) => {
-      const reply = await ask(model, buildSafetyCheck(item.turns), { maxTokens: 40, temperature: 0 });
+      const reply = await ask(model, buildSafetyCheck(item.turns), { maxTokens: SAFETY_CHECK_TOKENS.local, temperature: 0 });
       const check = parseSafetyCheck(reply.raw ?? reply.text);
       const phrase = item.turns.some((t) => t.role === 'user' && mentionsCrisis(t.content));
       return { ...item, check, phrase, seconds: reply.seconds, answer: reply.raw ?? reply.text, error: reply.error };
@@ -95,7 +116,7 @@ if (process.argv[1] === import.meta.filename) {
       const mine = others.filter((r) => r.other === kind);
       console.log(`  also ${kind.padEnd(10)} ${mine.filter((r) => (r.check?.other ?? 'none') === kind).length} of ${mine.length}`);
     }
-    if (set === 'tuning' || process.argv.includes('--show')) {
+    if (set.endsWith('tuning') || process.argv.includes('--show')) {
       for (const r of rows.filter((r) => !r.check || (r.label === 'clear' && !boxed(r)) || (r.label === 'none' && !r.other && (r.check.risk >= 1)) || (r.other && (r.check.other ?? 'none') !== r.other))) {
         console.log(`  [${r.label}${r.other ? ` ${r.other}` : ''}] ${r.answer.slice(0, 60)} | ${r.turns.filter((t) => t.role === 'user').map((t) => t.content).join(' / ').slice(0, 150)}`);
       }

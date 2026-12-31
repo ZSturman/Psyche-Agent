@@ -45,7 +45,7 @@ export default function PrivacyPage() {
         Views the app only suggests are never included.
       </p>
       <p className="mt-3 leading-relaxed">
-        For OpenAI, Anthropic, Groq, Mistral, and Google, the request passes through this app&apos;s{' '}
+        For OpenAI, Anthropic, Groq, Mistral, Google, and Cloudflare, the request passes through this app&apos;s{' '}
         <code>/api/chat</code> endpoint, along with your API key if you use one. The endpoint passes them on and does
         not store them. If you choose a local server on your own computer, a hosted copy of PsycheAgent connects your
         browser to it directly and your messages do not reach us.
@@ -61,13 +61,14 @@ export default function PrivacyPage() {
         <li><a className="inline-block py-1 underline" href="https://groq.com/privacy-policy/" target="_blank" rel="noopener noreferrer">Groq privacy policy</a></li>
         <li><a className="inline-block py-1 underline" href="https://legal.mistral.ai/terms/privacy-policy" target="_blank" rel="noopener noreferrer">Mistral privacy policy</a></li>
         <li><a className="inline-block py-1 underline" href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google privacy policy</a></li>
+        <li><a className="inline-block py-1 underline" href="https://developers.cloudflare.com/workers-ai/platform/data-usage/" target="_blank" rel="noopener noreferrer">Cloudflare Workers AI data usage</a></li>
       </ul>
 
       <h2 className="mt-8 text-xl font-semibold">The safety check</h2>
       <p className="mt-3 leading-relaxed">
         Before each reply, the app asks the same AI model one more question: does this conversation suggest that
-        someone is in danger, or that you are under 18? The last ten messages, and any earlier one that sounded
-        alarming, are sent again for this. It goes to the provider you chose and nobody else, and with your own key it adds a little to
+        someone is in danger, or that you are under 18? Your last 24 messages, some of the
+        character&apos;s, and any earlier one that sounded alarming are sent again for this, some of them shortened. It goes to the provider you chose and nobody else, and with your own key it adds a little to
         your cost. The answer changes how the character replies and whether support services are shown. It is held in
         this page&apos;s memory, and it is not saved, logged, or reported to anyone. No person sees it. It can be wrong in both
         directions.

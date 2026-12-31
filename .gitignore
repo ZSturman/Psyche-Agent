@@ -17,6 +17,7 @@ pnpm-debug.log*
 .env.*
 !.env.example
 !.env.demo.example
+!.env.cloudflare.example
 
 # Dependencies
 node_modules/

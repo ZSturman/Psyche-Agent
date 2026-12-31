@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { PROVIDER_ADAPTERS } from '@/lib/server/providers';
+import { describe, expect, it, vi } from 'vitest';
+import { cloudflareAccount, PROVIDER_ADAPTERS } from '@/lib/server/providers';
 
 const input = {
   model: 'm',
@@ -17,6 +17,17 @@ describe('provider requests', () => {
       expect(JSON.stringify(headers)).toContain('secret');
       expect(JSON.stringify(body)).toMatch(/"max(_completion_tokens|_tokens|OutputTokens)":100/);
     }
+  });
+
+  it('sends Cloudflare only to a well-formed account, with thinking off', () => {
+    vi.stubEnv('CLOUDFLARE_ACCOUNT_ID', '../../evil');
+    expect(cloudflareAccount()).toBeUndefined();
+    vi.stubEnv('CLOUDFLARE_ACCOUNT_ID', 'a1'.repeat(16));
+    const { url, headers, body } = PROVIDER_ADAPTERS.cloudflare.request(input);
+    expect(url).toBe(`https://api.cloudflare.com/client/v4/accounts/${'a1'.repeat(16)}/ai/v1/chat/completions`);
+    expect(headers.Authorization).toBe('Bearer secret');
+    expect(body).toMatchObject({ max_completion_tokens: 100, chat_template_kwargs: { enable_thinking: false } });
+    vi.unstubAllEnvs();
   });
 
   it('puts the system prompt where Anthropic and Google expect it', () => {

@@ -21,6 +21,7 @@ export const VALID_PROVIDERS: LLMProvider[] = [
   'groq',
   'mistral',
   'google',
+  'cloudflare',
   'customOpenAI',
 ];
 

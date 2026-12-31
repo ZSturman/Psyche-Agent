@@ -2,7 +2,7 @@ import { MODEL_CATALOG, type ModelCatalog, type ModelInfo } from '@/lib/models';
 import { isLocalProxyEnabled, VALID_PROVIDERS } from '@/lib/server/chat-policy';
 import type { LLMProvider } from '@/types/profile';
 
-const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/;
+const MODEL_ID = /^[@A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/;
 
 /**
  * The built-in catalogue plus EXTRA_MODELS, so an operator can offer a newly
@@ -39,7 +39,7 @@ export function getModelCatalog(): ModelCatalog {
   return catalog;
 }
 
-const DEMO_PROVIDER_ORDER: LLMProvider[] = ['groq', 'openai', 'anthropic', 'mistral', 'google'];
+const DEMO_PROVIDER_ORDER: LLMProvider[] = ['groq', 'openai', 'anthropic', 'mistral', 'google', 'cloudflare'];
 
 /** Model the shared demo key uses for a provider: DEMO_MODEL if it is priced, else the first priced model. */
 export function getDemoModel(provider: LLMProvider, catalog = getModelCatalog()): ModelInfo | undefined {

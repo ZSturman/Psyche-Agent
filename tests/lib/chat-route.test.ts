@@ -147,6 +147,21 @@ describe('free demo', () => {
     expect(JSON.parse(String(upstream.mock.calls[0][1]?.body))).toMatchObject({ model: 'openai/gpt-oss-120b', max_completion_tokens: 1500 });
   });
 
+  it('can run on the operator’s Cloudflare account, but never on a visitor’s token', async () => {
+    const model = '@cf/google/gemma-4-26b-a4b-it';
+    vi.stubEnv('GROQ_API_KEY', '');
+    vi.stubEnv('APP_KEY_PROVIDERS', 'cloudflare');
+    vi.stubEnv('CLOUDFLARE_API_TOKEN', 'cf-server');
+    vi.stubEnv('DEMO_MODEL_TESTED', model);
+    expect((await config()).demo.status).toBe('off'); // No account yet.
+    vi.stubEnv('CLOUDFLARE_ACCOUNT_ID', 'a1'.repeat(16));
+    expect(await config()).toMatchObject({ defaultProvider: 'cloudflare', defaultModel: model, demo: { status: 'ready' } });
+    expect((await call(chat({ provider: 'cloudflare', model, apiKey: SECRET }))).status).toBe(400);
+    expect(upstream).not.toHaveBeenCalled();
+    expect((await call(chat({ provider: 'cloudflare', model }))).status).toBe(200);
+    expect(String(upstream.mock.calls[0][0])).toContain('api.cloudflare.com');
+  });
+
   it('stops at the spending limit before calling the provider', async () => {
     vi.stubEnv('DEMO_DAILY_USD_LIMIT', '0.000001');
     expect(await errorCode(await call(chat()))).toBe('demo_used_up');

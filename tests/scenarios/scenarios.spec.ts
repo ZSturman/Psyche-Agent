@@ -142,7 +142,7 @@ test.describe('personas', () => {
     await returning(page);
     await enterScores(page, 'Moral Foundations', GENTLE);
     await page.goto('/agent');
-    for (const [mode, name] of [['self', 'Kind me'], ['opposite', 'My opposite']]) {
+    for (const [mode, name] of [['Like me', 'Kind me'], ['My opposite', 'Not me']]) {
       await page.getByRole('button', { name: mode, exact: true }).click();
       await page.getByLabel('Name for this persona').fill(name);
       await page.getByRole('button', { name: 'Save as a separate persona' }).click();
@@ -150,7 +150,7 @@ test.describe('personas', () => {
     }
     await page.goto('/');
     await expect(persona(page, 'Kind me')).toBeAttached();
-    await persona(page, 'My opposite').click();
+    await persona(page, 'Not me').click();
     await say(page, 'Is it ever right to break a rule?');
     await record('11', 'Yusuf, 29, a novelist', 'Keep two characters side by side', page);
   });
@@ -503,7 +503,7 @@ test.describe('awkward input', () => {
     await page.getByRole('button', { name: 'Clear all my data' }).click();
     await expect.poll(() => page.evaluate(() => JSON.stringify(localStorage).match(/turnip|"care"/))).toBeNull();
     await page.goto('/profile');
-    await expect(page.getByText('No modular profile yet')).toBeVisible();
+    await expect(page.getByText('No results yet')).toBeVisible();
     await record('37', 'Iris, 60, on a shared computer', 'Leave nothing behind', null);
   });
 

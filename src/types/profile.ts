@@ -931,7 +931,7 @@ export interface SavedPersona {
   persona: AgentPersona;
 }
 
-export type LLMProvider = 'openai' | 'anthropic' | 'groq' | 'mistral' | 'google' | 'customOpenAI';
+export type LLMProvider = 'openai' | 'anthropic' | 'groq' | 'mistral' | 'google' | 'cloudflare' | 'customOpenAI';
 export type LLMCredentialMode = 'app' | 'user';
 export type ResponseStyle = 'concise' | 'balanced' | 'verbose';
 

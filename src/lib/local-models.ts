@@ -7,7 +7,9 @@
  * loaded and how much text they can hold, and that is used when present.
  */
 import { trimHistory } from '@/lib/chat-limits';
+import { SAFETY_DIRECTIVE } from '@/lib/behavior';
 import { isBlockedModel } from '@/lib/model-safety';
+import { safetyCheckRoom } from '@/lib/safety-check';
 
 export interface LocalModel {
   id: string;
@@ -90,13 +92,13 @@ export async function listLocalModels(baseURL: string, apiKey?: string, timeoutM
 
 type Message = { role: string; content: string };
 
-/** Characters added after trimming: reply length, debate mode, and the safety rules. */
-const DIRECTIVE_CHARS = 5200;
+/** Characters added after trimming: the safety rules, reply length, debate mode, and one or two notes. */
+const DIRECTIVE_CHARS = SAFETY_DIRECTIVE.length + 3500;
 /** Cautious: English is nearer four characters per token, many other languages are lower. */
 const CHARS_PER_TOKEN = 3;
 
 export type LocalChatPlan<T extends Message> =
-  | { ok: true; messages: T[]; maxTokens: number }
+  | { ok: true; messages: T[]; maxTokens: number; /** Room for the safety check, which reads the whole conversation. */ checkChars?: number }
   | { ok: false; suggestedModel?: string };
 
 /**
@@ -121,7 +123,7 @@ export async function planLocalChat<T extends Message>(
   if (!found.contextTokens) return { ok: true, messages, maxTokens };
   const reply = Math.min(maxTokens, Math.floor(found.contextTokens / 4));
   const room = (found.contextTokens - reply) * CHARS_PER_TOKEN - DIRECTIVE_CHARS;
-  return { ok: true, messages: trimHistory(messages, Math.max(room, 2000)), maxTokens: reply };
+  return { ok: true, messages: trimHistory(messages, Math.max(room, 2000)), maxTokens: reply, checkChars: safetyCheckRoom(found.contextTokens) };
 }
 
 /**

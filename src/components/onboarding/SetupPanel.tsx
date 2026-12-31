@@ -63,6 +63,16 @@ const PROVIDER_INFO: Record<LLMProvider, ProviderInfo> = {
     keyUrlLabel: 'aistudio.google.com/app/apikey',
     privacyUrl: 'https://policies.google.com/privacy',
   },
+  // Never offered as a choice: it only works through the operator's own account.
+  cloudflare: {
+    name: 'Cloudflare',
+    description: 'An open Gemma model, run by Cloudflare.',
+    costNote: 'Only available through the free demo.',
+    keyPlaceholder: '',
+    keyUrl: 'https://developers.cloudflare.com/workers-ai/',
+    keyUrlLabel: 'developers.cloudflare.com/workers-ai',
+    privacyUrl: 'https://developers.cloudflare.com/workers-ai/platform/data-usage/',
+  },
   customOpenAI: {
     name: 'Local / Custom',
     description: 'A model on your own computer, through LM Studio, Ollama, or any OpenAI-compatible server.',

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import ClientOnly from '@/components/ui/ClientOnly';
@@ -16,15 +16,24 @@ import {
   getAssessmentStatusLabel,
   getDimensionDisplay,
   getEffectiveWorldviewValue,
-  getProfileCompletionSummary,
 } from '@/lib/profile';
-import { downloadJSON, exportProfileJSON, loadProfile, clearAllAppData } from '@/lib/storage';
+import { buildChatTargetId } from '@/lib/chat-targets';
+import { downloadJSON, exportProfileJSON, loadProfile, clearAllAppData, saveActiveChatTarget } from '@/lib/storage';
 import { track } from '@/lib/analytics';
 
 function statusBadgeClass(status: AssessmentFieldRecord['provenance']['status']) {
   if (status === 'measured') return 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300';
   if (status === 'placeholder') return 'bg-amber-500/10 text-amber-800 dark:text-amber-300';
   return 'bg-muted text-muted-foreground';
+}
+
+/** What a number means, without making more of it than a few answers can carry. */
+function inPlainWords(value: number, left = 'Low', right = 'High'): string {
+  const distance = Math.abs(value - 50);
+  if (distance < 5) return 'Near the middle. Your answers do not lean either way.';
+  const side = value > 50 ? right : left;
+  const end = side === 'Low' || side === 'High' ? `${side.toLowerCase()} end` : side;
+  return `${distance < 15 ? 'Leans a little' : distance < 35 ? 'Leans' : 'Leans strongly'} towards ${end === side ? side : `the ${end}`}.`;
 }
 
 function NumericField({ field, left, right }: { field: AssessmentFieldRecord; left?: string; right?: string }) {
@@ -47,19 +56,13 @@ function NumericField({ field, left, right }: { field: AssessmentFieldRecord; le
 
   return (
     <div className="rounded-2xl border border-border/70 bg-background/60 p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="font-medium">{field.label}</div>
-          <p className="text-xs text-muted-foreground mt-1">{field.description}</p>
-        </div>
-        <span className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${statusBadgeClass(field.provenance.status)}`}>
-          {field.provenance.status}
-        </span>
-      </div>
+      <div className="font-medium">{field.label}</div>
+      <p className="mt-1 text-sm text-foreground">{inPlainWords(field.value, left, right)}</p>
+      <p className="text-xs text-muted-foreground mt-1">{field.description}</p>
       <div className="mt-4">
         <div className="flex items-center justify-between text-xs text-muted-foreground mb-2">
           <span>{left || 'Low'}</span>
-          <span className="font-semibold text-foreground">{field.value}</span>
+          <span className="font-semibold text-foreground">{field.value} of 100</span>
           <span>{right || 'High'}</span>
         </div>
         <div className="h-2 rounded-full bg-muted overflow-hidden">
@@ -88,18 +91,14 @@ function ProfileDashboard() {
     router.refresh();
   }
 
-  const summary = useMemo(() => (
-    profile ? getProfileCompletionSummary(profile) : { measured: 0, placeholder: 0, missing: 0 }
-  ), [profile]);
-
   if (!profile) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center px-4 py-12">
         <div className="text-center max-w-lg">
           <div className="text-5xl mb-4">📊</div>
-          <h1 className="mb-2 text-2xl font-bold">No modular profile yet</h1>
+          <h1 className="mb-2 text-2xl font-bold">No results yet</h1>
           <p className="mb-6 text-muted-foreground">
-            Start with premade chat whenever you want. Add assessments or manual data later if you want a saved persona that reflects your own profile more closely.
+            You can chat with a ready-made character right away. Answer a short questionnaire, or add scores you already have, to get a character based on you.
           </p>
           <div className="flex gap-4 justify-center">
             <button
@@ -123,17 +122,24 @@ function ProfileDashboard() {
   const typeCode = deriveTypeCode(profile);
   const political = getEffectiveWorldviewValue(profile.worldview.political);
   const religious = getEffectiveWorldviewValue(profile.worldview.religious);
+  const taken = ASSESSMENT_DEFINITIONS_ARRAY.filter((d) => profile.assessments[d.id].status !== 'missing');
+  const notTaken = ASSESSMENT_DEFINITIONS_ARRAY.filter((d) => profile.assessments[d.id].status === 'missing');
 
   return (
     <div className="flex flex-1 flex-col px-4 py-10">
       <div className="mx-auto max-w-3xl w-full">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-3xl">
-            <p className="text-sm uppercase tracking-[0.25em] text-primary mb-3">Profile Dashboard</p>
-            <h1 className="text-3xl font-bold sm:text-4xl">Your answers, kept apart from guesses</h1>
-            <p className="text-muted-foreground mt-3 text-base sm:text-lg">
-              Type code: <span className="font-mono font-semibold text-foreground">{typeCode}</span>. This dashboard shows every supported module without fabricating the ones you have not taken.
-            </p>
+            <p className="text-sm uppercase tracking-[0.25em] text-primary mb-3">Your results</p>
+            <h1 className="text-3xl font-bold sm:text-4xl">What your answers say</h1>
+            {/^[EIX][NSX][TFX][JPX]$/.test(typeCode) ? (
+              <p className="text-muted-foreground mt-3 text-base sm:text-lg">
+                Type code: <span className="font-mono font-semibold text-foreground">{typeCode}</span>.{' '}
+                {typeCode.includes('X')
+                  ? 'An X means your answers were too close to the middle to pick a letter, which is common.'
+                  : 'Each letter is the side your answers leaned to. The scores below say by how much.'}
+              </p>
+            ) : null}
             <p className="mt-3 text-sm text-muted-foreground">
               Scores describe how you answered some questions. They are not a diagnosis or a prediction, and wellbeing scores are not a mental-health check. If you are struggling, see{' '}
               <Link href="/support" className="underline">where to find support</Link>.
@@ -144,24 +150,33 @@ function ProfileDashboard() {
           <div className="flex flex-wrap gap-3">
             <button
               onClick={() => {
+                saveActiveChatTarget(buildChatTargetId('profile', profile.metadata.id));
+                router.push('/');
+              }}
+              className="rounded-2xl bg-primary px-6 py-3 font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
+            >
+              Chat with your character
+            </button>
+            <button
+              onClick={() => router.push('/agent')}
+              className="rounded-2xl border border-border px-5 py-3 font-medium hover:bg-muted transition-colors"
+            >
+              Adjust the character
+            </button>
+            <button
+              onClick={() => {
                 downloadJSON(exportProfileJSON(profile), `psyche-agent-profile-v2-${profile.metadata.id}.json`);
                 track('profile_exported');
               }}
               className="rounded-2xl border border-border px-5 py-3 font-medium hover:bg-muted transition-colors"
             >
-              Export JSON
+              Download a copy
             </button>
             <button
               onClick={() => router.push('/import')}
               className="rounded-2xl border border-border px-5 py-3 font-medium hover:bg-muted transition-colors"
             >
-              Add data
-            </button>
-            <button
-              onClick={() => router.push('/agent')}
-              className="rounded-2xl bg-primary px-6 py-3 font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
-            >
-              Build agent
+              Add or change scores
             </button>
             <button
               onClick={handleClearData}
@@ -172,60 +187,8 @@ function ProfileDashboard() {
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-3 mt-8">
-          <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
-            <div className="text-sm text-muted-foreground mb-1">Measured modules</div>
-            <div className="text-3xl font-bold">{summary.measured}</div>
-            <p className="text-sm text-muted-foreground mt-2">Scores from your own answers, or that you added yourself.</p>
-          </div>
-          <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
-            <div className="text-sm text-muted-foreground mb-1">Default-only modules</div>
-            <div className="text-3xl font-bold">{summary.placeholder}</div>
-            <p className="text-sm text-muted-foreground mt-2">Useful scaffolds, but not claimed as measured outcomes.</p>
-          </div>
-          <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
-            <div className="text-sm text-muted-foreground mb-1">Not yet taken</div>
-            <div className="text-3xl font-bold">{summary.missing}</div>
-            <p className="text-sm text-muted-foreground mt-2">Still available to import later without blocking persona generation.</p>
-          </div>
-        </div>
-
-        <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
-          <h2 className="text-xl font-semibold mb-2">Worldview layer</h2>
-          <p className="text-sm text-muted-foreground mb-5">
-            Only views you state yourself are used in prompts. Suggestions come from weak patterns in group surveys, are often wrong for one person, and are never sent anywhere.
-          </p>
-          <div className="grid gap-4 lg:grid-cols-2">
-            {([
-              ['Political worldview', political],
-              ['Religious worldview', religious],
-            ] as const).map(([label, signal]) => (
-              <div key={label} className="rounded-2xl border border-border/70 bg-background/60 p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="font-medium">{label}</div>
-                  <span className={`rounded-full px-3 py-1 text-xs font-medium ${
-                    signal.source === 'manual'
-                      ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
-                      : signal.source === 'inferred'
-                      ? 'bg-sky-500/10 text-sky-800 dark:text-sky-300'
-                      : 'bg-muted text-muted-foreground'
-                  }`}>
-                    {signal.source === 'manual' ? 'stated by you' : signal.source === 'inferred' ? 'suggestion, not used' : 'not stated'}
-                  </span>
-                </div>
-                <p className="text-sm text-muted-foreground mt-3">
-                  {signal.value ?? 'Not stated'}
-                </p>
-                {signal.reason ? (
-                  <p className="text-xs text-muted-foreground mt-2">{signal.reason}</p>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        </section>
-
         <div className="grid gap-6 mt-8">
-          {ASSESSMENT_DEFINITIONS_ARRAY.map((definition) => {
+          {taken.map((definition) => {
             const assessmentModule = profile.assessments[definition.id];
 
             return (
@@ -240,7 +203,6 @@ function ProfileDashboard() {
                       </div>
                     </div>
                     <div className="rounded-2xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground">
-                      <div className="font-medium text-foreground mb-1">{getAssessmentStatusLabel(assessmentModule.status)}</div>
                       <p>{describeAssessmentSummary(assessmentModule)}</p>
                     </div>
                   </div>
@@ -290,6 +252,66 @@ function ProfileDashboard() {
             );
           })}
         </div>
+
+        <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
+          <h2 className="text-xl font-semibold mb-2">Political and religious views</h2>
+          <p className="text-sm text-muted-foreground mb-5">
+            Only views you state yourself are used in prompts. Suggestions come from weak patterns in group surveys, are often wrong for one person, and are never sent anywhere.
+          </p>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {([
+              ['Political worldview', political],
+              ['Religious worldview', religious],
+            ] as const).map(([label, signal]) => (
+              <div key={label} className="rounded-2xl border border-border/70 bg-background/60 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="font-medium">{label}</div>
+                  <span className={`rounded-full px-3 py-1 text-xs font-medium ${
+                    signal.source === 'manual'
+                      ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
+                      : signal.source === 'inferred'
+                      ? 'bg-sky-500/10 text-sky-800 dark:text-sky-300'
+                      : 'bg-muted text-muted-foreground'
+                  }`}>
+                    {signal.source === 'manual' ? 'stated by you' : signal.source === 'inferred' ? 'suggestion, not used' : 'not stated'}
+                  </span>
+                </div>
+                <p className="text-sm text-muted-foreground mt-3">
+                  {signal.value ?? 'Not stated'}
+                </p>
+                {signal.reason ? (
+                  <p className="text-xs text-muted-foreground mt-2">{signal.reason}</p>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {notTaken.length ? (
+          <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
+            <h2 className="text-xl font-semibold mb-2">Not added</h2>
+            <p className="text-sm text-muted-foreground">
+              None of these is needed. The app leaves them blank and does not guess.
+            </p>
+            <ul className="mt-4 space-y-3 text-sm">
+              {notTaken.map((definition) => {
+                const href = { personality16: '/assess/personality', moralFoundations: '/assess/moral' }[definition.id as string];
+                return (
+                  <li key={definition.id} className="flex items-start justify-between gap-4">
+                    <span>
+                      <span className="font-medium">{definition.title}</span>
+                      <span className="block text-xs text-muted-foreground">{definition.description}</span>
+                    </span>
+                    <Link href={href ?? '/import'} className="shrink-0 py-1 underline">
+                      {href ? 'Answer questions' : 'Enter scores'}
+                      <span className="sr-only"> for {definition.title}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
       </div>
     </div>
   );

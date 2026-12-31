@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import ClientOnly from '@/components/ui/ClientOnly';
 import DraftField from '@/components/ui/DraftField';
 import {
+  ASSESSMENT_DEFINITIONS,
   AgentBlueprint,
   AgentFilterConfig,
   AgentPersona,
@@ -21,7 +22,6 @@ import {
   blueprintName,
 } from '@/lib/transformer';
 import {
-  deriveTypeCode,
   getAvailableAssessmentIds,
 } from '@/lib/profile';
 import {
@@ -34,8 +34,10 @@ import {
   loadSavedPersonas,
   MAX_SAVED_PERSONAS,
   removeSavedPersona,
+  saveActiveChatTarget,
   savePersona,
 } from '@/lib/storage';
+import { buildChatTargetId } from '@/lib/chat-targets';
 import { track } from '@/lib/analytics';
 
 const PERSONA_SECTIONS: { key: AgentPersonaSectionKey; label: string; icon: string }[] = [
@@ -47,6 +49,16 @@ const PERSONA_SECTIONS: { key: AgentPersonaSectionKey; label: string; icon: stri
   { key: 'relationalAndWellbeing', label: 'Relational & Wellbeing', icon: '🌿' },
   { key: 'behaviorPreferences', label: 'Behavior Preferences', icon: '⚙️' },
 ];
+
+const MODES: Record<AgentBlueprint['mode'], { name: string; help: string }> = {
+  self: { name: 'Like me', help: 'Talks from the same traits and values as your answers.' },
+  opposite: { name: 'My opposite', help: 'Leans the other way wherever your answers leaned.' },
+  preset: { name: 'Ready-made', help: 'A character with its own views. Your answers are not used.' },
+  custom: { name: 'Custom', help: 'Choose where it agrees with you and where it differs.' },
+};
+
+/** "a, b, and c" */
+const listOf = (items: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(items);
 
 function toCommaList(value: string): string[] {
   return value
@@ -117,15 +129,15 @@ function AgentWorkbench() {
               className="rounded-2xl border border-border bg-card p-5 text-left transition-colors hover:border-primary/40 hover:bg-muted/40"
             >
               <div className="mb-3 text-2xl">🎭</div>
-              <div className="font-semibold">Start from a preset</div>
+              <div className="font-semibold">Use a ready-made character</div>
               <p className="mt-2 text-sm text-muted-foreground">
-                Skip the build and chat with one of the labeled identity or frame personas.
+                Skip this and chat with one of the characters on the home page.
               </p>
             </button>
           </div>
 
           <p className="mt-6 text-center text-xs text-muted-foreground">
-            Once you have at least one module, this page becomes your persona workbench.
+            Once you have some scores, you can shape your character here.
           </p>
         </div>
       </div>
@@ -236,63 +248,37 @@ function AgentWorkbench() {
 
   const politicalSignal = profile.worldview.political.manualValue;
   const religiousSignal = profile.worldview.religious.manualValue;
-  const typeCode = deriveTypeCode(profile);
 
   return (
     <div className="flex flex-1 flex-col px-4 py-10">
       <div className="mx-auto max-w-3xl w-full">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-3xl">
-            <p className="text-sm uppercase tracking-[0.25em] text-primary mb-3">Agent Workbench</p>
-            <h1 className="text-3xl font-bold sm:text-4xl">Build from any known modules</h1>
+            <p className="text-sm uppercase tracking-[0.25em] text-primary mb-3">Your character</p>
+            <h1 className="text-3xl font-bold sm:text-4xl">Shape how it talks</h1>
             <p className="text-muted-foreground mt-3 text-base sm:text-lg">
-              Current type code: <span className="font-mono text-foreground">{typeCode}</span>. The target persona is generated from whatever modules exist right now, without inventing the ones that do not.
+              This character is made from your scores for {listOf(availableAssessments.map((id) => ASSESSMENT_DEFINITIONS[id].title))}. Change anything below, then chat with it.
             </p>
           </div>
 
           <div className="flex flex-wrap gap-3">
             <button
-              onClick={() => regenerate(persona.blueprint)}
-              className="rounded-2xl border border-border px-5 py-3 font-medium hover:bg-muted transition-colors"
-            >
-              Regenerate
-            </button>
-            <button
-              onClick={() => downloadText(persona.systemPrompt, `psyche-agent-prompt-${profile.metadata.id}.md`, 'text/markdown')}
-              className="rounded-2xl border border-border px-5 py-3 font-medium hover:bg-muted transition-colors"
-            >
-              Export prompt
-            </button>
-            <button
-              onClick={() => downloadJSON(exportAgentBundleJSON(profile, persona), `psyche-agent-bundle-${profile.metadata.id}.json`)}
+              onClick={() => {
+                saveActiveChatTarget(buildChatTargetId('profile', profile.metadata.id));
+                router.push('/');
+              }}
               className="rounded-2xl bg-primary px-6 py-3 font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
             >
-              Export LLM bundle
+              Chat with it
             </button>
-          </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-3 mt-8">
-          <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
-            <div className="text-sm text-muted-foreground mb-1">Known modules</div>
-            <div className="text-3xl font-bold">{availableAssessments.length}</div>
-            <p className="text-sm text-muted-foreground mt-2">{availableAssessments.join(', ') || 'None yet'}</p>
-          </div>
-          <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
-            <div className="text-sm text-muted-foreground mb-1">Blueprint mode</div>
-            <div className="text-3xl font-bold capitalize">{persona.blueprint.mode}</div>
-            <p className="text-sm text-muted-foreground mt-2">{blueprintName(persona.blueprint.label)}</p>
-          </div>
-          <div className="rounded-3xl border border-border bg-card p-5 shadow-sm">
-            <div className="text-sm text-muted-foreground mb-1">Contributing fields</div>
-            <div className="text-3xl font-bold">{persona.contributingFields.length}</div>
-            <p className="text-sm text-muted-foreground mt-2">Missing modules simply reduce specificity.</p>
           </div>
         </div>
 
         <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
+          <h2 className="mb-1 text-xl font-semibold">Start from</h2>
+          <p className="mb-4 text-sm text-muted-foreground">{MODES[persona.blueprint.mode].help}</p>
           <div className="flex flex-wrap gap-3">
-            {(['self', 'preset', 'opposite', 'custom'] as const).map((mode) => (
+            {(Object.keys(MODES) as AgentBlueprint['mode'][]).map((mode) => (
               <button
                 key={mode}
                 aria-pressed={persona.blueprint.mode === mode}
@@ -303,7 +289,7 @@ function AgentWorkbench() {
                     : 'border border-border hover:bg-muted'
                 }`}
               >
-                {mode}
+                {MODES[mode].name}
               </button>
             ))}
           </div>
@@ -513,8 +499,10 @@ function AgentWorkbench() {
         </section>
 
         <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
-          <h2 className="text-xl font-semibold mb-2">Source summary</h2>
-          <p className="text-sm text-muted-foreground">{persona.sourceSummary}</p>
+          <h2 className="text-xl font-semibold mb-2">What it is based on</h2>
+          <p className="text-sm text-muted-foreground">
+            {persona.contributingFields.length ? 'Only these scores shape it. Anything you did not add or state is left out, not guessed.' : 'Its own invented views. None of your scores are used.'}
+          </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {persona.contributingFields.map((field) => (
               <span key={field} className="rounded-full bg-muted px-3 py-1.5 text-xs text-muted-foreground">
@@ -602,7 +590,7 @@ function AgentWorkbench() {
 
         <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
           <div className="flex items-center justify-between gap-4">
-            <h2 className="text-xl font-semibold">System prompt</h2>
+            <h2 className="text-xl font-semibold">Full instructions</h2>
             <button
               onClick={() => setShowSystemPrompt((current) => !current)}
               className="rounded-full border border-border px-4 py-2 text-sm font-medium hover:bg-muted transition-colors"
@@ -616,9 +604,29 @@ function AgentWorkbench() {
             </pre>
           ) : (
             <p className="text-sm text-muted-foreground mt-4">
-              The prompt includes only known assessment signals, views you have stated yourself, and any preset/opposite/custom blueprint instructions.
+              This is what the AI is told about the character: your scores, any views you stated yourself, and your choices above.
             </p>
           )}
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button
+              onClick={() => regenerate(persona.blueprint)}
+              className="rounded-2xl border border-border px-5 py-3 text-sm font-medium hover:bg-muted transition-colors"
+            >
+              Regenerate
+            </button>
+            <button
+              onClick={() => downloadText(persona.systemPrompt, `psyche-agent-prompt-${profile.metadata.id}.md`, 'text/markdown')}
+              className="rounded-2xl border border-border px-5 py-3 text-sm font-medium hover:bg-muted transition-colors"
+            >
+              Download instructions
+            </button>
+            <button
+              onClick={() => downloadJSON(exportAgentBundleJSON(profile, persona), `psyche-agent-bundle-${profile.metadata.id}.json`)}
+              className="rounded-2xl border border-border px-5 py-3 text-sm font-medium hover:bg-muted transition-colors"
+            >
+              Download everything (JSON)
+            </button>
+          </div>
         </section>
       </div>
     </div>

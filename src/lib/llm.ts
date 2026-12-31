@@ -233,14 +233,14 @@ async function callLocalServer(request: StreamChatRequest, noted: (check: unknow
   if (!plan.ok) {
     throw new ChatError('model_unavailable', 'That model is not installed on your model server.', plan.suggestedModel);
   }
-  const safety = await runSafetyCheck(plan.messages, async (messages, checkSignal) => {
+  const safety = await runSafetyCheck(request.messages, async (messages, checkSignal) => {
     const ask = (options: object) =>
       fetch(`${baseURL}/chat/completions`, { method: 'POST', headers, body: JSON.stringify({ model: request.model, messages, ...options }), signal: checkSignal });
     let answer = await ask({ ...localChatOptions(SAFETY_CHECK_TOKENS.local, request.model), stream_options: undefined, temperature: 0 });
     if (answer.status === 400) answer = await ask({});
     const body = await answer.json();
     return String(body?.choices?.[0]?.message?.content ?? '');
-  }, signal);
+  }, signal, plan.checkChars);
   noted(safety);
 
   const post = (options: object) =>

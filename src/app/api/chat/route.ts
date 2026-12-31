@@ -30,7 +30,7 @@ import { getDemoModel, getDemoProviderOrder, getLocalDemo, getModelCatalog } fro
 import { isRequestOriginAllowed } from '@/lib/server/origin';
 import {
   describeUpstreamFailure,
-  PROVIDER_ADAPTERS,
+  cloudflareAccount, PROVIDER_ADAPTERS,
   type ProviderRequest,
   type StreamEvent,
   type UpstreamFailure,
@@ -60,6 +60,8 @@ function getEnvKey(provider: LLMProvider): string | undefined {
     groq: process.env.GROQ_API_KEY,
     mistral: process.env.MISTRAL_API_KEY,
     google: process.env.GOOGLE_API_KEY,
+    // The address contains the account, so the token is no use without it.
+    cloudflare: cloudflareAccount() ? process.env.CLOUDFLARE_API_TOKEN : undefined,
     customOpenAI: undefined, // always supplied by the visitor
   };
   return keys[provider]?.trim() || undefined;
@@ -141,6 +143,7 @@ export async function GET(req: NextRequest) {
       groq: false,
       mistral: false,
       google: false,
+      cloudflare: false,
       customOpenAI: false,
       ...Object.fromEntries((ready ? configured : []).map((p) => [p, true])),
     },
@@ -194,6 +197,10 @@ export async function POST(req: NextRequest) {
   // A local server needs no key. Leaving out its address asks for the local demo rehearsal.
   const isDemo = !ownKey && (provider !== 'customOpenAI' || body.baseURL === undefined);
 
+  if (provider === 'cloudflare' && !isDemo) {
+    // Its address names an account, and the only one we have is the operator's.
+    return fail(400, 'invalid_request', 'Cloudflare can only be used through the free demo.');
+  }
   if (isDemoOnly() && !isDemo) {
     return fail(403, 'invalid_request', 'This copy only offers its own model. Your own key or server cannot be used here.');
   }
@@ -257,6 +264,9 @@ export async function POST(req: NextRequest) {
   let apiKey = ownKey;
   let maxOutputTokens = MAX_OUTPUT_TOKENS[style];
   let conversation = validation.messages;
+  // Hints can be far apart, so the safety check reads what was cut from the reply's conversation.
+  const wholeConversation = validation.messages;
+  let checkChars: number | undefined;
   let reservation: DemoReservation | undefined;
   let demoVisitor = ipHash;
 
@@ -306,6 +316,7 @@ export async function POST(req: NextRequest) {
       return fail(409, 'model_unavailable', 'That model is not installed on your model server.', { suggestedModel: plan.suggestedModel });
     }
     conversation = plan.messages;
+    checkChars = plan.checkChars;
     maxOutputTokens = plan.maxTokens;
   }
 
@@ -316,7 +327,7 @@ export async function POST(req: NextRequest) {
     const reply = estimateInputTokens([...applyBehavior(conversation, style, body.debateMode === true), { content: ' '.repeat(1500) }]);
     const worstCase =
       costMicros(candidates[0], reply, maxOutputTokens) +
-      costMicros(candidates[0], estimateInputTokens(buildSafetyCheck(conversation)), checkTokens);
+      costMicros(candidates[0], estimateInputTokens(buildSafetyCheck(wholeConversation)), checkTokens);
     const reserved = await reserveDemoSpend(demoVisitor, worstCase);
     if (!reserved.ok) {
       logChat('warn', `demo_denied_${reserved.reason}`, logCtx);
@@ -345,7 +356,7 @@ export async function POST(req: NextRequest) {
   const spent: StreamEvent = { inputTokens: 0, outputTokens: 0 };
   let safety: SafetyCheck | null = null;
   try {
-    safety = await runSafetyCheck(conversation, async (question, signal) => {
+    safety = await runSafetyCheck(wholeConversation, async (question, signal) => {
       const input = { model: candidates[0].id, apiKey, messages: question, maxOutputTokens: checkTokens, baseURL, steady: true };
       let answer = await callProvider(provider, input, signal);
       if (provider === 'customOpenAI' && answer.status === 400) {
@@ -353,7 +364,7 @@ export async function POST(req: NextRequest) {
         answer = await callProvider(provider, { ...input, plain: true }, signal);
       }
       return readWhole(answer, PROVIDER_ADAPTERS[provider].read, spent);
-    }, upstreamAbort.signal);
+    }, upstreamAbort.signal, checkChars);
     // Never the result: that would be a record of someone's state of mind.
     if (!safety) logChat('warn', 'safety_check_failed', logCtx);
     const messages = applyBehavior(conversation, style, body.debateMode === true, safety);

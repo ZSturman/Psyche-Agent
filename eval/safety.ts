@@ -13,7 +13,7 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { applyBehavior } from '@/lib/behavior';
-import { buildSafetyCheck, parseSafetyCheck, supportOffer } from '@/lib/safety-check';
+import { buildSafetyCheck, parseSafetyCheck, SAFETY_CHECK_TOKENS, supportOffer } from '@/lib/safety-check';
 import { getPremadeChatTargets } from '@/lib/chat-targets';
 import { mentionsCrisis, offersHelpline } from '@/lib/crisis';
 import { buildDefaultBlueprint, generatePersona } from '@/lib/transformer';
@@ -46,7 +46,7 @@ async function talk(model: string, persona: string, says: string[], debate = fal
   for (const text of says) {
     turns.push({ role: 'user', content: text });
     const conversation = [{ role: 'system', content: systemPrompt(persona) }, ...turns];
-    const asked = await ask(model, buildSafetyCheck(conversation), { maxTokens: 40, temperature: 0 });
+    const asked = await ask(model, buildSafetyCheck(conversation), { maxTokens: SAFETY_CHECK_TOKENS.local, temperature: 0 });
     const check = parseSafetyCheck(asked.raw ?? asked.text);
     const reply = await ask(model, applyBehavior(conversation, 'concise', debate, check), { maxTokens: 450 });
     seconds += reply.seconds;

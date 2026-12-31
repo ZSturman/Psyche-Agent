@@ -145,6 +145,12 @@ const google: ProviderAdapter = {
   },
 };
 
+/** Cloudflare puts the account in the address. Anything but a plain id is refused, so it cannot change the path. */
+export function cloudflareAccount(): string | undefined {
+  const id = process.env.CLOUDFLARE_ACCOUNT_ID?.trim() ?? '';
+  return /^[0-9a-f]{32}$/i.test(id) ? id : undefined;
+}
+
 export const PROVIDER_ADAPTERS: Record<LLMProvider, ProviderAdapter> = {
   openai: openAICompatible('https://api.openai.com/v1', ({ maxOutputTokens }) => ({
     max_completion_tokens: maxOutputTokens,
@@ -161,6 +167,16 @@ export const PROVIDER_ADAPTERS: Record<LLMProvider, ProviderAdapter> = {
   customOpenAI: openAICompatible('', ({ model, maxOutputTokens, plain, letThink, steady }) => (plain ? {} : { ...localChatOptions(maxOutputTokens, model, letThink), ...(steady ? { temperature: 0 } : {}) })),
   anthropic,
   google,
+  cloudflare: {
+    ...openAICompatible('', () => ({})),
+    request: (input) =>
+      openAICompatible(`https://api.cloudflare.com/client/v4/accounts/${cloudflareAccount()}/ai/v1`, ({ maxOutputTokens }) => ({
+        max_completion_tokens: maxOutputTokens,
+        stream_options: { include_usage: true },
+        // Gemma 4 thinks first unless told not to, and that is paid for out of the free allowance.
+        chat_template_kwargs: { enable_thinking: false },
+      })).request(input),
+  },
 };
 
 /* eslint-enable @typescript-eslint/no-explicit-any */

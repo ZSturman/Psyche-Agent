@@ -24,7 +24,7 @@ test('42 a first visit that ends with a persona of their own', async ({ page }) 
   await page.waitForURL('**/profile');
   await expect(page.getByText('They are not a diagnosis or a prediction')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Build agent' }).click();
+  await page.getByRole('button', { name: 'Adjust the character' }).click();
   await page.waitForURL('**/agent');
   await page.goto('/');
   await persona(page, 'Your Persona').click();

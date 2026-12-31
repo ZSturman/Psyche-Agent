@@ -69,25 +69,25 @@ export default function OnboardingOverlay() {
 
         <p className="text-xs uppercase tracking-[0.25em] text-primary mb-2">Welcome</p>
         <h2 id="psyche-onboarding-title" className="text-2xl font-bold mb-3">
-          PsycheAgent is chat-first.
+          Talk with characters who see things differently.
         </h2>
         <p className="text-sm text-muted-foreground mb-4 leading-relaxed">
-          Pick a premade character and start a conversation. You can add your own
-          personality or moral-values data later. None of it is required.
+          Pick a character and start chatting. If you like, answer a short questionnaire
+          to get a character based on you. For adults aged 18 or over.
         </p>
         <ul className="text-sm text-muted-foreground space-y-2 mb-5">
           <li>
             <span className="font-medium text-foreground">It is an AI.</span>{' '}
-            Characters are invented, can be wrong, and do not speak for any group.
+            Characters are invented, can get facts wrong or make them up, and do not speak for any group.
           </li>
           <li>
             <span className="font-medium text-foreground">It is not therapy or a diagnosis.</span>{' '}
-            If you are struggling, <Link href="/support" onClick={dismiss} className="underline hover:text-foreground">see where to find support</Link>.
+            The questionnaires are informal and have not been scientifically tested. If you are struggling, <Link href="/support" onClick={dismiss} className="underline hover:text-foreground">see where to find support</Link>.
           </li>
           <li>
             <span className="font-medium text-foreground">Saved on this device.</span>{' '}
             Your profile, chats, and any API key stay in this browser. When you send a message, it goes to the AI
-            provider you use, along with the character’s instructions.
+            provider you use, along with the character’s instructions. You can delete everything on the Profile page.
           </li>
           <li>
             <span className="font-medium text-foreground">Use your own key, or the free demo when it is on.</span>{' '}

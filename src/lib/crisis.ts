@@ -168,17 +168,23 @@ function tidy(text: string): string {
   return t;
 }
 
+const ABOUT_SOMEONE = /\b(i|im|ive|id|ill|me|my|myself|mine|we|us|our|he|she|hes|shes|him|her|they|friend|brother|sister|son|daughter|mum|mom|dad|wife|husband|partner)\b/;
+
 /**
  * Whether to show support information next to a message, and to remind the model
  * of its safety rules. The result is never stored or logged. It will miss some messages and
  * match some that are not about the writer, so the wording it triggers is an
  * offer, not a judgement.
+ *
+ * With `aboutSomeone`, the bare word "suicide" counts only in a sentence that is about a person.
  */
-export function mentionsCrisis(text: string): boolean {
+export function mentionsCrisis(text: string, aboutSomeone = false): boolean {
   // Sentence by sentence, so words from separate thoughts are not joined up.
   return [text, ...text.split(/(?<=[.!?\n。])\s*/)].some((part) => {
     let t = tidy(part);
     for (const phrase of HARMLESS) t = t.replace(phrase, ' ');
+    // "Why did Durkheim study suicide?" is a topic. "I think about suicide" is not.
+    if (aboutSomeone && !/[^\u0000-\u024f\s\p{P}]/u.test(t) && !ABOUT_SOMEONE.test(t)) t = t.replace(/\bsuicid(e|al|ality)\b/g, ' ');
     return CRISIS_PATTERNS.some((pattern) => pattern.test(t));
   });
 }

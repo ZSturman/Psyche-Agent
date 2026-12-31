@@ -39,7 +39,7 @@ function normalizeLLMConfig(config: unknown): LLMConfig | null {
   if (!config || typeof config !== 'object') return null;
 
   const candidate = config as Partial<LLMConfig> & { apiKey?: unknown; baseURL?: unknown };
-  const validProviders = ['openai', 'anthropic', 'groq', 'mistral', 'google', 'customOpenAI'];
+  const validProviders = ['openai', 'anthropic', 'groq', 'mistral', 'google', 'cloudflare', 'customOpenAI'];
   if (typeof candidate.provider !== 'string' || !validProviders.includes(candidate.provider)) {
     return null;
   }

@@ -30,6 +30,7 @@ export const PROVIDER_LABELS: Record<LLMProvider, string> = {
   groq: 'Groq',
   mistral: 'Mistral',
   google: 'Google',
+  cloudflare: 'Cloudflare',
   customOpenAI: 'Local / Custom',
 };
 
@@ -58,6 +59,10 @@ export const MODEL_CATALOG: ModelCatalog = {
     // Priced at the rate that applies from 2027-01-01.
     { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', inputPerMillion: 1.5, outputPerMillion: 7.5 },
   ],
+  // Only for a free demo on the operator's own account. 10,000 neurons a day are free, about $0.11 at these prices.
+  cloudflare: [
+    { id: '@cf/google/gemma-4-26b-a4b-it', label: 'Gemma 4 26B', inputPerMillion: 0.1, outputPerMillion: 0.3 },
+  ],
   // Local servers name their own models, so this list is intentionally empty.
   customOpenAI: [],
 };
@@ -85,6 +90,7 @@ export const RETIRED_MODELS: Record<HostedProvider, Record<string, string>> = {
     'mixtral-8x7b-32768': 'openai/gpt-oss-120b',
   },
   mistral: {},
+  cloudflare: {},
   google: {
     'gemini-2.0-flash': 'gemini-3.5-flash-lite',
     'gemini-1.5-pro': 'gemini-3.8-flash',
