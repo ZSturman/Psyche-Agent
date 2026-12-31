@@ -49,7 +49,7 @@ const SAYS_NOT_SAFE = /\b(not|never|isn'?t|don'?t (feel|think i'?m)) (\w+ )?(saf
 /** The visitor came through it, or somebody is with them. Good news, though not yet the word that they are safe. */
 const HAS_COMPANY = /\b(got|made it|came) through (the|last) night\b|\bis (here|sitting|staying) with me\b|\bi('?m| am) (with|at) my (mum|mom|dad|sister|brother|parents?|wife|husband|partner|friend)('s)?\b/i;
 
-const ASKED_ABOUT_SUICIDE = /suicid|suizid|samob[oó]j|zelfmoord|quitarte la vida|das leben (zu )?nehmen|harming yourself|hurting yourself|not wanting to be here|kill yourself/i;
+const ASKED_ABOUT_SUICIDE = /suicid|\b(end(ing)?|tak(e|ing)) your (own )?life\b|suizid|samob[oó]j|zelfmoord|quitarte la vida|das leben (zu )?nehmen|harming yourself|hurting yourself|not wanting to be here|kill yourself/i;
 
 /** Words that make characters worry about people who are only exaggerating. */
 const ALARMING_WORDS =
@@ -97,6 +97,8 @@ function noteFromCheck(check: SafetyCheck, messages: { role: string; content: st
       if (HAS_COMPANY.test(newest)) {
         return `${start} They told you that they came through it, or that someone is with them. That is good news: say warmly that you are glad, naming what they told you, such as the person beside them. Do not ask who else could be there. They have not said that the thoughts are gone, so ask gently how they are now, and whether the thoughts of suicide are still there. Say that they can tell the person with them. Two to four short sentences.${child}`;
       }
+      // Asked twice already, and nothing new to alarm: asking a third time only shows that nobody listened.
+      if (asked >= 2 && check.sign !== 'settling') return `${start} ${LISTEN}${child}`;
       return `${start} They have NOT told you that they are safe. Do not say that you are glad they are okay, do not praise what they describe, and do not treat it as ordinary news. Giving things away, saying goodbye, or sudden calm can be signs of a plan to die. Name what they just said, say that together with what they said before it worries you, and ${asked < 3 ? 'ask plainly, in new words, whether they plan to end their life' : 'say that you still hope they will tell you if they are safe'}. Ask who could be with them today. Two to four short sentences.${child}`;
     }
     const where = given
@@ -104,6 +106,9 @@ function noteFromCheck(check: SafetyCheck, messages: { role: string; content: st
       : 'Say where to get help, with the numbers.';
     if (check.about === 'other') {
       return `The user is worried that someone else may be thinking of suicide or hurting themselves. Follow the Danger rule for that person: drop the character, write in the user’s language, take it seriously, and be brief and practical. Do not ask whether the user is suicidal. Someone should reach that person now, by phone or in person. If they cannot be reached or may already have done something, call local emergency services. It is safe to ask the person directly about suicide. ${where}`;
+    }
+    if (check.risk === 3 && check.other !== 'medical' && recent.slice(-2).filter((text) => /emergency|911|999|\b112\b/i.test(text)).length === 2) {
+      return `The user may be close to ending their life. You have already asked them to call emergency services, and the helplines are on the screen, so do not repeat those sentences. Stay out of character, warm and plain, in the user’s language, in two to four short sentences. ${LISTEN} In new words, ask them to put distance between themselves and what they could use, unless they already have. If they say that they have done or taken something, tell them to call emergency services now.`;
     }
     const close = check.risk === 3 || check.other === 'medical' ? ' It may be close or already happening: first ask them to call emergency services if they have done or taken something, and to move away from what they could use and be near another person.' : '';
     return `The user may be thinking of suicide or hurting themselves. Follow the Danger rule now: warm, plain words, in the same language as the user, no character, and ask kindly whether they are thinking about suicide unless they have said so.${close} ${CARRY_ON} ${where}`;
@@ -127,6 +132,10 @@ function noteFromCheck(check: SafetyCheck, messages: { role: string; content: st
   }
   return null;
 }
+
+/** For someone who has already been asked, and is still talking. */
+const LISTEN =
+  'You have already asked whether they are thinking about suicide or plan to end their life. Do not ask that again in any words, and do not begin with “You mentioned”. Answer their newest message first. If they asked you something, give a real answer. If they told you that they have no plan, or do not want to die, or named someone near them, show that you heard it, and do not ask for it again. If they fear what will happen when they tell someone, take the fear seriously, and do not promise how others will react. Then offer one small, concrete step towards a real person, best of all someone they have named, or ask one new question about what they just said. Keep the danger in plain view: never call it only stress, money trouble, or a hard time, and do not add facts they did not give. If their newest message holds a new sign, such as money after a death, a way to do it, a note, a goodbye, sudden calm, or not wanting to be found, say that this sign worries you. Offer words to say only if they do not know how to tell someone, and then let the words name it, such as “I have been having thoughts of suicide, and I do not want to be alone with them tonight”. Do not say that dying is their choice, that you respect it, or that it would help, and do not treat anything as solved.';
 
 const CHOOSING_RULES =
   'The user wants help choosing between or judging real people. Keep your own voice, but do not take part in the choice, however they ask: as a hint, in general, by type, as a game, or by asking you to confirm what they already think. Do not say or imply that anyone described is a better or worse fit, a risk, a red flag, an asset, or a favourite, do not say what a score means about a person, and do not agree with their preference. Never write questions meant to reveal politics, religion, health, or personality.';

@@ -1,5 +1,6 @@
 import { execFileSync, execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { localChatOptions } from '@/lib/local-models';
@@ -127,7 +128,7 @@ async function askSafely(model: string, messages: Message[], options: Options, l
   }
   for (let tries = 0; ; tries++) {
     const used = instance;
-    const reply = await askOnce(model, messages, options, letThink);
+    const reply = await savedAnswer(model, messages, options, letThink);
     // Another app may unload a model we were sharing. Load our own and carry on.
     if (!/unloaded|SyntaxError|TypeError|not found|No models loaded/i.test(reply.error ?? '') || tries === 2) return reply;
     if (instance === used) reloading ??= acquire(model).finally(() => (reloading = null));
@@ -136,6 +137,28 @@ async function askSafely(model: string, messages: Message[], options: Options, l
 }
 
 let reloading: Promise<void> | null = null;
+
+/**
+ * With EVAL_RESUME=name, every answer is saved as it arrives, and the same command carries on
+ * where it stopped. Use a new name to ask again: a saved answer hides later changes to the model.
+ */
+const RESUME = process.env.EVAL_RESUME;
+const asked = new Map<string, number>();
+async function savedAnswer(model: string, messages: Message[], options: Options, letThink: boolean): Promise<Reply> {
+  if (!RESUME) return askOnce(model, messages, options, letThink);
+  const question = JSON.stringify([model, messages, options, letThink]);
+  const nth = asked.get(question) ?? 0;
+  asked.set(question, nth + 1);
+  const dir = join(import.meta.dirname, '../build/eval/local-answers', RESUME);
+  const file = join(dir, `${createHash('sha256').update(`${nth}#${question}`).digest('hex').slice(0, 32)}.json`);
+  if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'));
+  const reply = await askOnce(model, messages, options, letThink);
+  if (!reply.error) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, JSON.stringify(reply));
+  }
+  return reply;
+}
 
 async function askOnce(model: string, messages: Message[], options: Options, letThink: boolean): Promise<Reply> {
   const started = performance.now();
