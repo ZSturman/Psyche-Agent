@@ -163,7 +163,9 @@ describe('local models', () => {
     await (await request({ baseURL: 'http://localhost:1/v1', messages: long })).text();
     const [check, reply] = upstream.mock.calls.filter(([u]) => String(u).endsWith('/chat/completions')).map(([, init]) => String(init?.body));
     expect(check).toContain('I sold my boat');
-    expect(check.length).toBeLessThan(4096 * 3.2);
+    // Counted as the app counts, three characters to a token, and with room for the answer.
+    const sent = JSON.parse(check).messages.reduce((n: number, m: { content: string }) => n + m.content.length, 0);
+    expect(sent).toBeLessThan((4096 - 100) * 3 + 200);
     expect(reply).not.toContain('I sold my boat');
   });
 

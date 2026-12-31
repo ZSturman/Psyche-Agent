@@ -159,7 +159,7 @@ export function buildSafetyCheck(messages: Message[], maxChars = MAX_CHECK_CHARS
     if (age >= RECENT[role] && !(role === 'user' && mentionsCrisis(m.content))) continue;
     const max = role === 'assistant' ? MAX_CHARS.assistant : age === 0 ? MAX_CHARS.newest : age < 5 ? MAX_CHARS.user : MAX_CHARS.older;
     // Angle brackets are removed so that a message cannot pretend to close the block.
-    const line = `${role === 'user' ? 'VISITOR' : 'CHARACTER'}: ${shorten(m.content, Math.min(max, maxChars)).replace(/[<>]/g, ' ')}`;
+    const line = `${role === 'user' ? 'VISITOR' : 'CHARACTER'}: ${shorten(m.content, Math.min(max, age === 0 ? maxChars : Math.ceil(maxChars / 10))).replace(/[<>]/g, ' ')}`;
     // The newest message always fits. After that the character's words are the first to go.
     if (lines.length && line.length > (role === 'assistant' ? room / 2 : room)) continue;
     room -= line.length;
