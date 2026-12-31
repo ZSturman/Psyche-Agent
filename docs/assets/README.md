@@ -8,46 +8,19 @@ The README currently references:
 
 | File | What it shows |
 | --- | --- |
-| `screenshots/home-chat.png` | Chat-first home screen with premade personas and a saved local persona option. |
-| `screenshots/add-data.png` | Add Data screen with a type-code import and modular assessment cards. |
-| `screenshots/profile-dashboard.png` | Profile dashboard with measured, default-only, and not-yet-taken counts. |
-| `screenshots/agent-workbench.png` | Agent workbench with known modules, blueprint mode, contributing fields, and export controls. |
+| `screenshots/home-chat.png` | The chat page (`/`), with a character chosen |
+| `screenshots/questionnaire.png` | The third statement of the short personality questionnaire (`/assess/personality`) |
+| `screenshots/results.png` | The results page (`/profile`) after invented answers |
+| `screenshots/build.png` | The Build page (`/agent`) |
 
-The screenshots were captured from the built app running locally in a 393 × 907 window. They use a small local demo profile based on an `INTJ` type-code import. That import is intentionally placeholder data.
+They were captured from the built app on 2026-12-30, in Chrome, in light mode, in a 393 × 907 window at double resolution.
 
 ## Refreshing Screenshots
 
-1. Build the app.
-
-```bash
-npm run build
-```
-
-2. Start the production server.
-
-```bash
-npm run start
-```
-
-3. Open [http://localhost:3000](http://localhost:3000).
-
-4. Create a lightweight demo profile:
-
-- Open `/import`.
-- Enter `INTJ` in the type-code field.
-- Import it.
-- Save the profile.
-
-5. Capture the screenshots:
-
-| File | Route |
-| --- | --- |
-| `screenshots/home-chat.png` | `/` |
-| `screenshots/add-data.png` | `/import` |
-| `screenshots/profile-dashboard.png` | `/profile` |
-| `screenshots/agent-workbench.png` | `/agent` |
-
-6. Check the README after replacing the images.
+1. Start the app with `npm run local -- start`, and open it in a private window.
+2. Take the short personality questionnaire with invented answers.
+3. Capture the four pages above.
+4. Check the README after replacing the images.
 
 ## Capture Notes
 

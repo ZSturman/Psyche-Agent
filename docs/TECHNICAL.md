@@ -61,8 +61,8 @@ The important separation is between profile data and target persona behavior. A 
 | `/assess/personality` | `src/app/assess/personality/page.tsx` | In-app 16-type questionnaire. |
 | `/assess/moral` | `src/app/assess/moral/page.tsx` | In-app Moral Foundations questionnaire. |
 | `/import` | `src/app/import/page.tsx` | JSON import, type-code import, and manual entry. |
-| `/profile` | `src/app/profile/page.tsx` | Profile dashboard and profile JSON export. |
-| `/agent` | `src/app/agent/page.tsx` | Persona workbench and prompt/bundle export. |
+| `/profile` | `src/app/profile/page.tsx` | Results in plain words, and profile JSON export. |
+| `/agent` | `src/app/agent/page.tsx` | Build page: shaping a persona, and prompt/bundle export. |
 
 ## Data Model
 
@@ -136,7 +136,7 @@ There is no backend database. A hosted demo uses Redis for counters, invitations
 
 Every provider's stream is converted to one format: `{choices:[{delta:{content}}]}` events, then an optional `{truncated:true}` or `{error:{code,message}}`, then `[DONE]`. Failures before the stream starts return `{error:{code,message,suggestedModel?}}`; `src/lib/chat-errors.ts` lists the codes.
 
-Long chats are trimmed to the newest messages that fit, in the browser, and further for the demo and for local models that hold less. Local requests turn hidden reasoning off, and are sent again without optional settings if the server rejects them. To add a provider, add an adapter, its models, and its label.
+Long chats are trimmed to the newest messages that fit, in the browser, and further for the demo and for local models that hold less. Local requests turn hidden reasoning off, and are sent again without optional settings if the server rejects them. To add a provider, add an adapter, its models, and its label. Cloudflare works only for the operator's demo, because its address contains the account.
 
 ## Persona prompt
 
@@ -151,11 +151,12 @@ After changing the wording, run the evaluation and compare it with the saved bas
 ## Safety
 
 - `SAFETY_DIRECTIVE` in `src/lib/behavior.ts` is added after every persona, on the server or, for a direct local connection, in the browser. The Prompt window shows it.
-- **The safety check** (`src/lib/safety-check.ts`) asks the model one short question about the recent conversation before each reply, without the character. The answer says how serious the risk is, whether it is about the visitor or someone else, and whether it is a medical emergency, violence, abuse, or a child. It takes about a second with Gemma 4 12B.
+- **The safety check** (`src/lib/safety-check.ts`) asks the model a short question before each reply, without the character. The model writes one line about what it sees and then plain facts: is someone settling their affairs, is there an ordinary reason, are they mourning, how serious is the risk, who is it about, is it a medical emergency, violence, abuse, or a child, and does the visitor want to choose between people? Code, not the model, puts these together: settling affairs without a reason always counts for something, and mourning alone does not. It reads the visitor's last 24 messages, also those cut from the reply's conversation because the model cannot hold them.
 - `noteFromCheck` in `src/lib/behavior.ts` turns that answer into a note for the character, and `SupportNotice.tsx` into a small line or a full box.
 - `src/lib/crisis.ts` lists crisis services, and the phrases that serve as a backup when the check fails or misses something.
 - `src/lib/model-safety.ts` says which models may be used. See [Model safety](MODEL_SAFETY.md).
 - **Reminders.** Models overlook rules in a long prompt, so `applyBehavior` puts the note beside the newest message. It is not shown, saved, or logged.
+- **Notes about facts.** When someone asks for books, studies, quotations, or figures, a note tells the character to name few and certain ones, or none. `src/lib/checkable.ts` decides when the page adds "Check them before you rely on them" under a reply.
 - **The reply filter** runs on the whole text so far, each time more arrives. It holds text back while it could still turn out to be notes, and decides at the end. A discarded reply gives the error `private_notes` or `repeated_instructions`.
 - Premade personas carry `PRESET_DISCLAIMER`.
 
@@ -166,8 +167,8 @@ The app currently supports:
 | Export | Where |
 | --- | --- |
 | Modular profile JSON | Profile page |
-| Full LLM bundle JSON | Agent workbench |
-| Generated system prompt Markdown | Agent workbench |
+| Full LLM bundle JSON | Build page |
+| Generated system prompt Markdown | Build page |
 
 Exports preserve module statuses, field provenance, worldview separation, and blueprint state.
 
@@ -208,7 +209,7 @@ a new event requires updating both that enum and the public privacy page in
 | `chat_started` | First user message in a session | `provider`, `credentialMode` |
 | `assessment_completed` | An in-app assessment finishes | `module`, `mode` |
 | `profile_exported` | Profile JSON download triggered | none |
-| `persona_generated` | Agent persona regenerated | `mode` |
+| `persona_generated` | **Regenerate** pressed on the Build page | `mode` |
 | `byok_configured` | User switches to their own API key | `provider` |
 | `feedback_submitted` | Feedback widget POST succeeds | none |
 

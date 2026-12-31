@@ -87,7 +87,7 @@ Current example:
 
 If a module is absent:
 
-- the UI should show `Not yet taken`
+- the results page should list it under **Not added**
 - the composer should skip it
 - exports should preserve the missing state
 - the user must still be able to continue using the app

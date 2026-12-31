@@ -1,27 +1,27 @@
 # PsycheAgent
 
-> A chat-first persona builder that uses personality, values, strengths, interests, and wellbeing inputs without pretending missing data is complete.
+> Talk with fictional AI characters who see things differently, or build one from your own answers. It never pretends to know more about you than you told it.
 
 [![Next.js](https://img.shields.io/badge/Next.js-16.5.3-111111?style=flat-square)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19.3.1-149eca?style=flat-square)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178c6?style=flat-square)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-111111?style=flat-square)](LICENSE)
 
-PsycheAgent is an experimental app for building and chatting with AI personas shaped by psychometric inputs. You can start with premade personas right away, then add your own data later if you want the app to reflect a saved profile more closely.
+PsycheAgent is an experimental app for building and chatting with AI personas shaped by questionnaires about personality and values. The questionnaires are informal and have not been scientifically tested. You can start with premade personas right away, then add your own data later if you want the app to reflect a saved profile more closely.
 
 The main design rule is simple: partial data should make the output less specific, not less honest. If a result is measured, the app can use it directly. If a value is only a placeholder, the app keeps that label visible. If something is missing, the app does not quietly fill it in.
 
 ## Preview
 
-The screenshots below use a small local demo profile with an `INTJ` type-code import. That type code is treated as placeholder data, which means it can help the app generate a useful persona without being presented as directly measured dimension scores.
+Answers in these screenshots are invented.
 
-| Chat first | Add data |
+| Choose a character | Answer some questions |
 | --- | --- |
-| ![PsycheAgent chat home with a premade character chosen and a local model connected.](docs/assets/screenshots/home-chat.png) | ![PsycheAgent add-data screen showing type-code and JSON import.](docs/assets/screenshots/add-data.png) |
+| ![The chat page on a phone, with a fictional meditation teacher chosen and a message box below.](docs/assets/screenshots/home-chat.png) | ![One statement from the personality questionnaire with seven answers, from strongly disagree to strongly agree.](docs/assets/screenshots/questionnaire.png) |
 
-| Profile dashboard | Agent workbench |
+| Read what they say | Shape the character |
 | --- | --- |
-| ![PsycheAgent profile dashboard showing measured, default-only, and not-yet-taken module counts.](docs/assets/screenshots/profile-dashboard.png) | ![PsycheAgent agent workbench showing export controls, known modules, blueprint mode, and contributing fields.](docs/assets/screenshots/agent-workbench.png) |
+| ![The results page: a type code, what it does not mean, and a sentence for each score.](docs/assets/screenshots/results.png) | ![The Build page: start from yourself, your opposite, a ready-made character, or your own settings.](docs/assets/screenshots/build.png) |
 
 ## What This Project Does
 
@@ -33,8 +33,8 @@ You can use it to:
 - Take short or full in-app questionnaires for 16-type personality and Moral Foundations.
 - Add results from outside tools such as Big Five, HEXACO, VIA Character Strengths, O*NET / RIASEC, Attachment, PERMA, and Basic Psychological Needs.
 - Import a known four-letter type code as clearly labeled placeholder scaffolding.
-- Review a profile dashboard that shows what is measured, what is placeholder, and what is still missing.
-- Build a self, preset, opposite, or custom persona in the workbench.
+- Read your results in plain words, with what is measured, what is a placeholder, and what you did not add.
+- Build a character like you, your opposite, a ready-made one, or a custom one on the Build page.
 - Export a modular profile, an LLM bundle, or the generated system prompt.
 
 ## Why It Exists
@@ -74,7 +74,9 @@ The app opens on the chat screen. You can choose a premade persona and start exp
 | Honest partial data | Measured, placeholder, and missing values stay distinct in the UI and exports. |
 | Native assessments | 16-type personality and Moral Foundations questionnaires can be taken directly in the app. |
 | Import-first modules | Big Five, HEXACO, VIA, RIASEC, Attachment, PERMA, and Basic Needs can be entered from outside results. |
-| Persona workbench | Build from your profile, use presets, create opposite agents, or tune a custom target. |
+| Build page | Start from your profile, its opposite, a ready-made character, or your own settings. |
+| No judging people | Characters refuse to choose between job applicants, staff, or tenants from personality or values. |
+| Support when it matters | Each message is checked for signs of danger, and the reply and a support box adapt. It misses some, and it is not a crisis service. |
 | Private notes stay private | Some models think aloud. Every reply is checked, and notes or instructions are not shown. |
 | Local-first storage | Profiles, personas, chat sessions, and model settings are saved in the browser. Messages go to the AI provider you use. |
 | Provider choice | OpenAI, Anthropic, Groq, Mistral, Google, or a local model. Retired models are replaced with a notice. |
@@ -85,8 +87,8 @@ The app opens on the chat screen. You can choose a premade persona and start exp
 
 1. Open the app and chat with one of the premade personas.
 2. Add data only when it becomes useful. You can take an in-app assessment, import a JSON file, enter fields manually, or add a type code.
-3. Review the profile dashboard to see which modules are measured, placeholder, or missing.
-4. Open the workbench to generate a persona from the data that exists.
+3. Read what your answers say, and choose **Chat with your character**.
+4. Open **Build** to change how the character talks, or to try your opposite.
 5. Export the result if you want to inspect, archive, or reuse the generated prompt and profile data.
 
 ## Technical Notes
@@ -105,6 +107,8 @@ The README keeps the main path light on purpose. These supporting docs go deeper
 - [Modular profile system](docs/modular-profile-system.md), for the profile schema, provenance rules, placeholder behavior, and export model.
 - [Device tests](docs/DEVICE_TESTS.md), for trying it on a phone, in Safari, and with VoiceOver.
 - [Professional review](docs/PROFESSIONAL_REVIEW.md), for what a lawyer, a crisis specialist, and a psychologist should check.
+- [Review packages](docs/review/README.md), ready to send to each kind of reviewer.
+- [One-hour testing session](docs/testing-session.html), a page to open in a browser and fill in while you try the app.
 - [Security](docs/SECURITY.md), for the threat model, limits, and known gaps.
 - [Private beta checklist](docs/PRIVATE_BETA_CHECKLIST.md), for deploying safely.
 - [Troubleshooting](docs/TROUBLESHOOTING.md), for common local setup and runtime issues.

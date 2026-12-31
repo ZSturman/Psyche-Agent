@@ -14,7 +14,7 @@ interface PersonaCarouselProps {
 
 /** Filters offered, in this order. Each must fit at least two characters, or it is only a longer way to pick one. */
 const FILTERS: Record<string, string> = {
-  left: 'Left', right: 'Right', centrist: 'Centre', 'right-libertarian': 'Libertarian',
+  left: 'Left', right: 'Right', centrist: 'Center', 'right-libertarian': 'Libertarian',
   religious: 'Religious', secular: 'Secular', 'working-class': 'Working class', rural: 'Rural', urban: 'City',
 };
 

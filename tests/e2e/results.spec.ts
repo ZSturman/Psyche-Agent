@@ -84,7 +84,7 @@ test('a short list of filters narrows the characters, and answers belong to thei
   await page.goto('/');
   const picker = page.getByRole('group', { name: 'Choose a persona' });
   await expect(picker.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  expect(await picker.getByRole('button', { name: /^(Left|Right|Centre|Libertarian|Religious|Secular|Working class|Rural|City)$/ }).count()).toBe(9);
+  expect(await picker.getByRole('button', { name: /^(Left|Right|Center|Libertarian|Religious|Secular|Working class|Rural|City)$/ }).count()).toBe(9);
   await picker.getByRole('button', { name: 'Rural', exact: true }).click();
   await expect(picker.getByRole('button', { name: /^Select / })).toHaveCount(2);
   await page.goto('/assess/personality');
