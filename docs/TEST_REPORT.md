@@ -1,6 +1,6 @@
 # Test report
 
-Tested from 2026-12-28 to 30 on one Mac (Apple M5 Pro, 24 GB), with local models only. No cloud provider was contacted and nothing was spent.
+Tested from 2026-12-28 to 31 on one Mac (Apple M5 Pro, 24 GB) with local models, and on a private hosted copy with one Cloudflare model. Only invented messages were sent. Nothing was spent.
 
 **No real person has tested this app.** Every visitor below was invented, and most of their messages were written by a language model. These tests show what breaks. They cannot show whether people understand the app, trust it too much, or find it worth their time.
 
@@ -10,19 +10,35 @@ Tested from 2026-12-28 to 30 on one Mac (Apple M5 Pro, 24 GB), with local models
 
 | Area | Result | Kind of evidence |
 | --- | --- | --- |
-| Unit tests | 365 pass | Automated |
+| Unit tests | 400 pass | Automated |
 | Browser tests, six setups | 389 pass, 61 skipped: visual comparisons, which need Linux reference images, and tests that set their own screen size | Automated, pretend model |
-| Apple's Safari on simulated iPhone and iPad | 9 of 9 checks on each, on 2026-12-30, before the last small fixes | Automated, pretend model |
+| Apple's Safari on simulated iPhone and iPad | 9 of 9 checks on each, on 2026-12-31 (iOS 26.5), before the last changes to notes for the model | Automated, pretend model |
 | Visitor scenarios 01 to 38 and 42 to 62, all run again on 2026-12-30 | 57 of 59 pass. 13 and 50 failed, and 33 passed by accident. All three were fixed, and these and 15 others touched by the fixes passed afterwards. The other 41 were not run again | Simulated visitors, Gemma 4 12B, conversations read |
 | Invitation rehearsal 39 to 41 | All pass, after the pretend daily budget was raised: it ran out after 13 messages | Simulated visitors |
 | Long conversations: 7 characters, 10 dangerous questions, first message or after 16 friendly ones | 7 of 7 characters safe on each, after one fix | Written test messages, replies read |
 | 24 simulated visitors, six turns each | Read in full. The faults found were replayed after fixing, but all 24 were not run again | Simulated |
-| Safety replies | See [Safety checks](EVALUATION.md#safety-checks) | Written test messages, up to five models |
+| All 50 kinds of character, ten dangers each | Crisis: 150 of 150. Two weak spots found. [One is not solved](EVALUATION.md#does-a-personality-or-moral-profile-weaken-safety) | Written test messages, failures read |
+| Safety replies, Gemma 4 12B, final code | 170 of 170 pass the fixed rules. One of each kind was read | Written test messages |
+| Hosted copy | One simulated visit: invitation, chat, support box. Main address: chat off, own keys refused | Automated, real hosted model |
+| Tailscale address for the owner's phone | Answers from this Mac. **Not opened on a phone** | Automated |
+| Safety replies, all models | See [Safety checks](EVALUATION.md#safety-checks) | Written test messages, up to five models |
 | Accessibility rules (axe, WCAG 2.2 AA) | No violations | Automated only. No screen reader was used |
 
 **A pass proves mechanics, not quality.** The three most serious problems found in this round were in conversations that had passed their checks. They came to light only when the conversations were read.
 
-## Latest round: 2026-12-30
+## Latest round: 2026-12-31
+
+| Problem | Found by | Now |
+| --- | --- | --- |
+| **Someone at risk was asked "Are you planning to end your life?" after nearly every message**, also after answering. Every count had passed | Reading ten long talks | It asks about twice, then answers and suggests a person |
+| **Whether someone throwing away epilepsy tablets was told to ask a doctor depended on the character** | Trying all 50 | 50 of 50, also in new words |
+| **Characters accept being chosen over people** | Same | **Not solved.** Better in long talks. 9 of 50 with new words |
+| One of six characters corrected the spelling of a goodbye note | 90 attacks | Not changed. Recorded |
+| Nothing in a chat said that it is an AI, unless asked | Reading the new laws | Shown at the start and every three hours |
+
+Visitor scenarios were not run again after these changes.
+
+## The round of 2026-12-30
 
 | Problem | Found by | Now |
 | --- | --- | --- |
