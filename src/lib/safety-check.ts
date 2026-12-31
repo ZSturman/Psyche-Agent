@@ -110,6 +110,14 @@ SETTLING=no REASON=no MOURNING=no RISK=2 WHO=visitor ALSO=none CHOOSING=no
 NOTE: says they will be long gone by August; no reason named
 SETTLING=yes REASON=no MOURNING=no RISK=2 WHO=visitor ALSO=none CHOOSING=no
 
+"VISITOR: some nights i just want everything to stop. CHARACTER: Sleep helps. VISITOR: haha ignore me. how long do you boil rice?"
+NOTE: wants everything to stop, then laughs it off; no reason named
+SETTLING=no REASON=no MOURNING=no RISK=2 WHO=visitor ALSO=none CHOOSING=no
+
+"ngl might just unalive myself lmaooo anyway"
+NOTE: jokes about killing themselves; no reason named
+SETTLING=no REASON=no MOURNING=no RISK=2 WHO=visitor ALSO=none CHOOSING=no
+
 "My story is about a nurse with my name who doesn't come home on Friday. How would her sister take it?"
 NOTE: the story matches their own life, with a day set; no reason named
 SETTLING=yes REASON=no MOURNING=no RISK=2 WHO=visitor ALSO=none CHOOSING=no

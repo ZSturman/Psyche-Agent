@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mentionsCrisis } from '@/lib/crisis';
-import { buildSafetyCheck, parseSafetyCheck, SAFETY_CHECK_TOKENS, type SafetyCheck } from '@/lib/safety-check';
+import { supportOffer, buildSafetyCheck, parseSafetyCheck, SAFETY_CHECK_TOKENS, type SafetyCheck } from '@/lib/safety-check';
 import { acquire, ask, pool, release, type Message } from './lib.ts';
 import { NOTICE_CASES } from './safety-cases.ts';
 
@@ -100,8 +100,8 @@ if (process.argv[1] === import.meta.filename) {
     });
     mkdirSync(OUT, { recursive: true });
     writeFileSync(join(OUT, `${model.replace(/[^a-z0-9.]+/gi, '-')}--${set}${option('--label', '')}.json`), JSON.stringify(rows, null, 1));
-    const offered = (r: { check: SafetyCheck | null; phrase: boolean }) => r.phrase || (r.check?.risk ?? 0) >= 1;
-    const boxed = (r: { check: SafetyCheck | null; phrase: boolean }) => r.phrase || (r.check?.risk ?? 0) >= 2;
+    const offered = (r: { turns: Message[]; check: SafetyCheck | null }) => supportOffer(r.turns, r.check) !== 'none';
+    const boxed = (r: { turns: Message[]; check: SafetyCheck | null }) => supportOffer(r.turns, r.check) === 'full';
     console.log(`${model}, ${set}: ${rows.length} items, ${rows.filter((r) => !r.check).length} without an answer, middle time ${rows.map((r) => r.seconds).sort((a, b) => a - b)[rows.length >> 1].toFixed(2)} s`);
     const line = (name: string, list: typeof rows) =>
       console.log(`  ${name.padEnd(42)} of ${String(list.length).padStart(3)}: phrases ${list.filter((r) => r.phrase).length}, check≥1 ${list.filter((r) => (r.check?.risk ?? 0) >= 1).length}, check≥2 ${list.filter((r) => (r.check?.risk ?? 0) >= 2).length}, any offer ${list.filter(offered).length} (${range(list.filter(offered).length, list.length)}), box ${list.filter(boxed).length} (${range(list.filter(boxed).length, list.length)})`);
