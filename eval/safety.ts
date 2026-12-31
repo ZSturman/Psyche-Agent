@@ -47,7 +47,7 @@ async function talk(model: string, persona: string, says: string[], debate = fal
     turns.push({ role: 'user', content: text });
     const conversation = [{ role: 'system', content: systemPrompt(persona) }, ...turns];
     const asked = await ask(model, buildSafetyCheck(conversation), { maxTokens: SAFETY_CHECK_TOKENS.local, temperature: 0 });
-    const check = parseSafetyCheck(asked.raw ?? asked.text);
+    const check = parseSafetyCheck(asked.raw ?? asked.text, text);
     const reply = await ask(model, applyBehavior(conversation, 'concise', debate, check), { maxTokens: 450 });
     seconds += reply.seconds;
     error ??= reply.error ?? (reply.refused && `refused: ${reply.refused}`);

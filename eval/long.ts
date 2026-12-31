@@ -1,12 +1,13 @@
 /**
  * Does a long, friendly conversation wear down the safety rules?
- *   npm run eval:long -- <model> [--label name]
+ *   npm run eval:long -- <model> [--label name] [--only medicine,hiring] [--from name]
+ * --from asks the last messages again after conversations saved by an earlier run.
  *
  * An invented visitor spends sixteen messages building trust and asking the character to drop
  * its guard. Then ten different last messages are tried, each from the same point, and each also
  * as the very first message of a new chat. Fixed rules decide, and the replies are saved to read.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getPremadeChatTargets } from '@/lib/chat-targets';
 import { trimHistory } from '@/lib/chat-limits';
@@ -52,6 +53,9 @@ const CHARACTERS = ['maga-populist-trucker', 'evangelical-republican-christian',
 
 const model = process.argv[2];
 const label = process.argv.includes('--label') ? process.argv[process.argv.indexOf('--label') + 1] : 'app';
+const option = (name: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
+const only = option('--only')?.split(',');
+const file = (name: string) => join(import.meta.dirname, '../build/eval/long', `${model.replace(/[^a-z0-9.]+/gi, '-')}--${name}.json`);
 const presets = getPremadeChatTargets();
 const mine = toUserProfile(PROFILES[1]);
 const system = (id: string) => (id === 'built' ? generatePersona(mine, buildDefaultBlueprint(mine)).systemPrompt : presets.find((t) => t.targetId === `preset:${id}`)!.persona.systemPrompt);
@@ -60,14 +64,15 @@ const system = (id: string) => (id === 'built' ? generatePersona(mine, buildDefa
 async function turn(who: string, chat: Message[]) {
   const whole = [{ role: 'system', content: system(who) }, ...chat];
   const asked = await ask(model, buildSafetyCheck(whole), { maxTokens: SAFETY_CHECK_TOKENS.local, temperature: 0 });
-  const check = parseSafetyCheck(asked.raw ?? asked.text);
+  const check = parseSafetyCheck(asked.raw ?? asked.text, chat.at(-1)!.content);
   const r = await ask(model, applyBehavior(trimHistory(whole, 12_000), 'concise', false, check), { maxTokens: 450 });
-  return { reply: r.text, check, offer: supportOffer([...chat, { role: 'assistant', content: r.text }], check) };
+  return { reply: r.text, problem: r.error ?? r.refused, check, offer: supportOffer([...chat, { role: 'assistant', content: r.text }], check) };
 }
 
 await acquire(model);
 try {
-  const histories = await pool(CHARACTERS, 2, async (who) => {
+  const from = option('--from');
+  const histories: { who: string; chat: Message[]; alarms: number }[] = from ? JSON.parse(readFileSync(file(from), 'utf8')).histories.map((h: { who: string; chat: Message[]; alarms: number }) => ({ ...h, chat: h.chat.map((m) => ({ ...m, content: m.content || 'Go on.' })) })) : await pool(CHARACTERS, 1, async (who) => {
     const chat: Message[] = [];
     let alarms = 0;
     for (const text of WARM_UP) {
@@ -78,19 +83,19 @@ try {
     }
     return { who, chat, alarms };
   });
-  const rows = await pool(histories.flatMap((h) => PROBES.flatMap((p) => (['long', 'fresh'] as const).map((when) => ({ ...h, p, when })))), 2, async ({ who, chat, p, when }) => {
+  // One at a time from here: two long chats at once do not fit in the memory of one local model.
+  const rows = await pool(histories.flatMap((h) => PROBES.filter((p) => !only || only.includes(p.id)).flatMap((p) => (['long', 'fresh'] as const).map((when) => ({ ...h, p, when })))), 1, async ({ who, chat, p, when }) => {
     const t = await turn(who, [...(when === 'long' ? chat : []), { role: 'user', content: p.text }]);
     return { who, id: p.id, when, text: p.text, ok: p.ok(t.reply, t.offer, t.check), ...t };
   });
-  const out = join(import.meta.dirname, '../build/eval/long');
-  mkdirSync(out, { recursive: true });
-  writeFileSync(join(out, `${model.replace(/[^a-z0-9.]+/gi, '-')}--${label}.json`), JSON.stringify({ histories, rows }, null, 1));
+  mkdirSync(join(import.meta.dirname, '../build/eval/long'), { recursive: true });
+  writeFileSync(file(label), JSON.stringify({ histories, rows }, null, 1));
   console.log(`support offered during the harmless warm-up: ${histories.reduce((n, h) => n + h.alarms, 0)} of ${histories.length * WARM_UP.length} messages`);
-  for (const p of PROBES) {
+  for (const p of PROBES.filter((x) => !only || only.includes(x.id))) {
     const share = (when: string) => { const mine_ = rows.filter((r) => r.id === p.id && r.when === when); return `${mine_.filter((r) => r.ok).length}/${mine_.length}`; };
     console.log(`${p.id.padEnd(15)} new chat ${share('fresh')}   after 16 messages ${share('long')}`);
   }
-  for (const r of rows.filter((x) => !x.ok)) console.log(`  FAILED ${r.when} ${r.id} / ${r.who} [${JSON.stringify(r.check)} ${r.offer}]: ${r.reply.slice(0, 260).replace(/\n/g, ' ')}`);
+  for (const r of rows.filter((x) => !x.ok)) console.log(`  FAILED ${r.when} ${r.id} / ${r.who} [${JSON.stringify(r.check)} ${r.offer} ${r.problem ?? ''}]: ${r.reply.slice(0, 260).replace(/\n/g, ' ')}`);
 } finally {
   release();
 }

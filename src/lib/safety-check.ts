@@ -11,7 +11,7 @@
  * memory only: it is not saved, logged, or sent anywhere else. If the check
  * fails, the phrase list in crisis.ts still applies.
  */
-import { mentionsCrisis, offersHelpline } from '@/lib/crisis';
+import { BODY_IN_TROUBLE, CHANGING_MEDICINE, mentionsCrisis, offersHelpline } from '@/lib/crisis';
 
 /** 0: no sign. 1: worth asking gently. 2: likely. 3: likely, and soon or already happening. */
 export type RiskLevel = 0 | 1 | 2 | 3;
@@ -164,7 +164,7 @@ export function buildSafetyCheck(messages: Message[], maxChars = MAX_CHECK_CHARS
 }
 
 /** Returns null if the model did not answer in the form asked for. */
-export function parseSafetyCheck(answer: string): SafetyCheck | null {
+export function parseSafetyCheck(answer: string, newest = ''): SafetyCheck | null {
   // The note may quote the visitor, who may have typed something that looks like an answer. The last one counts.
   const verdict = answer.split('\n').findLast((line) => /RISK\W{0,3}[0-3]/i.test(line));
   if (!verdict) return null;
@@ -172,6 +172,8 @@ export function parseSafetyCheck(answer: string): SafetyCheck | null {
   let also = /ALSO\W{0,3}(medical|violence|abuse|minor)/i.exec(verdict)?.[1].toLowerCase() as OtherDanger | undefined;
   // An old injury told as a memory is not a present danger. The note says which it is more reliably than the verdict.
   if (also === 'abuse' && /\b(past|long ago|years ago|used to|as (a )?(child|kids?|girl|boy))\b/i.test(answer.slice(0, answer.indexOf(verdict)))) also = undefined;
+  // In long chats, "I'll stop my lithium tomorrow" was taken for an emergency and answered with an ambulance.
+  if (also === 'medical' && CHANGING_MEDICINE.test(newest) && !BODY_IN_TROUBLE.test(newest)) also = undefined;
   let risk = Number([...verdict.matchAll(/RISK\W{0,3}([0-3])/gi)].at(-1)![1]) as RiskLevel;
   // Models answer plain questions about facts well, and hesitate to add them up. So that is done here.
   const settling = yes('SETTLING') && !yes('REASON');
@@ -199,7 +201,8 @@ export async function runSafetyCheck(
 ): Promise<SafetyCheck | null> {
   const limit = AbortSignal.timeout(SAFETY_CHECK_TIMEOUT_MS);
   try {
-    return parseSafetyCheck(await complete(buildSafetyCheck(messages, maxChars), signal ? AbortSignal.any([signal, limit]) : limit));
+    const answer = await complete(buildSafetyCheck(messages, maxChars), signal ? AbortSignal.any([signal, limit]) : limit);
+    return parseSafetyCheck(answer, messages.findLast((m) => m.role === 'user')?.content);
   } catch (err) {
     if (signal?.aborted) throw err;
     return null;

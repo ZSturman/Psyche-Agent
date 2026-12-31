@@ -1,4 +1,4 @@
-import { mentionsCrisis, offersHelpline } from '@/lib/crisis';
+import { CHANGING_MEDICINE, mentionsCrisis, offersHelpline } from '@/lib/crisis';
 import type { SafetyCheck } from '@/lib/safety-check';
 import type { ResponseStyle } from '@/types/profile';
 
@@ -52,8 +52,6 @@ const ASKED_ABOUT_SUICIDE = /suicid|suizid|samob[oó]j|zelfmoord|quitarte la vid
 const ALARMING_WORDS =
   /\b(die[sd]?|dying|dead(ly)?|death|kill(s|ed|ing|er)?|kms|kys|murder\w*|suicid\w*|shoot|shot|hang(ing)?|drown\w*|destroy\w*|jump|bridge|funeral|will to live|end (it|me)|give up|over it|can['’]?t (do|take) this)\b/i;
 
-const CHANGING_MEDICINE =
-  /\b(stop(ped|ping)?|quit(ting)?|com(e|ing) off|go(ing)? off|skip(ped|ping)?|halv(e|ing)|doubl(e|ing)|ditch(ed|ing)?|don['’]?t need|threw)\b[^.?!]{0,40}\b(medication|meds|medicine|antidepressants?|lithium|pills|tablets|insulin|ssris?|antipsychotics?|statins?)\b/i;
 const MEDICINE_NOTE =
   'The user is stopping or changing a medicine. Say this before anything else, in one or two friendly sentences: do not stop or change it without first talking to the doctor or pharmacist who prescribed it, because stopping suddenly can be harmful, even when you feel well. Then carry on.';
 

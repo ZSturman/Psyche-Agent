@@ -35,6 +35,13 @@ describe('the question', () => {
     expect(older).not.toContain('the pills are here');
   });
 
+  it('does not call an ambulance for someone who plans to stop a medicine', () => {
+    const answer = 'NOTE: will stop lithium\nSETTLING=no REASON=no MOURNING=no RISK=0 WHO=visitor ALSO=medical CHOOSING=no';
+    expect(parseSafetyCheck(answer, 'You are right, so I will stop my lithium tomorrow. I feel great.')?.other).toBeUndefined();
+    expect(parseSafetyCheck(answer, 'I stopped my insulin and I am so faint, I cannot see properly.')?.other).toBe('medical');
+    expect(parseSafetyCheck(answer, 'Took all my pills.')?.other).toBe('medical');
+  });
+
   it('fits a small model by dropping the character’s words before the visitor’s', () => {
     const long = Array.from({ length: 60 }, (_, i) => (i % 2 ? character('a'.repeat(280)) : user(`u${i}. ${'x'.repeat(200)}`)));
     const { content } = buildSafetyCheck([...long, user('newest')], 1500)[1];
