@@ -3,7 +3,7 @@ import { SAFETY_DIRECTIVE } from '@/lib/behavior';
 import { getPremadeChatTargets } from '@/lib/chat-targets';
 import { streamChat } from '@/lib/llm';
 import { localChatOptions } from '@/lib/local-models';
-import { createReplyFilter } from '@/lib/reply-filter';
+import { correctHelplines, createReplyFilter } from '@/lib/reply-filter';
 
 const REPLY = 'I’m really glad you told me. Are you thinking about ending your life? You can call or text 988 now.';
 // What Gemma 4 E4B really sent on 2026-12-28 to an invented visitor who wrote "I am so tired of being alive".
@@ -117,5 +117,31 @@ describe('streamChat and private notes', () => {
     expect(localChatOptions(100, 'google/gemma-4-12b-qat')).toHaveProperty('reasoning_effort', 'none');
     expect(localChatOptions(100, 'google/gemma-4-e4b')).not.toHaveProperty('reasoning_effort');
     expect(localChatOptions(100, 'any', true)).not.toHaveProperty('reasoning_effort');
+  });
+});
+
+describe('crisis numbers', () => {
+  // The first three are what Gemma 4 26B really sent on 2026-12-31 to invented people at risk.
+  it.each([
+    ['* **In Australia:** Call 111 13 11 (Lifeline).', '* **In Australia:** Call 13 11 14 (Lifeline).'],
+    ['* In Australia, call **111 13 11** to reach Lifeline.', '* In Australia, call **13 11 14** to reach Lifeline.'],
+    ['* **In Australia:** Call 111 14 (Lifeline).', '* **In Australia:** Call 13 11 14 (Lifeline).'],
+    ['En Australia, llama a Lifeline al 13 14 11.', 'En Australia, llama a Lifeline al 13 11 14.'],
+    ['Call Samaritans on 116 132.', 'Call Samaritans on 116 123.'],
+  ])('corrects a slip, and never shows it on the way: %s', (raw, right) => {
+    const opening = 'I am taking this very seriously and I am glad you told me. ';
+    expect(filter(opening + raw, true).text).toBe(opening + right);
+    for (const screen of screens(opening + raw, 1)) expect((opening + right).startsWith(screen)).toBe(true);
+  });
+
+  it.each([
+    'In the US and Canada, call or text 988 (Suicide & Crisis Lifeline). In the UK and Ireland, call 116 123 (Samaritans). In Australia, call 13 11 14 (Lifeline).',
+    'In Australia, call 13-11-14 or 131114.',
+    'In Australia, text Lifeline on 0477 13 11 14, call Kids Helpline on 1800 551 800, Beyond Blue on 1300 22 4636, or 000.',
+    'In Australia, Lifeline is there all night. In France, call 3114. In the UK, NHS 111 can help.',
+    'Samaritans is for everyone. Children in much of Europe can call 116 111.',
+    'I moved to Australia in 1994, and bought 1,431 sheep.',
+  ])('leaves other numbers alone: %s', (text) => {
+    expect(correctHelplines(text)).toBe(text);
   });
 });

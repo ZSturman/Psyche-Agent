@@ -149,7 +149,7 @@ There is no backend database. A hosted demo uses Redis for counters, invitations
 | Request validation, custom-server rules | `src/lib/server/chat-policy.ts` |
 | Safety rules, reply length, debate mode | `src/lib/behavior.ts` |
 | Browser client | `src/lib/llm.ts` |
-| Keeping private notes and instructions out of replies | `src/lib/reply-filter.ts` |
+| Keeping private notes and instructions out of replies, and correcting crisis numbers | `src/lib/reply-filter.ts` |
 | Showing bold text, lists, and links in replies, without HTML | `src/components/chat/ReplyText.tsx` |
 
 Every provider's stream is converted to one format: `{choices:[{delta:{content}}]}` events, then an optional `{truncated:true}` or `{error:{code,message}}`, then `[DONE]`. Failures before the stream starts return `{error:{code,message,suggestedModel?}}`; `src/lib/chat-errors.ts` lists the codes.

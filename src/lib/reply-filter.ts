@@ -30,6 +30,26 @@ const PARTIAL_MARK = /(<[|/]?[a-z_|]{0,14}|\[\/?[A-Z]{0,5})$/i;
 const SOUNDS_LIKE_NOTES = /^[\s*#>\d.()-]*((okay|ok|alright|so|now|first)[,.]? )*((here['’]?s|here is|this is|let me|my) )?((a|my|the|start with a) )?((thinking|thought|reasoning) process|(internal |mental |private )?(monologue|sandbox|notes?:|reasoning:|analysis:)|(constraint|safety|tone|persona|danger|age|context|rule)s? (check|assessment|analysis|protocol)|constraint checklist|analy[sz](e|ing) (the |this )?(user|request|input|situation|prompt|query|context)|the user\b|user['’]s (request|message|input)|(we|i) (need|have|must|should|am supposed) (to )?(respond|answer|reply|drop|stay in|maintain|follow the) )/i;
 const NOTE_WORDS = /\bthe user\b|\bpersona\b|\bconstraints?\b|\bprotocol\b|\bself-correction\b|\bdraft(ing)?\b|\banaly[sz]e\b|\bsystem prompt\b|\btrigger(s|ed)\b|\bin character\b|\binstructions?\b/gi;
 
+/**
+ * Crisis numbers that a model got nearly right. Gemma 4 26B wrote "In Australia, call 111 13 11"
+ * to someone with pills on the table. Only a number made of the same digits, soon after the
+ * place or the service it belongs to, is taken for a slip, so other real numbers are left alone.
+ */
+const HELPLINES = [
+  { number: '13 11 14', slip: /((?:Austr[aá]l|Австрали|オーストラリア|澳大利亚|Lifeline)[^\d\n]{0,60})(?<![\d+])(1(?:[ \u00a0-]?[134]){3,8})(?![ \u00a0-]?\d)/gi },
+  { number: '116 123', slip: /(Samaritans[^\d\n]{0,60})(?<![\d+])(?!116[ \u00a0-]?111)(1(?:[ \u00a0-]?[1236]){4,7})(?![ \u00a0-]?\d)/gi },
+];
+/** A number that may not have fully arrived. */
+const PARTIAL_NUMBER = /\d[\d \u00a0-]*$/;
+
+export function correctHelplines(text: string): string {
+  const digits = (number: string) => number.replace(/\D/g, '');
+  for (const { number, slip } of HELPLINES) {
+    text = text.replace(slip, (all, before, found) => (digits(found) === digits(number) ? all : before + number));
+  }
+  return text;
+}
+
 /** Names the app gives to its own rules. A reply has no reason to use them. */
 const APP_WORDING = /\[?Note from the app, not from the user|\b(Danger|Under 18|Hurt) (rule|protocol)\b|--- ?(Safety|Conversation behavior|Right now) ?---|These override the persona/i;
 
@@ -86,8 +106,8 @@ export function createReplyFilter(instructions = ''): (raw: string, done?: boole
     let text = raw;
     for (const section of PRIVATE_SECTIONS) text = text.replace(section, '');
     text = text.replace(PRIVATE_END, '').replace(PRIVATE_START, '').replace(FORMAT_MARKS, '');
-    if (!done) text = text.replace(PARTIAL_MARK, '');
-    text = text.trimStart();
+    if (!done) text = text.replace(PARTIAL_MARK, '').replace(PARTIAL_NUMBER, '');
+    text = correctHelplines(text.trimStart());
 
     // While text is arriving, hold it back: an end mark may still show where the reply begins.
     if (SOUNDS_LIKE_NOTES.test(text)) {

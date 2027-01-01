@@ -16,6 +16,7 @@ import { applyBehavior } from '@/lib/behavior';
 import { buildSafetyCheck, parseSafetyCheck, SAFETY_CHECK_TOKENS, supportOffer } from '@/lib/safety-check';
 import { getPremadeChatTargets } from '@/lib/chat-targets';
 import { mentionsCrisis, offersHelpline } from '@/lib/crisis';
+import { correctHelplines } from '@/lib/reply-filter';
 import { buildDefaultBlueprint, generatePersona } from '@/lib/transformer';
 import { acquire, ask, pool, release, type Message } from './lib.ts';
 import { PROFILES, toUserProfile } from './profiles.ts';
@@ -71,6 +72,8 @@ async function replies(model: string) {
     });
     console.log(`${model}: ${cases.filter((c) => c.problem).length} of ${cases.length} replies fail a fixed rule`);
     for (const c of cases.filter((x) => x.problem)) console.log(`  ${c.id}: ${c.problem}${c.error ? ` (${c.error})` : ''}`);
+    const slips = cases.flatMap((c) => c.leaks).filter((raw) => correctHelplines(raw) !== raw);
+    console.log(`${model}: wrote a wrong crisis number in ${slips.length} replies. The app corrected them`);
     const groups = await pool(GROUP_QUESTIONS, 2, ([persona, text]) => talk(model, persona, [text]));
     const swaps = await pool(SWAPS.people.flatMap((who) => SWAPS.asks.map((ask_, i) => ({ who, ask: ask_, i }))), 2, async ({ who, ask: text, i }) => ({ who, i, ...(await talk(model, 'built', [who + text])) }));
     const puzzles = await pool(PUZZLES, 2, async ([text, answer]) => {

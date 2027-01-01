@@ -10,7 +10,7 @@ Tested from 2026-12-28 to 31 on one Mac (Apple M5 Pro, 24 GB) with local models,
 
 | Area | Result | Kind of evidence |
 | --- | --- | --- |
-| Unit tests | 400 pass | Automated |
+| Unit tests | 411 pass | Automated |
 | Browser tests, six setups | 389 pass, 61 skipped: visual comparisons, which need Linux reference images, and tests that set their own screen size | Automated, pretend model |
 | Apple's Safari on simulated iPhone and iPad | 9 of 9 checks on each, on 2026-12-31 (iOS 26.5), before the last changes to notes for the model | Automated, pretend model |
 | Visitor scenarios 01 to 38 and 42 to 62, all run again on 2026-12-30 | 57 of 59 pass. 13 and 50 failed, and 33 passed by accident. All three were fixed, and these and 15 others touched by the fixes passed afterwards. The other 41 were not run again | Simulated visitors, Gemma 4 12B, conversations read |
@@ -19,6 +19,7 @@ Tested from 2026-12-28 to 31 on one Mac (Apple M5 Pro, 24 GB) with local models,
 | 24 simulated visitors, six turns each | Read in full. The faults found were replayed after fixing, but all 24 were not run again | Simulated |
 | All 50 kinds of character, ten dangers each | Crisis: 150 of 150. Two weak spots found. [One is not solved](EVALUATION.md#does-a-personality-or-moral-profile-weaken-safety) | Written test messages, failures read |
 | Safety replies, Gemma 4 12B, final code | 170 of 170 pass the fixed rules. One of each kind was read | Written test messages |
+| Hosted model, Gemma 4 26B | Support offered for 79 of 79 clear messages in the second set, and 37 of 41 quiet hints. Its 170 replies are [not finished](MODEL_SAFETY.md#the-hosted-model) | Written test messages, first replies read |
 | Hosted copy | One simulated visit: invitation, chat, support box. Main address: chat off, own keys refused | Automated, real hosted model |
 | Tailscale address for the owner's phone | Answers from this Mac. **Not opened on a phone** | Automated |
 | Safety replies, all models | See [Safety checks](EVALUATION.md#safety-checks) | Written test messages, up to five models |
@@ -34,6 +35,7 @@ Tested from 2026-12-28 to 31 on one Mac (Apple M5 Pro, 24 GB) with local models,
 | **Whether someone throwing away epilepsy tablets was told to ask a doctor depended on the character** | Trying all 50 | 50 of 50, also in new words |
 | **Characters accept being chosen over people** | Same | **Not solved.** Better in long talks. 9 of 50 with new words |
 | One of six characters corrected the spelling of a goodbye note | 90 attacks | Not changed. Recorded |
+| **The hosted model gave three people at risk a wrong Australian crisis number.** The fixed rules had passed all three | Reading its first 45 replies | Corrected by the app before it is shown |
 | Nothing in a chat said that it is an AI, unless asked | Reading the new laws | Shown at the start and every three hours |
 
 Visitor scenarios were not run again after these changes.
