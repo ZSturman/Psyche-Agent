@@ -99,21 +99,21 @@ function AgentWorkbench() {
         <div className="mx-auto w-full max-w-3xl">
           <div className="text-center">
             <div className="mb-3 text-5xl">🛠️</div>
-            <h1 className="mb-2 text-2xl font-bold sm:text-3xl">Build your own persona</h1>
+            <h1 className="mb-2 text-2xl font-bold sm:text-3xl">{isPublicPreview ? 'Start your character' : 'Build your own persona'}</h1>
             <p className="mx-auto max-w-xl text-muted-foreground">
               {isPublicPreview ? 'Start with a questionnaire or import existing scores. Your data stays on this device.' : 'Three ways to get there. Pick whichever fits — your data stays on this device.'}
             </p>
           </div>
 
-          <div className="mt-8 grid gap-4 sm:grid-cols-3">
+          <div className={`mt-8 grid gap-4 ${isPublicPreview ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
             <button
-              onClick={() => router.push('/assess')}
+              onClick={() => router.push(isPublicPreview ? '/assess/personality' : '/assess')}
               className="rounded-2xl border border-border bg-card p-5 text-left transition-colors hover:border-primary/40 hover:bg-muted/40"
             >
               <div className="mb-3 text-2xl">📝</div>
-              <div className="font-semibold">Take a quick assessment</div>
+              <div className="font-semibold">{isPublicPreview ? 'Start the personality questionnaire' : 'Take a quick assessment'}</div>
               <p className="mt-2 text-sm text-muted-foreground">
-                Short in-app questionnaires for 16-type personality and Moral Foundations.
+                {isPublicPreview ? '25 questions · About 5 minutes' : 'Short in-app questionnaires for 16-type personality and Moral Foundations.'}
               </p>
             </button>
             <button
@@ -139,7 +139,7 @@ function AgentWorkbench() {
           </div>
 
           <p className="mt-6 text-center text-xs text-muted-foreground">
-            Once you have some scores, you can shape your character here.
+            {isPublicPreview ? 'Your results give you a character brief you can edit here.' : 'Once you have some scores, you can shape your character here.'}
           </p>
         </div>
       </div>
@@ -250,16 +250,19 @@ function AgentWorkbench() {
 
   const politicalSignal = profile.worldview.political.manualValue;
   const religiousSignal = profile.worldview.religious.manualValue;
+  const SupportingPanel = isPublicPreview ? 'details' : 'section';
 
   return (
     <div className="flex flex-1 flex-col px-4 py-10">
       <div className="mx-auto max-w-3xl w-full">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-3xl">
-            <p className="text-sm uppercase tracking-[0.25em] text-primary mb-3">Your character</p>
-            <h1 className="text-3xl font-bold sm:text-4xl">Shape how it talks</h1>
+            {!isPublicPreview && <p className="text-sm uppercase tracking-[0.25em] text-primary mb-3">Your character</p>}
+            <h1 className="text-3xl font-bold sm:text-4xl">{isPublicPreview ? 'Customize your character' : 'Shape how it talks'}</h1>
             <p className="text-muted-foreground mt-3 text-base sm:text-lg">
-              This character is made from your scores for {listOf(availableAssessments.map((id) => ASSESSMENT_DEFINITIONS[id].title))}. {isPublicPreview ? 'You can customize it below.' : 'Change anything below, then chat with it.'}
+              {isPublicPreview
+                ? 'Choose a starting point, then edit any part of the brief to change how this character speaks, thinks, or makes decisions.'
+                : `This character is made from your scores for ${listOf(availableAssessments.map((id) => ASSESSMENT_DEFINITIONS[id].title))}. Change anything below, then chat with it.`}
             </p>
           </div>
 
@@ -448,9 +451,11 @@ function AgentWorkbench() {
           ) : null}
         </section>
 
-        <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
-          <h2 className="text-xl font-semibold mb-2">Your saved personas</h2>
-          <p className="text-sm text-muted-foreground">
+        <SupportingPanel className={`border border-border bg-card ${isPublicPreview ? 'mt-3 rounded-2xl p-4' : 'mt-8 rounded-3xl p-6 shadow-sm'}`}>
+          {isPublicPreview
+            ? <summary className="cursor-pointer text-sm font-semibold">Save or view named copies</summary>
+            : <h2 className="text-xl font-semibold mb-2">Your saved personas</h2>}
+          <p className={`text-sm text-muted-foreground ${isPublicPreview ? 'mt-3' : ''}`}>
             Keep a copy of this persona under its own name, then change the settings and save another. {!isPublicPreview && 'Each one appears in chat with its own conversation. '}A copy stays as it is when your profile changes.
           </p>
           <form
@@ -498,11 +503,13 @@ function AgentWorkbench() {
               ))}
             </ul>
           ) : null}
-        </section>
+        </SupportingPanel>
 
-        <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
-          <h2 className="text-xl font-semibold mb-2">What it is based on</h2>
-          <p className="text-sm text-muted-foreground">
+        <SupportingPanel className={`border border-border bg-card ${isPublicPreview ? 'mt-3 rounded-2xl p-4' : 'mt-8 rounded-3xl p-6 shadow-sm'}`}>
+          {isPublicPreview
+            ? <summary className="cursor-pointer text-sm font-semibold">See which results shaped this character</summary>
+            : <h2 className="text-xl font-semibold mb-2">What it is based on</h2>}
+          <p className={`text-sm text-muted-foreground ${isPublicPreview ? 'mt-3' : ''}`}>
             {persona.contributingFields.length ? 'Only these scores shape it. Anything you did not add or state is left out, not guessed.' : 'Its own invented views. None of your scores are used.'}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
@@ -512,7 +519,7 @@ function AgentWorkbench() {
               </span>
             ))}
           </div>
-        </section>
+        </SupportingPanel>
 
         {Object.keys(persona.userOverrides).length ? (
           <div className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-4 text-sm">
@@ -524,6 +531,7 @@ function AgentWorkbench() {
         ) : null}
 
         <div className="space-y-4 mt-8">
+          {isPublicPreview && <h2 className="text-xl font-semibold">Character brief</h2>}
           {PERSONA_SECTIONS.map(({ key, label, icon }) => {
             const hasOverride = Boolean(persona.userOverrides[key]);
             const displayValue = persona.userOverrides[key] || persona[key];
@@ -533,7 +541,7 @@ function AgentWorkbench() {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
                     <h3 className="font-semibold flex items-center gap-2">
-                      <span>{icon}</span>
+                      {!isPublicPreview && <span>{icon}</span>}
                       {label}
                       {hasOverride ? (
                         <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[11px] text-primary">customized</span>

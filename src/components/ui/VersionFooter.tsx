@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { isPublicPreview } from '@/lib/public-preview';
 
 /**
  * Tiny build/version footer with global legal links. Reads commit info from
@@ -15,7 +16,7 @@ export default function VersionFooter() {
   const short = sha.slice(0, 7);
 
   return (
-    <footer className="border-t border-border/60 bg-card/40 py-4 text-center text-xs text-muted-foreground">
+    <footer data-build={sha} className="border-t border-border/60 bg-card/40 py-4 text-center text-xs text-muted-foreground">
       <nav aria-label="Legal" className="mb-2 flex flex-wrap justify-center gap-x-3 gap-y-1">
         <Link href="/support" className="px-1 py-1 font-medium text-foreground hover:underline">
           Crisis support
@@ -42,11 +43,11 @@ export default function VersionFooter() {
         PsycheAgent is not affiliated with or endorsed by The Myers-Briggs Company, NERIS Analytics (16Personalities),
         or the authors of Moral Foundations Theory.
       </p>
-      <div>
+      {!isPublicPreview && <div>
         <span className="font-mono">build {short}</span>
         <span aria-hidden="true"> · </span>
         <span>{env}</span>
-      </div>
+      </div>}
     </footer>
   );
 }

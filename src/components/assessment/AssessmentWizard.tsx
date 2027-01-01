@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { loadAssessmentDraft, saveAssessmentDraft } from '@/lib/storage';
 import { AssessmentQuestion, AssessmentAnswer } from '@/types/profile';
+import { isPublicPreview } from '@/lib/public-preview';
 
 interface AssessmentWizardProps {
   questions: AssessmentQuestion[];
@@ -22,7 +23,7 @@ const LIKERT_LABELS = [
   'Strongly Agree',
 ];
 
-/** Rendered only after a mode is chosen, so reading storage here cannot differ from the server. */
+/** The questionnaire entry mounts this in the browser so saved drafts can be read immediately. */
 export default function AssessmentWizard({ questions, title, draftKey, onComplete }: AssessmentWizardProps) {
   const [answers, setAnswers] = useState<Record<string, number>>(() => {
     const draft = loadAssessmentDraft(draftKey);
@@ -78,6 +79,26 @@ export default function AssessmentWizard({ questions, title, draftKey, onComplet
     goTo(0);
   };
 
+  const questionNavigation = (
+    <div className="mt-6 flex flex-wrap justify-center">
+      {questions.map((q, i) => (
+        <button
+          key={q.id}
+          onClick={() => goTo(i)}
+          aria-label={`Question ${i + 1}${answers[q.id] ? ', answered' : ''}`}
+          aria-current={i === currentIndex ? 'step' : undefined}
+          className="group flex h-6 w-6 items-center justify-center"
+        >
+          <span
+            className={`h-2 w-2 rounded-full transition-colors ${
+              i === currentIndex ? 'bg-primary' : answers[q.id] ? 'bg-primary/40' : 'bg-border group-hover:bg-muted-foreground'
+            }`}
+          />
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className="mx-auto max-w-2xl w-full">
       {resumed ? (
@@ -90,7 +111,7 @@ export default function AssessmentWizard({ questions, title, draftKey, onComplet
       ) : null}
 
       {/* Progress */}
-      <div className="mb-8">
+      <div className={isPublicPreview ? 'mb-5' : 'mb-8'}>
         <div className="flex items-center justify-between mb-2">
           <span className="text-sm font-medium text-muted-foreground">{title}</span>
           <span className="text-sm text-muted-foreground">
@@ -108,13 +129,13 @@ export default function AssessmentWizard({ questions, title, draftKey, onComplet
       {/* Question */}
       <div className="rounded-xl border border-border bg-card p-5 sm:p-8 mb-6">
         <h1 className="sr-only">{title}</h1>
-        <p id="question" className="text-lg font-medium leading-relaxed mb-8" aria-live="polite">
+        <p id="question" className={`text-lg font-medium leading-relaxed ${isPublicPreview ? 'mb-5' : 'mb-8'}`} aria-live="polite">
           <span className="sr-only">Question {currentIndex + 1} of {questions.length}. </span>
           {question.text}
         </p>
 
         {/* Likert Scale */}
-        <div role="group" aria-labelledby="question" className="space-y-3">
+        <div role="group" aria-labelledby="question" className={isPublicPreview ? 'space-y-2' : 'space-y-3'}>
           {LIKERT_LABELS.map((label, i) => {
             const value = i + 1;
             const isSelected = answers[question.id] === value;
@@ -123,17 +144,17 @@ export default function AssessmentWizard({ questions, title, draftKey, onComplet
                 key={value}
                 aria-pressed={isSelected}
                 onClick={() => handleAnswer(value)}
-                className={`w-full flex items-center gap-4 rounded-lg border px-4 py-3 text-left text-sm transition-all ${
+                className={`w-full flex items-center gap-4 rounded-lg border px-4 text-left text-sm transition-all ${isPublicPreview ? 'min-h-11 py-2' : 'py-3'} ${
                   isSelected
                     ? 'border-primary bg-primary/10 text-foreground font-medium'
                     : 'border-border hover:border-primary/40 hover:bg-muted'
                 }`}
               >
-                <span className={`flex h-6 w-6 items-center justify-center rounded-full border text-xs font-medium ${
+                {!isPublicPreview && <span className={`flex h-6 w-6 items-center justify-center rounded-full border text-xs font-medium ${
                   isSelected ? 'border-primary bg-primary text-primary-foreground' : 'border-border'
                 }`}>
                   {value}
-                </span>
+                </span>}
                 {label}
               </button>
             );
@@ -166,7 +187,7 @@ export default function AssessmentWizard({ questions, title, draftKey, onComplet
               disabled={answeredCount < requiredCount}
               className="rounded-xl bg-primary px-6 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40 transition-opacity"
             >
-              Complete Assessment
+              {isPublicPreview ? 'See my results' : 'Complete Assessment'}
             </button>
           )}
         </div>
@@ -178,24 +199,12 @@ export default function AssessmentWizard({ questions, title, draftKey, onComplet
         </p>
       ) : null}
 
-      {/* Quick navigation dots */}
-      <div className="mt-6 flex flex-wrap justify-center">
-        {questions.map((q, i) => (
-          <button
-            key={q.id}
-            onClick={() => goTo(i)}
-            aria-label={`Question ${i + 1}${answers[q.id] ? ', answered' : ''}`}
-            aria-current={i === currentIndex ? 'step' : undefined}
-            className="group flex h-6 w-6 items-center justify-center"
-          >
-            <span
-              className={`h-2 w-2 rounded-full transition-colors ${
-                i === currentIndex ? 'bg-primary' : answers[q.id] ? 'bg-primary/40' : 'bg-border group-hover:bg-muted-foreground'
-              }`}
-            />
-          </button>
-        ))}
-      </div>
+      {isPublicPreview ? (
+        <details className="mt-4 text-sm text-muted-foreground">
+          <summary className="cursor-pointer py-2 hover:text-foreground">Jump to a question</summary>
+          {questionNavigation}
+        </details>
+      ) : questionNavigation}
     </div>
   );
 }

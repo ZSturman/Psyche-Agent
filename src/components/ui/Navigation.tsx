@@ -3,11 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronDown, MessageSquare } from 'lucide-react';
+import { BookOpen, ChevronDown, MessageSquare } from 'lucide-react';
 import { isPublicPreview } from '@/lib/public-preview';
 
-const PRIMARY_NAV_ITEMS = [
-  { href: '/', label: isPublicPreview ? 'Home' : 'Chat' },
+const PRIMARY_NAV_ITEMS = isPublicPreview ? [
+  { href: '/assess', label: 'Questionnaires' },
+  { href: '/profile', label: 'My profile' },
+] : [
+  { href: '/', label: 'Chat' },
   { href: '/agent', label: 'Build' },
 ];
 
@@ -47,11 +50,11 @@ export default function Navigation() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-card/92 backdrop-blur-md">
-      <nav aria-label="Primary" className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-2 px-3 min-[360px]:px-4 sm:gap-4 sm:px-6">
+      <nav aria-label="Primary" className={`mx-auto flex h-14 items-center justify-between gap-2 px-3 min-[360px]:px-4 sm:gap-4 sm:px-6 ${isPublicPreview ? 'max-w-5xl' : 'max-w-3xl'}`}>
         <Link href="/" className="flex items-center gap-2.5 text-sm font-semibold text-foreground">
           {/* On the narrowest phones the name alone has to do, or the menu runs off the side. */}
           <span className="hidden h-7 w-7 items-center min-[360px]:flex justify-center rounded-lg bg-primary/10 text-primary">
-            <MessageSquare className="h-3.5 w-3.5" />
+            {isPublicPreview ? <BookOpen className="h-3.5 w-3.5" /> : <MessageSquare className="h-3.5 w-3.5" />}
           </span>
           PsycheAgent
         </Link>
@@ -63,7 +66,7 @@ export default function Navigation() {
                 key={href}
                 href={href}
                 aria-current={isActive ? 'page' : undefined}
-                className={`rounded-lg px-2 py-1.5 sm:px-2.5 text-xs font-medium transition-colors sm:text-sm ${
+                className={`inline-flex items-center rounded-lg px-2 sm:px-2.5 text-xs font-medium transition-colors sm:text-sm ${isPublicPreview ? 'min-h-11' : 'py-1.5'} ${
                   isActive
                     ? 'bg-primary/10 text-primary'
                     : 'text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -74,7 +77,7 @@ export default function Navigation() {
             );
           })}
 
-          <div ref={moreRef} className="relative">
+          {!isPublicPreview && <div ref={moreRef} className="relative">
             <button
               ref={moreButtonRef}
               type="button"
@@ -112,7 +115,7 @@ export default function Navigation() {
                 })}
               </div>
             ) : null}
-          </div>
+          </div>}
         </div>
       </nav>
     </header>

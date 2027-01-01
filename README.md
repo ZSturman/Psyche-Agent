@@ -62,7 +62,7 @@ It is also useful for developers and maintainers who want a concrete example of 
 
 ## How To Try It
 
-Try the [free public preview](https://psyche-agent-public.vercel.app) to answer questionnaires, import scores, and build a fictional character in your browser. Live chat is available in the local app and the private hosted rehearsal.
+Try the [free public preview](https://psyche-agent-public.vercel.app). Start the five-minute personality questionnaire or import results you already have. Then open your results and select **Build my character** to edit the character brief in your browser. Live chat is available in the local app and the private hosted rehearsal.
 
 Run the local app with Node 22.13 or newer. It costs nothing and needs no account.
 

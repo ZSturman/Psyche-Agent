@@ -14,6 +14,56 @@ import {
   getAssessmentStatusLabel,
 } from '@/lib/profile';
 import { loadProfile } from '@/lib/storage';
+import { isPublicPreview } from '@/lib/public-preview';
+
+const QUESTIONNAIRES = [
+  {
+    title: 'Personality',
+    description: 'What feels natural when you make decisions, spend time with people, or organize your day?',
+    href: '/assess/personality',
+    short: '25 questions · About 5 minutes',
+    full: '75 questions',
+  },
+  {
+    title: 'Values',
+    description: 'What matters most to you when you think about fairness, care, freedom, and loyalty?',
+    href: '/assess/moral',
+    short: '18 questions · About 4 minutes',
+    full: '36 questions',
+  },
+];
+
+function PreviewQuestionnaires() {
+  return (
+    <div className="mx-auto w-full max-w-2xl px-5 py-10 sm:px-8">
+      <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Choose a questionnaire</h1>
+      <p className="mt-3 leading-relaxed text-muted-foreground">
+        Either one is enough to start a fictional character. The results are for creative exploration.
+      </p>
+
+      <div className="mt-7 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+        {QUESTIONNAIRES.map(({ title, description, href, short, full }) => (
+          <section key={title} className="p-5 sm:p-6">
+            <h2 className="text-xl font-semibold">{title}</h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{description}</p>
+            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
+              <Link href={href} className="inline-flex min-h-11 items-center rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90">
+                Start {title.toLowerCase()}
+              </Link>
+              <span className="text-sm text-muted-foreground">{short}</span>
+            </div>
+            <Link href={`${href}?mode=full`} className="mt-1 inline-flex min-h-11 items-center text-sm underline underline-offset-4 hover:text-primary">
+              Longer {title.toLowerCase()} questionnaire ({full})
+            </Link>
+          </section>
+        ))}
+      </div>
+      <Link href="/import" className="mt-4 inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4 hover:text-primary">
+        Import results you already have
+      </Link>
+    </div>
+  );
+}
 
 function statusClass(status: UserProfile['assessments'][keyof UserProfile['assessments']]['status']) {
   if (status === 'measured') return 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300';
@@ -124,6 +174,8 @@ function AssessmentList() {
 }
 
 export default function AssessPage() {
+  if (isPublicPreview) return <PreviewQuestionnaires />;
+
   return (
     <ClientOnly>
       <AssessmentList />

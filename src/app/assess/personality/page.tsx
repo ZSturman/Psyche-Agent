@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowUpRight, Brain } from 'lucide-react';
 import AssessmentWizard from '@/components/assessment/AssessmentWizard';
+import QuestionnaireEntry, { type QuestionnaireMode } from '@/components/assessment/QuestionnaireEntry';
 import { getPersonalityQuestions } from '@/data/personality-questions';
 import { describeContradictions, findContradictions, scorePersonality } from '@/lib/scoring';
 import { loadProfile, saveProfile } from '@/lib/storage';
@@ -11,10 +12,11 @@ import { createEmptyProfile, updateAssessment } from '@/lib/profile';
 import { AssessmentAnswer } from '@/types/profile';
 import { track } from '@/lib/analytics';
 import EvidenceNote from '@/components/assessment/EvidenceNote';
+import { isPublicPreview } from '@/lib/public-preview';
 
-export default function PersonalityAssessmentPage() {
+function PersonalityAssessment({ initialMode }: { initialMode?: QuestionnaireMode }) {
   const router = useRouter();
-  const [mode, setMode] = useState<'short' | 'full' | null>(null);
+  const [mode, setMode] = useState<QuestionnaireMode | null>(initialMode ?? null);
 
   const handleComplete = (answers: AssessmentAnswer[]) => {
     const questions = getPersonalityQuestions(mode!);
@@ -95,9 +97,13 @@ export default function PersonalityAssessmentPage() {
       <AssessmentWizard
         draftKey={`personality16-${mode}`}
         questions={getPersonalityQuestions(mode)}
-        title={`16-Type Personality - ${mode === 'short' ? 'Short' : 'Full'} Mode`}
+        title={isPublicPreview ? 'Personality questionnaire' : `16-Type Personality - ${mode === 'short' ? 'Short' : 'Full'} Mode`}
         onComplete={handleComplete}
       />
     </div>
   );
+}
+
+export default function PersonalityAssessmentPage() {
+  return <QuestionnaireEntry questionnaire={PersonalityAssessment} />;
 }

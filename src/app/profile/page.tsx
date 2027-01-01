@@ -100,20 +100,22 @@ function ProfileDashboard() {
           <div className="text-5xl mb-4">📊</div>
           <h1 className="mb-2 text-2xl font-bold">No results yet</h1>
           <p className="mb-6 text-muted-foreground">
-            {!isPublicPreview && 'You can chat with a ready-made character right away. '}Answer a short questionnaire, or add scores you already have, to get a character based on you.
+            {isPublicPreview
+              ? 'Your results will appear here. Start with a short questionnaire or import scores you already have.'
+              : 'You can chat with a ready-made character right away. Answer a short questionnaire, or add scores you already have, to get a character based on you.'}
           </p>
-          <div className="flex gap-4 justify-center">
+          <div className="flex flex-wrap gap-4 justify-center">
             <button
-              onClick={() => router.push(isPublicPreview ? '/assess' : '/')}
+              onClick={() => router.push(isPublicPreview ? '/assess/personality' : '/')}
               className="rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
             >
-              {isPublicPreview ? 'Take a questionnaire' : 'Open chat'}
+              {isPublicPreview ? 'Start the personality questionnaire' : 'Open chat'}
             </button>
             <button
               onClick={() => router.push('/import')}
               className="rounded-xl border border-border px-6 py-3 font-semibold hover:bg-muted transition-colors"
             >
-              Add data
+              {isPublicPreview ? 'Import results' : 'Add data'}
             </button>
           </div>
         </div>
@@ -126,14 +128,47 @@ function ProfileDashboard() {
   const religious = getEffectiveWorldviewValue(profile.worldview.religious);
   const taken = ASSESSMENT_DEFINITIONS_ARRAY.filter((d) => profile.assessments[d.id].status !== 'missing');
   const notTaken = ASSESSMENT_DEFINITIONS_ARRAY.filter((d) => profile.assessments[d.id].status === 'missing');
+  const savedDataActions = (
+    <>
+      <button
+        onClick={() => {
+          downloadJSON(exportProfileJSON(profile), `psyche-agent-profile-v2-${profile.metadata.id}.json`);
+          track('profile_exported');
+        }}
+        className="rounded-2xl border border-border px-5 py-3 font-medium hover:bg-muted transition-colors"
+      >
+        Download a copy
+      </button>
+      <button
+        onClick={() => router.push('/import')}
+        className="rounded-2xl border border-border px-5 py-3 font-medium hover:bg-muted transition-colors"
+      >
+        Add or change scores
+      </button>
+      <button
+        onClick={handleClearData}
+        className="rounded-2xl border border-destructive/40 px-5 py-3 font-medium text-destructive hover:bg-destructive/10 transition-colors"
+      >
+        Clear all my data
+      </button>
+    </>
+  );
 
   return (
     <div className="flex flex-1 flex-col px-4 py-10">
       <div className="mx-auto max-w-3xl w-full">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-3xl">
-            <p className="text-sm uppercase tracking-[0.25em] text-primary mb-3">Your results</p>
-            <h1 className="text-3xl font-bold sm:text-4xl">What your answers say</h1>
+            {!isPublicPreview && <p className="text-sm uppercase tracking-[0.25em] text-primary mb-3">Your results</p>}
+            <h1 className="text-3xl font-bold sm:text-4xl">{isPublicPreview ? 'Your results' : 'What your answers say'}</h1>
+            {isPublicPreview && (
+              <div className="mt-4 space-y-3">
+                <p className="text-muted-foreground">Use your results as a starting point for a fictional character, then customize its brief.</p>
+                <Link href="/agent" className="inline-flex min-h-12 items-center rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground hover:opacity-90">
+                  Build my character
+                </Link>
+              </div>
+            )}
             {/^[EIX][NSX][TFX][JPX]$/.test(typeCode) ? (
               <p className="text-muted-foreground mt-3 text-base sm:text-lg">
                 Type code: <span className="font-mono font-semibold text-foreground">{typeCode}</span>.{' '}
@@ -149,8 +184,8 @@ function ProfileDashboard() {
             <EvidenceNote about="both" />
           </div>
 
-          <div className="flex flex-wrap gap-3">
-            {!isPublicPreview && <button
+          {!isPublicPreview && <div className="flex flex-wrap gap-3">
+            <button
               onClick={() => {
                 saveActiveChatTarget(buildChatTargetId('profile', profile.metadata.id));
                 router.push('/');
@@ -158,36 +193,23 @@ function ProfileDashboard() {
               className="rounded-2xl bg-primary px-6 py-3 font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
             >
               Chat with your character
-            </button>}
+            </button>
             <button
               onClick={() => router.push('/agent')}
               className="rounded-2xl border border-border px-5 py-3 font-medium hover:bg-muted transition-colors"
             >
               Adjust the character
             </button>
-            <button
-              onClick={() => {
-                downloadJSON(exportProfileJSON(profile), `psyche-agent-profile-v2-${profile.metadata.id}.json`);
-                track('profile_exported');
-              }}
-              className="rounded-2xl border border-border px-5 py-3 font-medium hover:bg-muted transition-colors"
-            >
-              Download a copy
-            </button>
-            <button
-              onClick={() => router.push('/import')}
-              className="rounded-2xl border border-border px-5 py-3 font-medium hover:bg-muted transition-colors"
-            >
-              Add or change scores
-            </button>
-            <button
-              onClick={handleClearData}
-              className="rounded-2xl border border-destructive/40 px-5 py-3 font-medium text-destructive hover:bg-destructive/10 transition-colors"
-            >
-              Clear all my data
-            </button>
-          </div>
+            {savedDataActions}
+          </div>}
         </div>
+
+        {isPublicPreview && (
+          <details className="mt-6 rounded-2xl border border-border bg-card px-4 py-3">
+            <summary className="cursor-pointer text-sm font-semibold">Manage saved data</summary>
+            <div className="mt-4 flex flex-wrap gap-3 text-sm">{savedDataActions}</div>
+          </details>
+        )}
 
         <div className="grid gap-6 mt-8">
           {taken.map((definition) => {

@@ -10,7 +10,7 @@ import VersionFooter from "@/components/ui/VersionFooter";
 import OnboardingOverlay from "@/components/onboarding/OnboardingOverlay";
 
 const title = isPublicPreview
-  ? "PsycheAgent: Explore personality and values"
+  ? "PsycheAgent: Build a fictional character from your answers"
   : "PsycheAgent: AI characters from personality and values profiles";
 const description = isPublicPreview
   ? "Take informal questionnaires and build a fictional character from your personality and values. No account needed."
@@ -38,7 +38,7 @@ export default function RootLayout({
         <main id="main" className="flex-1 flex flex-col" tabIndex={-1}>{children}</main>
         <VersionFooter />
         {!isPublicPreview && <FeedbackWidget />}
-        <OnboardingOverlay />
+        {!isPublicPreview && <OnboardingOverlay />}
         {/* These scripts exist only on Vercel, which sets VERCEL when it builds. */}
         {!isPublicPreview && process.env.VERCEL ? <><Analytics /><SpeedInsights /></> : null}
       </body>

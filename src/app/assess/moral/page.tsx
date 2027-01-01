@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowUpRight, Scale } from 'lucide-react';
 import AssessmentWizard from '@/components/assessment/AssessmentWizard';
+import QuestionnaireEntry, { type QuestionnaireMode } from '@/components/assessment/QuestionnaireEntry';
 import { getMoralQuestions } from '@/data/moral-questions';
 import { describeContradictions, findContradictions, scoreMoral } from '@/lib/scoring';
 import { loadProfile, saveProfile } from '@/lib/storage';
@@ -11,10 +12,11 @@ import { createEmptyProfile, updateAssessment } from '@/lib/profile';
 import { AssessmentAnswer } from '@/types/profile';
 import { track } from '@/lib/analytics';
 import EvidenceNote from '@/components/assessment/EvidenceNote';
+import { isPublicPreview } from '@/lib/public-preview';
 
-export default function MoralAssessmentPage() {
+function MoralAssessment({ initialMode }: { initialMode?: QuestionnaireMode }) {
   const router = useRouter();
-  const [mode, setMode] = useState<'short' | 'full' | null>(null);
+  const [mode, setMode] = useState<QuestionnaireMode | null>(initialMode ?? null);
 
   const handleComplete = (answers: AssessmentAnswer[]) => {
     const questions = getMoralQuestions(mode!);
@@ -95,9 +97,13 @@ export default function MoralAssessmentPage() {
       <AssessmentWizard
         draftKey={`moralFoundations-${mode}`}
         questions={getMoralQuestions(mode)}
-        title={`Moral Foundations - ${mode === 'short' ? 'Short' : 'Full'} Mode`}
+        title={isPublicPreview ? 'Values questionnaire' : `Moral Foundations - ${mode === 'short' ? 'Short' : 'Full'} Mode`}
         onComplete={handleComplete}
       />
     </div>
   );
+}
+
+export default function MoralAssessmentPage() {
+  return <QuestionnaireEntry questionnaire={MoralAssessment} />;
 }
