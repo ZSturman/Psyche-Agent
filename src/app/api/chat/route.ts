@@ -5,6 +5,7 @@ import { DEMO_MAX_INPUT_CHARS, trimHistory } from '@/lib/chat-limits';
 import { listLocalModels, pickLocalModel, planLocalChat } from '@/lib/local-models';
 import { getModelSafety, isBlockedModel } from '@/lib/model-safety';
 import { getDefaultModel, isRetiredModel, PROVIDER_LABELS, resolveModel, type ModelInfo } from '@/lib/models';
+import { isPublicPreview } from '@/lib/public-preview';
 import {
   MAX_BODY_BYTES,
   getAppKeyAllowedProviders,
@@ -129,6 +130,7 @@ async function findLocalAI(): Promise<{ baseURL: string; model: string } | null>
 }
 
 export async function GET(req: NextRequest) {
+  if (isPublicPreview) return fail(503, 'chat_disabled', 'Live chat is unavailable in the public preview.');
   const catalog = getModelCatalog();
   const configured = isChatDisabled() ? [] : getDemoProviderOrder().filter(isDemoConfigured);
   const ready = configured.length > 0 && (await isDemoBudgetLeft());

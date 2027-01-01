@@ -38,6 +38,31 @@ test.describe('chat', () => {
     await expect(page.getByText('Reply from the model')).toBeVisible();
   });
 
+  test('Send keeps the composer focused through the click', async ({ page, hasTouch }) => {
+    await skipOnboarding(page);
+    await saveSettings(page, LOCAL_SETTINGS);
+    await mockLocalServer(page, 'Reply from the model');
+    await page.goto('/');
+    const box = page.getByRole('textbox', { name: /^Message/ });
+    const send = page.getByRole('button', { name: 'Send', exact: true });
+
+    for (const number of [1, 2]) {
+      await box.fill(`Message ${number}`);
+      await expect(send).toBeEnabled();
+      await send.evaluate((button) => {
+        const page = document.documentElement;
+        delete page.dataset.sendFocus;
+        button.addEventListener('click', () => {
+          page.dataset.sendFocus = document.activeElement?.tagName;
+        }, { once: true });
+      });
+      if (hasTouch) await send.tap();
+      else await send.click();
+      await expect(page.locator('html')).toHaveAttribute('data-send-focus', 'TEXTAREA');
+      await expect(page.getByText('Reply from the model', { exact: true })).toHaveCount(number);
+    }
+  });
+
   test('waits for the settings before sending, so a message never takes the wrong route', async ({ page }) => {
     await skipOnboarding(page);
     await saveSettings(page, LOCAL_SETTINGS);

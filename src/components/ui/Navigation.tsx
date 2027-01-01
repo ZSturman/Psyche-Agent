@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ChevronDown, MessageSquare } from 'lucide-react';
+import { isPublicPreview } from '@/lib/public-preview';
 
 const PRIMARY_NAV_ITEMS = [
-  { href: '/', label: 'Chat' },
+  { href: '/', label: isPublicPreview ? 'Home' : 'Chat' },
   { href: '/agent', label: 'Build' },
 ];
 

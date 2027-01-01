@@ -6,7 +6,7 @@ Automated tests cover the engines behind Chrome, Firefox, and Safari at phone, t
 
 About 30 minutes. On your iPhone and iPad, with Tailscale on, open the address that `tailscale serve status` prints on your Mac.
 
-- [ ] **Keyboard:** send a message. Can you see the box and the last reply while the keyboard is open?
+- [ ] **Keyboard:** with the onscreen keyboard visible, tap **Send** once in a new chat and again for a follow-up. Each tap should post exactly one message. Check that the keyboard leaves the message box and last reply visible.
 - [ ] **Touch:** swipe between characters, then take the short questionnaire with one thumb.
 - [ ] **Interruptions:** during a reply, turn the phone, switch apps for a minute, and come back.
 - [ ] **Largest text** (Settings › Accessibility › Display & Text Size): is anything cut off?
@@ -97,6 +97,17 @@ On the phone:
 - [ ] Send a message that suggests distress. Tap a phone number in the support box, and cancel before it dials. **Do not call a crisis line to test it.**
 - [ ] Take a questionnaire with one thumb. Are any targets hard to hit?
 - [ ] Turn on VoiceOver (**Settings › Accessibility › VoiceOver**) or TalkBack, and choose a character, send a message, and find the support box.
+
+### First-tap regression in the iOS test app
+
+With the iPhone available and unlocked, export `CHECK_FAKE_URL` as the address the phone uses to reach the current app build configured with the fake model. Set `DEVICE_ID` to the iPhone identifier shown by `xcrun devicectl list devices`, then run:
+
+```bash
+CHECK_URL="$CHECK_FAKE_URL" CHECK_INVITE_URL="$CHECK_FAKE_URL" CHECK_INVITE=unused \
+  node tests/device/run.mjs "$DEVICE_ID" test10_sendOnTheFirstTap
+```
+
+The expected result is `Send needed a second tap 0 of 12 times` with the onscreen keyboard visible. A run interrupted by another app, or a run with the keyboard offscreen, does not establish the first-tap result.
 
 ## D. Read as yourself
 

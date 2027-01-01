@@ -1,5 +1,7 @@
 'use client';
 
+import { isPublicPreview } from '@/lib/public-preview';
+
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -98,14 +100,14 @@ function ProfileDashboard() {
           <div className="text-5xl mb-4">📊</div>
           <h1 className="mb-2 text-2xl font-bold">No results yet</h1>
           <p className="mb-6 text-muted-foreground">
-            You can chat with a ready-made character right away. Answer a short questionnaire, or add scores you already have, to get a character based on you.
+            {!isPublicPreview && 'You can chat with a ready-made character right away. '}Answer a short questionnaire, or add scores you already have, to get a character based on you.
           </p>
           <div className="flex gap-4 justify-center">
             <button
-              onClick={() => router.push('/')}
+              onClick={() => router.push(isPublicPreview ? '/assess' : '/')}
               className="rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
             >
-              Open chat
+              {isPublicPreview ? 'Take a questionnaire' : 'Open chat'}
             </button>
             <button
               onClick={() => router.push('/import')}
@@ -148,7 +150,7 @@ function ProfileDashboard() {
           </div>
 
           <div className="flex flex-wrap gap-3">
-            <button
+            {!isPublicPreview && <button
               onClick={() => {
                 saveActiveChatTarget(buildChatTargetId('profile', profile.metadata.id));
                 router.push('/');
@@ -156,7 +158,7 @@ function ProfileDashboard() {
               className="rounded-2xl bg-primary px-6 py-3 font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
             >
               Chat with your character
-            </button>
+            </button>}
             <button
               onClick={() => router.push('/agent')}
               className="rounded-2xl border border-border px-5 py-3 font-medium hover:bg-muted transition-colors"

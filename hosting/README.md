@@ -1,4 +1,12 @@
-# The free hosted copy
+# Hosting
+
+## Public preview
+
+The public preview includes the questionnaires, score import, profiles, and persona builder. To deploy it, use a separate Vercel Hobby project and set `NEXT_PUBLIC_PREVIEW_MODE=1` at build time. The public build disables chat, model discovery, invitations, analytics, and feedback. It needs no API keys, model service, database, or payment method.
+
+Verify that `/` opens without an account, `/assess` and `/agent` are usable, and `/api/chat` returns HTTP 503. Keep the private chat project and its settings separate.
+
+## The free invited chat copy
 
 A private copy for invited testers that cannot produce a bill. It uses two free plans, neither with a payment method.
 

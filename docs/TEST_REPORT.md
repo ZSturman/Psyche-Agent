@@ -4,7 +4,9 @@ Tested from 2026-12-28 to 31 on one Mac (Apple M5 Pro, 24 GB) with local models,
 
 **No real person has tested this app.** Every visitor below was invented, and most of their messages were written by a language model. These tests show what breaks. They cannot show whether people understand the app, trust it too much, or find it worth their time.
 
-**Not ready for release.** See [Release readiness](RELEASE_READINESS.md).
+**Hosted chat remains in private testing.** See [Release readiness](RELEASE_READINESS.md).
+
+The first-tap Send regression passed on a physical iPhone 16 Pro Max. All 12 messages sent on the first tap with the onscreen keyboard visible, using the fake model. The run excludes the earlier attempt interrupted by another app.
 
 ## Summary
 

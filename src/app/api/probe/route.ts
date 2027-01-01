@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { listLocalModels, pickLocalModel } from '@/lib/local-models';
 import { isDemoOnly, validateCustomBaseURL } from '@/lib/server/chat-policy';
+import { isPublicPreview } from '@/lib/public-preview';
 import { isRequestOriginAllowed } from '@/lib/server/origin';
 import { checkRateLimit, extractClientIp, hashIp } from '@/lib/server/rate-limit';
 import { readBodyWithLimit } from '@/lib/server/read-body';
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (!isRequestOriginAllowed(req.headers)) {
     return Response.json({ ok: false, error: 'Origin not allowed.' }, { status: 403 });
   }
-  if (isDemoOnly()) return Response.json({ ok: false, error: 'Not available here.' }, { status: 403 });
+  if (isPublicPreview || isDemoOnly()) return Response.json({ ok: false, error: 'Not available here.' }, { status: 403 });
   const limit = await checkRateLimit(await hashIp(extractClientIp(req.headers)), RATE_LIMIT);
   if (!limit.allowed) {
     return Response.json({ ok: false, error: 'Too many attempts. Wait a minute.' }, { status: 429 });

@@ -15,6 +15,7 @@
  */
 
 import { track as vercelTrack } from '@vercel/analytics';
+import { isPublicPreview } from '@/lib/public-preview';
 
 export type AnalyticsEvent =
   | 'chat_started'
@@ -41,7 +42,7 @@ export function track(
   event: AnalyticsEvent,
   properties?: AnalyticsProperties,
 ): void {
-  if (typeof window === 'undefined') return;
+  if (isPublicPreview || typeof window === 'undefined') return;
   try {
     vercelTrack(event, properties);
   } catch {

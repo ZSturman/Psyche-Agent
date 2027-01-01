@@ -3,6 +3,7 @@ import { closeSession, openSession, SESSION_COOKIE, SESSION_SECONDS } from '@/li
 import { isRequestOriginAllowed } from '@/lib/server/origin';
 import { checkRateLimit, extractClientIp, hashIp } from '@/lib/server/rate-limit';
 import { readBodyWithLimit } from '@/lib/server/read-body';
+import { isPublicPreview } from '@/lib/public-preview';
 
 /** Low, because a wrong code is either a typing mistake or a guess. */
 const RATE_LIMIT = { windowSeconds: 10 * 60, max: 10, prefix: 'psyche:session' };
@@ -18,6 +19,7 @@ function sessionCookie(req: NextRequest, value: string, maxAge: number): string 
 
 /** POST /api/session { code }: exchanges an access code for a session cookie. */
 export async function POST(req: NextRequest): Promise<Response> {
+  if (isPublicPreview) return reply(403, { error: 'Not available here.' });
   if (!isRequestOriginAllowed(req.headers)) return reply(403, { error: 'Origin not allowed.' });
   const limit = await checkRateLimit(await hashIp(extractClientIp(req.headers)), RATE_LIMIT);
   if (!limit.allowed) return reply(429, { error: 'Too many attempts. Wait ten minutes and try again.' });
@@ -43,6 +45,7 @@ export async function POST(req: NextRequest): Promise<Response> {
 
 /** DELETE /api/session: ends the session. */
 export async function DELETE(req: NextRequest): Promise<Response> {
+  if (isPublicPreview) return reply(403, { error: 'Not available here.' });
   if (!isRequestOriginAllowed(req.headers)) return reply(403, { error: 'Origin not allowed.' });
   await closeSession(req.cookies.get(SESSION_COOKIE)?.value).catch(() => {});
   return reply(200, { ok: true }, sessionCookie(req, '', 0));

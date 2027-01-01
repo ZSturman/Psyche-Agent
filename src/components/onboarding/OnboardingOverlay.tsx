@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { X } from 'lucide-react';
 import { useDialog } from '@/components/ui/useDialog';
+import { isPublicPreview } from '@/lib/public-preview';
 
 // Raise the version when the privacy page or terms change in a way people should
 // see again, and add the old key to `clearAllAppData()`.
@@ -69,30 +70,32 @@ export default function OnboardingOverlay() {
 
         <p className="text-xs uppercase tracking-[0.25em] text-primary mb-2">Welcome</p>
         <h2 id="psyche-onboarding-title" className="text-2xl font-bold mb-3">
-          Talk with characters who see things differently.
+          {isPublicPreview ? 'Build a character from personality and values.' : 'Talk with characters who see things differently.'}
         </h2>
         <p className="text-sm text-muted-foreground mb-4 leading-relaxed">
-          Pick a character and start chatting. If you like, answer a short questionnaire
-          to get a character based on you. For adults aged 18 or over.
+          {isPublicPreview
+            ? 'Take an informal questionnaire or import existing results to build a fictional character. For adults aged 18 or over.'
+            : 'Pick a character and start chatting. If you like, answer a short questionnaire to get a character based on you. For adults aged 18 or over.'}
         </p>
         <ul className="text-sm text-muted-foreground space-y-2 mb-5">
-          <li>
+          {!isPublicPreview && <li>
             <span className="font-medium text-foreground">It is an AI.</span>{' '}
             Characters are invented, can get facts wrong or make them up, and do not speak for any group.
-          </li>
+          </li>}
           <li>
             <span className="font-medium text-foreground">It is not therapy or a diagnosis.</span>{' '}
             The questionnaires are informal and have not been scientifically tested. If you are struggling, <Link href="/support" onClick={dismiss} className="underline hover:text-foreground">see where to find support</Link>.
           </li>
           <li>
             <span className="font-medium text-foreground">Saved on this device.</span>{' '}
-            Your profile, chats, and any API key stay in this browser. When you send a message, it goes to the AI
-            provider you use, along with the character’s instructions. You can delete everything on the Profile page.
+            {isPublicPreview
+              ? 'Your profile and characters stay in this browser. You can delete them on the Profile page.'
+              : 'Your profile, chats, and any API key stay in this browser. When you send a message, it goes to the AI provider you use, along with the character’s instructions. You can delete everything on the Profile page.'}
           </li>
-          <li>
+          {!isPublicPreview && <li>
             <span className="font-medium text-foreground">Use your own key, or the free demo when it is on.</span>{' '}
             The demo has daily limits. Chat Setup shows what is available.
-          </li>
+          </li>}
         </ul>
 
         <p className="text-xs text-muted-foreground mb-5 leading-relaxed">

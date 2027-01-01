@@ -6,7 +6,8 @@ Assessed on 2026-12-31.
 | --- | --- |
 | You, on your own computer | **Yes** |
 | A private beta with 5 to 10 adults you know | **Not yet.** See [step 1](#step-1-5-to-10-invited-adults) |
-| Publishing and advertising | **No.** See [step 2](#step-2-open-to-the-public) |
+| Public questionnaires and persona builder | **Yes.** The [public preview](https://psyche-agent-public.vercel.app) runs these tools in the browser. |
+| Public hosted chat | **No.** See [step 2](#step-2-open-to-the-public) |
 
 All automated tests pass. That is not what decides this. The tests check that the app does what it was built to do, with visitors who were invented. The open questions are about real people and about safety.
 
@@ -41,7 +42,7 @@ All automated tests pass. That is not what decides this. The tests check that th
 
 - **One local model serves one or two people at a time.** Two long conversations at once can fill its memory, and one stops with an error.
 - **Other apps can unload the model** in the middle of a reply. The app explains this and offers to try again.
-- **Not tested:** real phones, Safari on a Mac, screen readers, and every cloud provider except Cloudflare.
+- **Mobile Send:** 12 of 12 messages sent on the first tap on a physical iPhone 16 Pro Max using the fake model. Broader physical-device, desktop Safari, and screen reader checks are still open.
 
 ### Deployment
 

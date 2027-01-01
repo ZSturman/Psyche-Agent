@@ -428,6 +428,11 @@ export default function ChatExperience() {
     setError(null);
   }
 
+  function keepKeyboard(event: React.PointerEvent<HTMLButtonElement>) {
+    // Keep focus until the click can send. Closing the onscreen keyboard can move Send during the tap.
+    if (event.button === 0 && document.activeElement === textareaRef.current) event.preventDefault();
+  }
+
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     // While composing Japanese, Chinese, or Korean text, Enter picks a word.
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -803,6 +808,7 @@ export default function ChatExperience() {
                   }}
                 />
                 <button
+                  onPointerDown={keepKeyboard}
                   onClick={() => void handleSend()}
                   disabled={!input.trim() || !settingsLoaded}
                   className="rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
@@ -1192,6 +1198,7 @@ export default function ChatExperience() {
               </button>
             ) : (
               <button
+                onPointerDown={keepKeyboard}
                 onClick={() => void handleSend()}
                 disabled={!input.trim() || !settingsLoaded}
                 className="rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"

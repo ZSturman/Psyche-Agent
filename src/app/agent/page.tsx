@@ -1,5 +1,7 @@
 'use client';
 
+import { isPublicPreview } from '@/lib/public-preview';
+
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import ClientOnly from '@/components/ui/ClientOnly';
@@ -99,7 +101,7 @@ function AgentWorkbench() {
             <div className="mb-3 text-5xl">🛠️</div>
             <h1 className="mb-2 text-2xl font-bold sm:text-3xl">Build your own persona</h1>
             <p className="mx-auto max-w-xl text-muted-foreground">
-              Three ways to get there. Pick whichever fits — your data stays on this device.
+              {isPublicPreview ? 'Start with a questionnaire or import existing scores. Your data stays on this device.' : 'Three ways to get there. Pick whichever fits — your data stays on this device.'}
             </p>
           </div>
 
@@ -124,7 +126,7 @@ function AgentWorkbench() {
                 Paste Big Five, HEXACO, RIASEC, or other scores you already have.
               </p>
             </button>
-            <button
+            {!isPublicPreview && <button
               onClick={() => router.push('/')}
               className="rounded-2xl border border-border bg-card p-5 text-left transition-colors hover:border-primary/40 hover:bg-muted/40"
             >
@@ -133,7 +135,7 @@ function AgentWorkbench() {
               <p className="mt-2 text-sm text-muted-foreground">
                 Skip this and chat with one of the characters on the home page.
               </p>
-            </button>
+            </button>}
           </div>
 
           <p className="mt-6 text-center text-xs text-muted-foreground">
@@ -257,11 +259,11 @@ function AgentWorkbench() {
             <p className="text-sm uppercase tracking-[0.25em] text-primary mb-3">Your character</p>
             <h1 className="text-3xl font-bold sm:text-4xl">Shape how it talks</h1>
             <p className="text-muted-foreground mt-3 text-base sm:text-lg">
-              This character is made from your scores for {listOf(availableAssessments.map((id) => ASSESSMENT_DEFINITIONS[id].title))}. Change anything below, then chat with it.
+              This character is made from your scores for {listOf(availableAssessments.map((id) => ASSESSMENT_DEFINITIONS[id].title))}. {isPublicPreview ? 'You can customize it below.' : 'Change anything below, then chat with it.'}
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-3">
+          {!isPublicPreview && <div className="flex flex-wrap gap-3">
             <button
               onClick={() => {
                 saveActiveChatTarget(buildChatTargetId('profile', profile.metadata.id));
@@ -271,7 +273,7 @@ function AgentWorkbench() {
             >
               Chat with it
             </button>
-          </div>
+          </div>}
         </div>
 
         <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
@@ -449,7 +451,7 @@ function AgentWorkbench() {
         <section className="mt-8 rounded-3xl border border-border bg-card p-6 shadow-sm">
           <h2 className="text-xl font-semibold mb-2">Your saved personas</h2>
           <p className="text-sm text-muted-foreground">
-            Keep a copy of this persona under its own name, then change the settings and save another. Each one appears in chat with its own conversation. A copy stays as it is when your profile changes.
+            Keep a copy of this persona under its own name, then change the settings and save another. {!isPublicPreview && 'Each one appears in chat with its own conversation. '}A copy stays as it is when your profile changes.
           </p>
           <form
             className="mt-4 flex flex-wrap gap-3"

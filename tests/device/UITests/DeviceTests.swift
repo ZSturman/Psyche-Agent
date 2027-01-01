@@ -57,6 +57,19 @@ final class DeviceTests: XCTestCase {
         press(button("Send"), "Send", line: line)
     }
 
+    func visibleKeyboardFrame(line: UInt = #line) -> CGRect? {
+        let keyboard = app.keyboards.firstMatch
+        let onscreen = NSPredicate { _, _ in
+            keyboard.exists && self.app.frame.intersection(keyboard.frame).height > 100
+        }
+        let expectation = XCTNSPredicateExpectation(predicate: onscreen, object: nil)
+        guard XCTWaiter.wait(for: [expectation], timeout: 5) == .completed else {
+            XCTFail("The software keyboard did not appear onscreen. Check the hardware keyboard setting.", line: line)
+            return nil
+        }
+        return keyboard.frame
+    }
+
     func until(_ what: String, _ seconds: TimeInterval = 20, line: UInt = #line, _ test: () -> Bool) {
         let end = Date().addingTimeInterval(seconds)
         while Date() < end { if test() { return }; usleep(200_000) }
@@ -143,12 +156,10 @@ final class DeviceTests: XCTestCase {
         open("CHECK_FAKE_URL", reset: true)
         closeNotice()
         press(box, "the message box")
-        let keyboard = app.keyboards.firstMatch
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "no keyboard. Is a hardware keyboard connected?")
-        sleep(1)
+        guard let keyboard = visibleKeyboardFrame() else { return }
         shot("keyboard open")
-        note("box ends at \(Int(box.frame.maxY)), keyboard starts at \(Int(keyboard.frame.minY)) of \(Int(app.frame.height))")
-        XCTAssertLessThanOrEqual(box.frame.maxY, keyboard.frame.minY + 1, "the keyboard covers the message box")
+        note("box ends at \(Int(box.frame.maxY)), keyboard starts at \(Int(keyboard.minY)) of \(Int(app.frame.height))")
+        XCTAssertLessThanOrEqual(box.frame.maxY, keyboard.minY + 1, "the keyboard covers the message box")
         app.typeText("First message")
         XCTAssertTrue(button("Send").isHittable, "Send cannot be touched while the keyboard is open")
         button("Send").tap()
@@ -263,5 +274,38 @@ final class DeviceTests: XCTestCase {
                 return true
             }
         }
+    }
+
+    /// Counts how often the first tap on Send is enough while the keyboard is open.
+    func test10_sendOnTheFirstTap() {
+        open("CHECK_FAKE_URL", reset: true)
+        closeNotice()
+        var missed = 0
+        for n in 1...12 {
+            let message = "Number \(n)"
+            press(box, "the message box")
+            app.typeText(message)
+            guard let keyboard = visibleKeyboardFrame() else { return }
+            let send = button("Send")
+            guard send.waitForExistence(timeout: 5), send.isEnabled, send.isHittable,
+                  send.frame.maxY <= keyboard.minY + 1 else {
+                return XCTFail("Send is unavailable above the keyboard for message \(n)")
+            }
+            let reply = text("Reply \(n) from the fake model. You said: \(message)")
+            send.tap()
+            if !reply.waitForExistence(timeout: 12) {
+                guard box.value as? String == message, send.exists, send.isEnabled, send.isHittable else {
+                    return XCTFail("No reply for message \(n), and the draft is unavailable for a second tap")
+                }
+                missed += 1
+                shot("missed \(n)")
+                send.tap()
+                guard reply.waitForExistence(timeout: 20) else {
+                    return XCTFail("No reply after a second tap for message \(n)")
+                }
+            }
+        }
+        note("Send needed a second tap \(missed) of 12 times")
+        XCTAssertEqual(missed, 0)
     }
 }

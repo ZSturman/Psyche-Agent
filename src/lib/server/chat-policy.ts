@@ -6,6 +6,7 @@
 import type { LLMProvider } from '@/types/profile';
 import { findModel, MODEL_CATALOG, type ModelCatalog } from '@/lib/models';
 import { isLocalHost } from '@/lib/local-hosts';
+import { isPublicPreview } from '@/lib/public-preview';
 import {
   MAX_MESSAGES,
   MAX_MESSAGE_CHARS,
@@ -48,7 +49,7 @@ export function getAppKeyAllowedProviders(): Set<LLMProvider> {
 
 export function isChatDisabled(): boolean {
   const v = process.env.CHAT_DISABLED?.trim();
-  return v === '1' || v?.toLowerCase() === 'true';
+  return isPublicPreview || v === '1' || v?.toLowerCase() === 'true';
 }
 
 /**

@@ -3,14 +3,18 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import { getSiteUrl, isIndexable } from "@/lib/site";
+import { isPublicPreview } from "@/lib/public-preview";
 import Navigation from "@/components/ui/Navigation";
 import FeedbackWidget from "@/components/ui/FeedbackWidget";
 import VersionFooter from "@/components/ui/VersionFooter";
 import OnboardingOverlay from "@/components/onboarding/OnboardingOverlay";
 
-const title = "PsycheAgent: AI characters from personality and values profiles";
-const description =
-  "Chat with AI characters who hold different values, or build one from your own personality and moral-values data. No account needed.";
+const title = isPublicPreview
+  ? "PsycheAgent: Explore personality and values"
+  : "PsycheAgent: AI characters from personality and values profiles";
+const description = isPublicPreview
+  ? "Take informal questionnaires and build a fictional character from your personality and values. No account needed."
+  : "Chat with AI characters who hold different values, or build one from your own personality and moral-values data. No account needed.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteUrl()),
@@ -33,10 +37,10 @@ export default function RootLayout({
         <Navigation />
         <main id="main" className="flex-1 flex flex-col" tabIndex={-1}>{children}</main>
         <VersionFooter />
-        <FeedbackWidget />
+        {!isPublicPreview && <FeedbackWidget />}
         <OnboardingOverlay />
         {/* These scripts exist only on Vercel, which sets VERCEL when it builds. */}
-        {process.env.VERCEL ? <><Analytics /><SpeedInsights /></> : null}
+        {!isPublicPreview && process.env.VERCEL ? <><Analytics /><SpeedInsights /></> : null}
       </body>
     </html>
   );

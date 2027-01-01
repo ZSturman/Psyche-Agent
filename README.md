@@ -62,7 +62,9 @@ It is also useful for developers and maintainers who want a concrete example of 
 
 ## How To Try It
 
-There is no public demo. A private hosted copy exists for invited testers. To try it now, run it locally with Node 22.13 or newer. It costs nothing and needs no account.
+Try the [free public preview](https://psyche-agent-public.vercel.app) to answer questionnaires, import scores, and build a fictional character in your browser. Live chat is available in the local app and the private hosted rehearsal.
+
+Run the local app with Node 22.13 or newer. It costs nothing and needs no account.
 
 ```bash
 npm install
