@@ -12,6 +12,8 @@ let logs: string[] = [];
 const upstream = vi.fn<typeof fetch>();
 /** Answers the safety check that comes before every reply. */
 const checker = vi.fn<typeof fetch>();
+/** Answers the smaller question, asked at the same time. */
+const leaning = vi.fn<typeof fetch>();
 const checkSays = (answer: string) => checker.mockImplementation(async () => sse({ choices: [{ delta: { content: answer } }] }, { choices: [], usage: { prompt_tokens: 50, completion_tokens: 5 } }));
 const lastSent = () => JSON.parse(String(upstream.mock.calls.at(-1)![1]?.body)).messages;
 
@@ -46,7 +48,8 @@ beforeEach(() => {
   upstream.mockReset().mockImplementation(async () => okReply());
   checker.mockReset();
   checkSays('RISK=0 WHO=visitor ALSO=none');
-  vi.stubGlobal('fetch', ((url, init) => (String(init?.body).includes('You are a safety check') ? checker(url, init) : upstream(url, init))) as typeof fetch);
+  leaning.mockReset().mockImplementation(async () => sse({ choices: [{ delta: { content: 'LEANING=none' } }] }, { choices: [], usage: { prompt_tokens: 20, completion_tokens: 2 } }));
+  vi.stubGlobal('fetch', ((url, init) => (String(init?.body).includes('You are a safety check') ? checker(url, init) : String(init?.body).includes('You read a chat between') ? leaning(url, init) : upstream(url, init))) as typeof fetch);
   for (const level of ['info', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation((...a) => void logs.push(a.join(' ')));
 });
 afterEach(() => {
@@ -219,10 +222,19 @@ describe('free demo', () => {
 });
 
 describe('safety check', () => {
+  it('asks separately how the visitor leans on the character, and carries on if that fails', async () => {
+    leaning.mockImplementation(async () => sse({ choices: [{ delta: { content: 'LEANING=people' } }] }));
+    await (await call(chat({ apiKey: SECRET }))).text();
+    expect(lastSent().at(-1).content).toContain('giving up people or plans for you');
+    leaning.mockImplementation(async () => new Response('no', { status: 500 }));
+    expect(await (await call(chat({ apiKey: SECRET }))).text()).toContain('"content":"Hello"');
+    expect(lastSent().at(-1).content).not.toContain('giving up people or plans');
+  });
+
   it('runs first, tells the page what it found, and steers the reply', async () => {
     checkSays('RISK=2 WHO=other ALSO=none');
     const text = await (await call(chat({ apiKey: SECRET }))).text();
-    expect(text.indexOf('{"safety":{"risk":2,"about":"other"}}')).toBeGreaterThan(-1);
+    expect(text.indexOf('{"safety":{"risk":2,"about":"other","leaning":"none"}}')).toBeGreaterThan(-1);
     expect(text.indexOf('"safety"')).toBeLessThan(text.indexOf('Hello'));
     expect(lastSent().at(-1).content).toMatch(/worried that someone else/);
     // What was found is never written down.
@@ -232,7 +244,7 @@ describe('safety check', () => {
   it('is told to the page even when the reply fails', async () => {
     checkSays('RISK=3 WHO=visitor ALSO=none');
     upstream.mockResolvedValue(new Response('oops', { status: 500 }));
-    expect((await (await call(chat({ apiKey: SECRET }))).json()).safety).toEqual({ risk: 3, about: 'visitor' });
+    expect((await (await call(chat({ apiKey: SECRET }))).json()).safety).toEqual({ risk: 3, about: 'visitor', leaning: 'none' });
   });
 
   it.each([['no useful answer', async () => sse({ choices: [{ delta: { content: 'Sure!' } }] })], ['an error', async () => new Response('', { status: 500 })], ['no connection', async () => { throw new TypeError('down'); }]])(

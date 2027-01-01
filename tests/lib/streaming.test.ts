@@ -95,9 +95,10 @@ describe('streamChat', () => {
     vi.stubGlobal('fetch', fetchMock);
     await streamChat({ ...request, provider: 'customOpenAI', baseURL: 'http://localhost:1234/v1/', direct: true }, () => {});
     const chats = fetchMock.mock.calls.filter(([url]) => url === 'http://localhost:1234/v1/chat/completions');
-    expect(chats).toHaveLength(2);
+    expect(chats).toHaveLength(3);
     expect(String(chats[0][1]?.body)).toContain('You are a safety check');
-    expect(String(chats[1][1]?.body)).toContain('findahelpline.com');
+    expect(String(chats[1][1]?.body)).toContain('You read a chat between');
+    expect(String(chats[2][1]?.body)).toContain('findahelpline.com');
   });
 
   it('reports what the safety check found, and refuses models that failed it', async () => {

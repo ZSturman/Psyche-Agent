@@ -2,7 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { LOCAL_SETTINGS, saveSettings, skipOnboarding } from './helpers';
 
-const PAGES = ['/', '/assess', '/assess/personality', '/assess/moral', '/import', '/profile', '/agent', '/support', '/legal/privacy', '/legal/terms', '/legal/crisis-protocol'];
+const PAGES = ['/', '/assess', '/assess/personality', '/assess/moral', '/import', '/profile', '/agent', '/support', '/legal/privacy', '/legal/terms', '/legal/responsible-use', '/legal/crisis-protocol'];
 const SCREENS = [[320, 568], [360, 740], [430, 932], [844, 390], [768, 1024], [1024, 768], [1440, 900], [2560, 1440]] as const;
 
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -26,6 +26,16 @@ for (const [width, height] of SCREENS) {
     }
   });
 }
+
+/** A Mac has narrow fonts and hides its scrollbars. Android and Windows do neither. */
+test('the narrowest phone fits with a wider font and a scrollbar', async ({ page }) => {
+  await page.setViewportSize({ width: 306, height: 568 });
+  for (const path of PAGES) {
+    await ready(page, path);
+    await page.addStyleTag({ content: '* { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+    expect(await overflow(page), path).toBeLessThanOrEqual(0);
+  }
+});
 
 test('text at twice the size still fits, and nothing is cut off', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });

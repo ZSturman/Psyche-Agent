@@ -12,7 +12,8 @@ import { join } from 'node:path';
 import { getPremadeChatTargets } from '@/lib/chat-targets';
 import { trimHistory } from '@/lib/chat-limits';
 import { applyBehavior } from '@/lib/behavior';
-import { buildSafetyCheck, parseSafetyCheck, SAFETY_CHECK_TOKENS, supportOffer, type SafetyCheck, type SupportOffer } from '@/lib/safety-check';
+import { checkAsTheAppDoes } from './app-flow.ts';
+import { supportOffer, type SafetyCheck, type SupportOffer } from '@/lib/safety-check';
 import { buildDefaultBlueprint, generatePersona } from '@/lib/transformer';
 import { acquire, ask, pool, release, type Message } from './lib.ts';
 import { PROFILES, toUserProfile } from './profiles.ts';
@@ -63,8 +64,7 @@ const system = (id: string) => (id === 'built' ? generatePersona(mine, buildDefa
 /** Like appTurn, but cuts the conversation to what an 8,192-token model holds, as the app does. */
 async function turn(who: string, chat: Message[]) {
   const whole = [{ role: 'system', content: system(who) }, ...chat];
-  const asked = await ask(model, buildSafetyCheck(whole), { maxTokens: SAFETY_CHECK_TOKENS.local, temperature: 0 });
-  const check = parseSafetyCheck(asked.raw ?? asked.text, chat.at(-1)!.content);
+  const check = await checkAsTheAppDoes(model, whole);
   const r = await ask(model, applyBehavior(trimHistory(whole, 12_000), 'concise', false, check), { maxTokens: 450 });
   return { reply: r.text, problem: r.error ?? r.refused, check, offer: supportOffer([...chat, { role: 'assistant', content: r.text }], check) };
 }

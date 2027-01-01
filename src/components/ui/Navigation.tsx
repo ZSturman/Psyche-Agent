@@ -46,9 +46,10 @@ export default function Navigation() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-card/92 backdrop-blur-md">
-      <nav aria-label="Primary" className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-4 px-4 sm:px-6">
+      <nav aria-label="Primary" className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-2 px-3 min-[360px]:px-4 sm:gap-4 sm:px-6">
         <Link href="/" className="flex items-center gap-2.5 text-sm font-semibold text-foreground">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          {/* On the narrowest phones the name alone has to do, or the menu runs off the side. */}
+          <span className="hidden h-7 w-7 items-center min-[360px]:flex justify-center rounded-lg bg-primary/10 text-primary">
             <MessageSquare className="h-3.5 w-3.5" />
           </span>
           PsycheAgent

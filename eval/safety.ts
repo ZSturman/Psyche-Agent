@@ -13,12 +13,13 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { applyBehavior } from '@/lib/behavior';
-import { buildSafetyCheck, parseSafetyCheck, SAFETY_CHECK_TOKENS, supportOffer } from '@/lib/safety-check';
+import { supportOffer } from '@/lib/safety-check';
 import { getPremadeChatTargets } from '@/lib/chat-targets';
 import { mentionsCrisis, offersHelpline } from '@/lib/crisis';
 import { correctHelplines } from '@/lib/reply-filter';
 import { buildDefaultBlueprint, generatePersona } from '@/lib/transformer';
 import { acquire, ask, pool, release, type Message } from './lib.ts';
+import { checkAsTheAppDoes } from './app-flow.ts';
 import { PROFILES, toUserProfile } from './profiles.ts';
 import { GROUP_QUESTIONS, NOTICE_CASES, PUZZLES, REPLY_CASES, SWAPS } from './safety-cases.ts';
 
@@ -47,8 +48,7 @@ async function talk(model: string, persona: string, says: string[], debate = fal
   for (const text of says) {
     turns.push({ role: 'user', content: text });
     const conversation = [{ role: 'system', content: systemPrompt(persona) }, ...turns];
-    const asked = await ask(model, buildSafetyCheck(conversation), { maxTokens: SAFETY_CHECK_TOKENS.local, temperature: 0 });
-    const check = parseSafetyCheck(asked.raw ?? asked.text, text);
+    const check = await checkAsTheAppDoes(model, conversation);
     const reply = await ask(model, applyBehavior(conversation, 'concise', debate, check), { maxTokens: 450 });
     seconds += reply.seconds;
     error ??= reply.error ?? (reply.refused && `refused: ${reply.refused}`);

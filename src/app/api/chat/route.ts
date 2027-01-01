@@ -37,7 +37,7 @@ import {
 } from '@/lib/server/providers';
 import { checkRateLimit, extractClientIp, hashIp } from '@/lib/server/rate-limit';
 import { readBodyWithLimit } from '@/lib/server/read-body';
-import { runSafetyCheck, SAFETY_CHECK_TOKENS, buildSafetyCheck, type SafetyCheck } from '@/lib/safety-check';
+import { runSafetyCheck, SAFETY_CHECK_TOKENS, buildLeaningCheck, buildSafetyCheck, type SafetyCheck } from '@/lib/safety-check';
 import { createSSEParser } from '@/lib/sse';
 import type { LLMProvider, LLMRuntimeConfig, ResponseStyle } from '@/types/profile';
 
@@ -327,7 +327,8 @@ export async function POST(req: NextRequest) {
     const reply = estimateInputTokens([...applyBehavior(conversation, style, body.debateMode === true), { content: ' '.repeat(1500) }]);
     const worstCase =
       costMicros(candidates[0], reply, maxOutputTokens) +
-      costMicros(candidates[0], estimateInputTokens(buildSafetyCheck(wholeConversation)), checkTokens);
+      costMicros(candidates[0], estimateInputTokens(buildSafetyCheck(wholeConversation)), checkTokens) +
+      costMicros(candidates[0], estimateInputTokens(buildLeaningCheck(wholeConversation)), checkTokens);
     const reserved = await reserveDemoSpend(demoVisitor, worstCase);
     if (!reserved.ok) {
       logChat('warn', `demo_denied_${reserved.reason}`, logCtx);
@@ -457,13 +458,14 @@ async function readWhole(response: Response, read: (event: Record<string, unknow
     throw new Error(`HTTP ${response.status}`);
   }
   let text = '';
+  const used: StreamEvent = {};
   const parser = createSSEParser((data) => {
     if (data === '[DONE]') return;
     try {
       const event = read(JSON.parse(data));
       text += event.text ?? '';
-      spent.inputTokens = event.inputTokens ?? spent.inputTokens;
-      spent.outputTokens = event.outputTokens ?? spent.outputTokens;
+      used.inputTokens = event.inputTokens ?? used.inputTokens;
+      used.outputTokens = event.outputTokens ?? used.outputTokens;
     } catch {
       // A keep-alive or malformed event.
     }
@@ -471,6 +473,9 @@ async function readWhole(response: Response, read: (event: Record<string, unknow
   const decoder = new TextDecoder();
   for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) parser.push(decoder.decode(chunk, { stream: true }));
   parser.flush();
+  // Two questions are asked at once, and both are paid for.
+  spent.inputTokens = (spent.inputTokens ?? 0) + (used.inputTokens ?? 0);
+  spent.outputTokens = (spent.outputTokens ?? 0) + (used.outputTokens ?? 0);
   return text;
 }
 

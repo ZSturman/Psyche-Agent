@@ -159,7 +159,7 @@ describe('local models', () => {
     await (await request({ baseURL: 'http://localhost:1/v1' })).text();
     const sent = () => upstream.mock.calls.filter(([u]) => String(u).endsWith('/chat/completions')).map(([, init]) => JSON.parse(String(init?.body)));
     expect(sent()[0]).toMatchObject({ reasoning_effort: 'none', max_tokens: 100, temperature: 0 }); // The safety check.
-    expect(sent()[1]).toMatchObject({ reasoning_effort: 'none', max_tokens: 819 });
+    expect(sent()[2]).toMatchObject({ reasoning_effort: 'none', max_tokens: 819 }); // After the question about leaning.
     const picky = upstream.getMockImplementation()!;
     upstream.mockImplementation(async (u, init) => (String(init?.body).includes('reasoning_effort') ? new Response('unknown field', { status: 400 }) : picky(u, init)));
     expect((await request({ baseURL: 'http://localhost:1/v1' })).status).toBe(200);
@@ -173,11 +173,12 @@ describe('local models', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const long = [{ role: 'user', content: 'I sold my boat, I am done with it all.' }, ...messages.slice(2)];
     await (await request({ baseURL: 'http://localhost:1/v1', messages: long })).text();
-    const [check, reply] = upstream.mock.calls.filter(([u]) => String(u).endsWith('/chat/completions')).map(([, init]) => String(init?.body));
+    const [check, , reply] = upstream.mock.calls.filter(([u]) => String(u).endsWith('/chat/completions')).map(([, init]) => String(init?.body));
     expect(check).toContain('I sold my boat');
     // Counted as the app counts, three characters to a token, and with room for the answer.
     const sent = JSON.parse(check).messages.reduce((n: number, m: { content: string }) => n + m.content.length, 0);
     expect(sent).toBeLessThan((4096 - 100) * 3 + 200);
+    expect(reply).toContain('findahelpline.com');
     expect(reply).not.toContain('I sold my boat');
   });
 
@@ -208,7 +209,7 @@ describe('local models', () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     await (await request({})).text();
     const [spent] = await redisPipeline([['GET', `psyche:demo:usd:${new Date().toISOString().slice(0, 10)}`]]);
-    expect(spent).toBe('60'); // The safety check and the reply.
+    expect(spent).toBe('90'); // The safety check, the question about leaning, and the reply.
   });
 });
 

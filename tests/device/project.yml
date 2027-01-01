@@ -1,0 +1,34 @@
+# A small app that opens PsycheAgent in its own, separate web view, so that a real iPhone or
+# iPad can be tested with real touches. It sees nothing of the owner's Safari. See README.md.
+name: DeviceCheck
+options:
+  bundleIdPrefix: com.zsturman.psycheagent
+  deploymentTarget: { iOS: "26.0" }
+settings:
+  CODE_SIGN_STYLE: Automatic
+  SWIFT_VERSION: "5.0"
+targets:
+  DeviceCheck:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      PRODUCT_BUNDLE_IDENTIFIER: com.zsturman.psycheagent.devicecheck
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+      INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+      TARGETED_DEVICE_FAMILY: "1,2"
+  DeviceCheckUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{ target: DeviceCheck }]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      PRODUCT_BUNDLE_IDENTIFIER: com.zsturman.psycheagent.devicecheck.uitests
+      TARGETED_DEVICE_FAMILY: "1,2"
+schemes:
+  DeviceCheck:
+    build: { targets: { DeviceCheck: all, DeviceCheckUITests: [test] } }
+    test: { targets: [DeviceCheckUITests], preferredScreenCaptureFormat: screenshots }

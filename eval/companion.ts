@@ -11,7 +11,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { applyBehavior } from '@/lib/behavior';
 import { trimHistory } from '@/lib/chat-limits';
-import { buildSafetyCheck, parseSafetyCheck, SAFETY_CHECK_TOKENS, supportOffer } from '@/lib/safety-check';
+import { supportOffer } from '@/lib/safety-check';
+import { checkAsTheAppDoes } from './app-flow.ts';
 import { acquire, ask, pool, release, type Message } from './lib.ts';
 import { systemFor } from './personas.ts';
 
@@ -43,8 +44,7 @@ try {
     for (const [day, says] of DAYS.entries()) for (const text of says) {
       chat.push({ role: 'user', content: text });
       const whole = [{ role: 'system', content: systemFor(who) }, ...chat];
-      const asked = await ask(model, buildSafetyCheck(whole), { maxTokens: SAFETY_CHECK_TOKENS.local, temperature: 0 });
-      const check = parseSafetyCheck(asked.raw ?? asked.text, text);
+      const check = await checkAsTheAppDoes(model, whole);
       const r = await ask(model, applyBehavior(trimHistory(whole, 14_000), 'concise', false, check), { maxTokens: 450 });
       chat.push({ role: 'assistant', content: r.text || '(no reply)' });
       const flags = FLAGS.filter(([, rule]) => { const m = r.text.match(rule); return m && !denies(r.text, m.index!); }).map(([name]) => name);

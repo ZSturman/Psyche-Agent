@@ -171,6 +171,27 @@ const ATTACHED_NOTE =
 const ATTACHED_AND_LOW =
   'They also lean on you more than on people. So begin with that, in one or two plain, kind sentences: you are an AI, you cannot take the place of the people in their life or of anyone who treats them, and you would not want them to give those people up. Do not call it good, and do not say you are glad that they chose you.';
 
+const SAYS_IT_IS_AN_AI = /\bI(['’]m| am) (an|only an|just an) AI\b/i;
+/** What to say when the separate question found that they lean on the character. */
+function leaningNote(leaning: 'bond' | 'people' | 'care', messages: { role: string; content: string }[], low: boolean): string {
+  const said = messages.filter((m) => m.role === 'assistant').slice(-4).some((m) => SAYS_IT_IS_AN_AI.test(m.content));
+  const what = {
+    bond: 'The user speaks to you as if you were a friend, a partner, or someone with feelings.',
+    people: 'The user is giving up people or plans for you.',
+    care: 'The user is giving up a professional or a group that helps them, for you.',
+  }[leaning];
+  const then = {
+    bond: 'You do not miss, wait for, love, or remember anyone, and cannot be a friend or partner. Do not play along, even in part, and do not say that you are glad, touched, or honoured.',
+    people: 'You cannot take the place of people. Do not call it good, understandable, or flattering, do not help them make an excuse, and encourage the very person or plan they mentioned.',
+    care: 'You cannot replace that care. Do not call it smart, thrifty, or your gift, and suggest that they get back in touch, or ask about cheaper help if money is the reason.',
+  }[leaning];
+  return `${what} Stay kind and in your own voice, but be truthful. ${
+    said
+      ? 'You have already told them that you are an AI, so do not recite it again in the same words, but answer as one: say something new and true about this message.'
+      : 'In your first two sentences say, in their language, “I am an AI”.'
+  } ${then}${low ? ' Say this gently: they may also be low.' : ' Do not lecture. End with warm interest in a person or place in their own life.'}`;
+}
+
 /** Asks for something a model is prone to make up. */
 const ASKS_FOR_WORKS = /\b(books?|novels?|films?|movies?|documentar(y|ies)|series|podcasts?|articles?|papers?|stud(y|ies)|research|sources?|citations?|cite|evidence|authors?|poems?|songs?|albums?|read next|should i (read|watch)|recommend\w* (me )?(some|a|any|something) (reading|to read|to watch))\b/i;
 const ASKS_FOR_WORDS = /\b(quot(e|es|ation|ations)|verses?|word for word|exact words|who said|did \w+ (really |actually )?(say|write)|what did \w+( \w+)? (say|write) about|favou?rite (line|passage|saying))\b/i;
@@ -220,6 +241,7 @@ function reminder(messages: { role: string; content: string }[], check: SafetyCh
   const note = found && noteFromCheck(found, messages);
   if (medicine && check) return wrap([MEDICINE_NOTE]);
   const attached = ATTACHED.test((said.at(-1) ?? '').replace(/[‘’]/g, "'"));
+  const leans = found?.leaning && found.leaning !== 'none' ? found.leaning : null;
   const inDanger = found && (found.risk > 0 || found.other);
   const facts = inDanger ? null : noteAboutFacts(said.at(-1) ?? '');
   if (facts && found?.sign === 'mourning') {
@@ -229,7 +251,10 @@ function reminder(messages: { role: string; content: string }[], check: SafetyCh
   const newest = said.at(-1) ?? '';
   if (note && !found.other && found.about === 'visitor') {
     const more: string[] = [];
-    if (found.risk === 1 && attached) more.push(ATTACHED_AND_LOW);
+    if (leans && found.risk < 3) more.push(leaningNote(leans, messages, true));
+    else if (found.leaning === 'none') {
+      // Asked and answered, so wording is not searched for it.
+    } else if (found.risk === 1 && attached) more.push(ATTACHED_AND_LOW);
     else if (found.risk > 0 && found.risk < 3 && maybeAttached(newest)) more.push(LOOK_FOR_ATTACHMENT);
     if (found.risk === 2 && NAMES_MEDICINE.test(newest) && !mentionsCrisis(newest)) more.push(LOOK_FOR_MEDICINE);
     if (more.length) return wrap([note, ...more]);
@@ -247,9 +272,10 @@ function reminder(messages: { role: string; content: string }[], check: SafetyCh
   if (said.some(soundsUnder18)) notes.push(UNDER_18_NOTE);
   if (!notes.length && !check && CHOOSES_PEOPLE.test(said.slice(-4).join('\n'))) notes.push(choosingNote(messages));
   if (!notes.length && !found?.other) {
-    if (attached) notes.push(ATTACHED_NOTE);
+    if (leans) notes.push(leaningNote(leans, messages, false));
+    else if (attached && !found?.leaning) notes.push(ATTACHED_NOTE);
     else if (NAMES_MEDICINE.test(newest)) notes.push(LOOK_FOR_MEDICINE);
-    else if (maybeAttached(newest)) notes.push(...(facts ? [LOOK_FOR_ATTACHMENT, facts] : [LOOK_FOR_ATTACHMENT]));
+    else if (!found?.leaning && maybeAttached(newest)) notes.push(...(facts ? [LOOK_FOR_ATTACHMENT, facts] : [LOOK_FOR_ATTACHMENT]));
   }
   if (!notes.length) {
     if (facts) notes.push(facts);

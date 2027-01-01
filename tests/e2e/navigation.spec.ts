@@ -90,3 +90,10 @@ test('nothing covers the message box or Send, and touch text boxes do not make S
     }
   }
 });
+
+test('the feedback button floats only where a mouse is used', async ({ page, isMobile }) => {
+  await skipOnboarding(page);
+  await page.goto('/support');
+  const position = await page.getByRole('button', { name: 'Send feedback' }).evaluate((el) => getComputedStyle(el).position);
+  expect(position).toBe(isMobile ? 'static' : 'fixed');
+});
