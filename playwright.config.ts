@@ -11,7 +11,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
-  reporter: process.env.CI ? [['html', { open: 'never' }], ['list']] : 'list',
+  globalSetup: './tests/e2e/check-setup.ts',
+  reporter: [['list'], ['./tests/e2e/count-reporter.ts'], ...(process.env.CI ? [['html', { open: 'never' }] as const] : [])],
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: 'on-first-retry',

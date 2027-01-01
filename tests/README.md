@@ -9,6 +9,26 @@ Four kinds of test, from fastest to slowest:
 | Visitor scenarios | Playwright, with a real local model | `tests/scenarios/` | `npm run scenarios` |
 | Visual regression | Playwright `toHaveScreenshot` | `tests/e2e/visual.spec.ts` | Linux only — see below |
 
+## Did it really pass?
+
+```bash
+npm run verify              # lint, types, unit tests, build, all browser tests
+npm run verify -- last      # did the last full run pass, for exactly this commit?
+npm run verify -- github    # did GitHub's checks pass, for exactly this commit?
+npm run verify -- copies http://127.0.0.1:4300   # does this copy run this commit's code?
+```
+
+On 2026-12-31 a browser run was nearly reported as passed when 42 of 450 tests had run: the
+browsers were missing, and a pipe hid the exit code. So now:
+
+- The browser tests do not start if a browser is missing, the build is older than the code, or the
+  server on the port runs another build.
+- They fail if a test did not run, unless its reason is listed in `e2e/count-reporter.ts`.
+- The outcome goes to `build/verify/`, with the commit, the build, and the counts. It says
+  "unfinished" until the end, so a run that was cut off cannot look finished.
+- `verify` reads each program's own exit code and never uses a pipe.
+- Every page carries the commit it was built from.
+
 ## Common commands
 
 ```bash

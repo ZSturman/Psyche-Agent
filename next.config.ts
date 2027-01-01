@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import type { NextConfig } from 'next';
 
 const isDev = process.env.NODE_ENV === 'development';
@@ -27,7 +28,23 @@ const contentSecurityPolicy = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+/**
+ * The commit a build was made from, written into every page, so that a running copy can be
+ * compared with the repository. A host that receives files without Git gets it as BUILD_COMMIT.
+ */
+function buildId(): string | null {
+  if (process.env.BUILD_COMMIT) return process.env.BUILD_COMMIT;
+  try {
+    const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const edited = git('status', '--porcelain', '--', 'src', 'public', 'package.json', 'package-lock.json', 'next.config.ts');
+    return git('rev-parse', '--short=12', 'HEAD') + (edited ? `-edited-${Date.now().toString(36)}` : '');
+  } catch {
+    return null;
+  }
+}
+
 const nextConfig: NextConfig = {
+  generateBuildId: buildId,
   poweredByHeader: false,
   async headers() {
     return [

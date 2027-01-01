@@ -107,3 +107,6 @@ secrets/
 /docs/images/
 Icon?
 hosting/cloudflare/.wrangler/
+
+# The Xcode project is made from tests/device/project.yml
+tests/device/*.xcodeproj
